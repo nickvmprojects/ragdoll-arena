@@ -2090,10 +2090,10 @@ function updateStamina(f, dt) {
 //  rigid   plate: a glancing edge or point skids off instead of biting in
 const MATERIALS = {
   // armor
-  padded: { name: 'padded jacket', cut: 14, pierce: 0.6, absorb: 0.35, spread: 2.0, armor: true },
-  mail: { name: 'mail', cut: 450, pierce: 0.35, absorb: 0.06, spread: 1.6, armor: true },
+  padded: { name: 'padded jacket', cut: 12, pierce: 0.6, absorb: 0.3, spread: 2.0, armor: true },
+  mail: { name: 'mail', cut: 300, pierce: 0.35, absorb: 0.06, spread: 1.6, armor: true },
   leather: { name: 'leather', cut: 45, pierce: 0.8, absorb: 0.15, spread: 2.0, armor: true },
-  plate: { name: 'steel', cut: 4000, pierce: 0.7, absorb: 0.2, spread: 6.0, armor: true, rigid: true },
+  plate: { name: 'steel', cut: 4000, pierce: 0.7, absorb: 0.15, spread: 4.0, armor: true, rigid: true },
   // tissue
   skin: { name: 'skin', cut: 10, pierce: 0.5, absorb: 0.05, spread: 1, bruise: 1.2, tear: 9 },
   fat: { name: 'fat', cut: 3, pierce: 0.5, absorb: 0.15, spread: 1, bruise: 2.5, tear: 14 },
@@ -2250,7 +2250,7 @@ function resolveHit(hit, opts = {}) {
     const m = MATERIALS[layer.mat];
     if (sharp > 0) {
       // plate: a blade or point arriving at a slant skids off
-      if (m.rigid && (hit.slide ?? 0) > 1.3 * hit.speed) { deflectedBy = layer; sharp = 0; E *= 0.35; area = Math.max(area, 3) * m.spread; continue; }
+      if (m.rigid && (hit.slide ?? 0) > 2.0 * hit.speed) { deflectedBy = layer; sharp = 0; E *= 0.35; area = Math.max(area, 3) * m.spread; continue; }
       const already = layer.state === 'cut' || layer.state === 'broken' && layer.mat === 'bone';
       const cost = m.cut * layer.t * (F.point ? m.pierce : 1) / sharp * (already ? 0.2 : 1);
       if (E >= cost) {
@@ -2420,7 +2420,12 @@ class Arena {
     const speed = -c.vn0, impulse = c.ln;
     const weaponHit = !!A.userData.weapon;
     if (B.userData.weapon) {
-      if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      // weapons that stay in contact touch many times: log a clash only for a real blow, once a second
+      const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
+      if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
+        this.lastHit.set(pk, this.time);
+        this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      }
       return;
     }
     const key = A.id + ':' + B.id;

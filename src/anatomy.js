@@ -13,10 +13,10 @@
 //  rigid   plate: a glancing edge or point skids off instead of biting in
 export const MATERIALS = {
   // armor
-  padded: { name: 'padded jacket', cut: 14, pierce: 0.6, absorb: 0.35, spread: 2.0, armor: true },
-  mail: { name: 'mail', cut: 450, pierce: 0.35, absorb: 0.06, spread: 1.6, armor: true },
+  padded: { name: 'padded jacket', cut: 12, pierce: 0.6, absorb: 0.3, spread: 2.0, armor: true },
+  mail: { name: 'mail', cut: 300, pierce: 0.35, absorb: 0.06, spread: 1.6, armor: true },
   leather: { name: 'leather', cut: 45, pierce: 0.8, absorb: 0.15, spread: 2.0, armor: true },
-  plate: { name: 'steel', cut: 4000, pierce: 0.7, absorb: 0.2, spread: 6.0, armor: true, rigid: true },
+  plate: { name: 'steel', cut: 4000, pierce: 0.7, absorb: 0.15, spread: 4.0, armor: true, rigid: true },
   // tissue
   skin: { name: 'skin', cut: 10, pierce: 0.5, absorb: 0.05, spread: 1, bruise: 1.2, tear: 9 },
   fat: { name: 'fat', cut: 3, pierce: 0.5, absorb: 0.15, spread: 1, bruise: 2.5, tear: 14 },

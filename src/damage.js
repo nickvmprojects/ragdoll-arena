@@ -69,7 +69,7 @@ export function resolveHit(hit, opts = {}) {
     const m = MATERIALS[layer.mat];
     if (sharp > 0) {
       // plate: a blade or point arriving at a slant skids off
-      if (m.rigid && (hit.slide ?? 0) > 1.3 * hit.speed) { deflectedBy = layer; sharp = 0; E *= 0.35; area = Math.max(area, 3) * m.spread; continue; }
+      if (m.rigid && (hit.slide ?? 0) > 2.0 * hit.speed) { deflectedBy = layer; sharp = 0; E *= 0.35; area = Math.max(area, 3) * m.spread; continue; }
       const already = layer.state === 'cut' || layer.state === 'broken' && layer.mat === 'bone';
       const cost = m.cut * layer.t * (F.point ? m.pierce : 1) / sharp * (already ? 0.2 : 1);
       if (E >= cost) {

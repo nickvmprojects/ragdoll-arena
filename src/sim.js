@@ -84,7 +84,12 @@ export class Arena {
     const speed = -c.vn0, impulse = c.ln;
     const weaponHit = !!A.userData.weapon;
     if (B.userData.weapon) {
-      if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      // weapons that stay in contact touch many times: log a clash only for a real blow, once a second
+      const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
+      if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
+        this.lastHit.set(pk, this.time);
+        this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      }
       return;
     }
     const key = A.id + ':' + B.id;
