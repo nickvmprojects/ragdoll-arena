@@ -154,6 +154,9 @@ export function balanceStep(f, stance, goal, opts = {}) {
       j.tau = vadd(vcross(vsub(ci, pj), fi), yi);
       j.motorScale = K.postureShare;
     }
+    // what the COP could not do for the torso's pitch/roll, the hips do directly (hip strategy for
+    // posture): the trunk is turned upright against the legs, the legs' posture motors take the reaction
+    if (K.mHip) { const r = vscale(v3(M.x, 0, M.z), (1 - sM) * K.mHip * shares[s]); J[`hip${s}`].tau = vadd(J[`hip${s}`].tau, r); }
   }
   return out;
 }

@@ -134,6 +134,35 @@ Half of the falls happen with no attack at all, during approach footwork.
    - Arm swings pump yaw at 6–10 rad/s; the new two-foot yaw couple should help, so check the
      pelvis yaw rate in traces.
 
+### 4b. Step-2 findings (Dec 6, follow-up session)
+- **New benchmark `tools/recovery.mjs`** (plan item 4): settle, shove the chest with 20/35/50/65/80 N·s
+  from 8 directions, stepping allowed; "up" = standing 4 s later, "clean" = up after ≤2 steps.
+  2 seeds × 2 fighters = 160 runs, about 2 min (split by `IMPS='[35]'` to run in parallel).
+- Baseline (fyTau on): **up 54/160, clean 31/160.** Even 20 N·s fails 7/32.
+- `balanceCatch:1, singleKd:8` (catch steps on balance.js): **up 67/160, clean 44/160**; no-attack
+  survival 14.7/10.5 s → 26.3/19.3 s, spar 8.6/4.5 → 9.4/5.4 s, mace shove 23 → 29/60.
+  Costs: idle 0 → 1/16 (Urist, 11 steps: he keeps stepping), sword shove 14 → 12/60 and the sword
+  fighter "never settled" in 20/60 runs. **Not made default** because of the idle and settling
+  regressions; it is the best candidate so far.
+- **Reflex boost** (`tune.reflex`, `reflexDur`, `reflexCool`, `reflexThresh`; logged as a `reflex`
+  event, Nick approved the idea): +50% / +100% leg and trunk strength for 0.25 s made **no
+  difference** (54→50/48; with balanceCatch 67→66/67). Strength is not the limit; it stays off.
+- Tried, no gain: `bal.mHip` (leftover torso pitch/roll moment as direct hip torque; worse, 54→42–45),
+  `stepReach` (reach-limited stance height while stepping; the reach was never binding),
+  `stepSink` (let the stance leg sink in step mode), slower attacks (`Brain.tempo`).
+- **What the traces show** (seed 1 Domas, 35 N·s from behind, balanceCatch):
+  1. The shove leaves the torso pitched 0.16–0.26 rad. In stand mode the orientation moment gets
+     `sM = 0` whenever the COP is already at an edge, so the lean is never corrected until a step.
+  2. The catch-step swing foot **hovers 3–4 cm above the floor for 0.3 s past its planned
+     landing** (u 0.9 → 1.4, load 0). The stance hip is not too high (reach never binds), so the
+     swing leg's legacy IK motors (kp 22) aren't driving the foot down. Meanwhile the trunk
+     over-rotates backwards (+0.18 → −0.3 rad) and the stance foot rolls onto its heel.
+  3. With legacy catch steps, switching from balance.js to legacy motors at catch onset jolts both
+     feet (foot speeds 0.8–1.3 m/s in the first tick). Probably part of the jitter Nick sees.
+- **Next, in order:** make the swing foot land on time (drive it down with real force/torque when
+  late, or end the swing on contact rather than at u); damp trunk pitch during single support;
+  then retest balanceCatch as default and look at Urist's idle stepping.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
