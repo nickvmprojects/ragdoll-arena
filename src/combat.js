@@ -156,7 +156,7 @@ export class Brain {
     this.dist = dist;
     // preferred distance: just outside my reach while waiting, in range when attacking
     let want = this.reach + 0.45;
-    if (this.plan) want = this.inRange ? dist : (ATTACKS[this.plan.name].range[0] + ATTACKS[this.plan.name].range[1]) / 2 + 0.15;
+    if (this.plan) { const pa = ATTACKS[this.plan.name], rs = pa.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; want = this.inRange ? dist : (pa.range[0] + pa.range[1]) * rs / 2 + 0.15; }
     if (this.action && this.action.phase !== 'recover') want = dist; // hold position mid-attack
     if (this.retreat > 0) { want = this.reach + 0.9; this.retreat -= dt; }
     if (opp.down) want = Math.min(want, this.reach + 0.1); // close in on a downed opponent
@@ -212,7 +212,8 @@ export class Brain {
       const a = ATTACKS[this.plan.name];
       const d = this.distToAim(opp, this.plan.aim);
       const early = this.plan.charge ? 0.35 : 0; // a charging fighter launches the attack on the way in
-      if ((d >= a.range[0] - 0.15 && d <= a.range[1] + early) || this.planTime > 2.5) {
+      const rs = a.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; // swings launched from closer in (the blade's sweet spot, not its tip)
+      if ((d >= a.range[0] * rs - 0.15 && d <= a.range[1] * rs + early) || this.planTime > 2.5) {
         if (this.planTime > 2.5) this.plan = null;
         else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1 && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
         else this.inRange = true; // in range: stop moving and let the feet settle before striking
@@ -271,10 +272,20 @@ export class Brain {
       const d = act.def, ag = act.ag;
       act.t += dt;
       const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
-      const durs = { windup: d.windup / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
+      const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
+      const durs = { windup: d.windup * wu / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
+        if (act.phase === 'strike' && act.def.kind === 'swing' && Brain.stepIn && f.ctrl.mode === 'stand') {
+          // a committed blow: step in with the front foot as the blade comes round, when the target
+          // has drifted (or stepped) out of the blade's sweet spot
+          const d = this.distToAim(act.opp, act.aim), sweet = (Brain.sweet ?? 0.95) * f.body.hs;
+          if (d > sweet) {
+            const lead = f.ctrl.stance.lead, yaw = f.ctrl.yaw, len = Math.min(d - sweet, Brain.stepInMax ?? 0.3);
+            f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), len), T: 0.24 / act.ag };
+          }
+        }
         if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand') {
           // the lunge: the front foot shoots forward as the point goes out
           const lead = f.ctrl.stance.lead, yaw = f.ctrl.yaw;

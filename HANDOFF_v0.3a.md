@@ -38,6 +38,19 @@ wielder falls) were giving 400–550 J "flat" blows that broke thigh bones.
   limit is the attack motions (weapon speeds 5–8 m/s at contact), not the damage model.
 - Damage does not affect physics yet (part 2), so all balance metrics are unchanged.
 
+## Strikes that land (Dec 6, later)
+- Probe finding: swings are fast (weapon tip peaks of 16–34 m/s), but only 15 strikes were thrown in
+  12 duels of 30 s, launched ~1.4 m from the target, and they missed by 0.6–1 m. 147 of 172 weapon
+  contacts happened outside any attack (guard weapons bumping arms and hands). Most early "wounds"
+  came from that.
+- `Brain.swingRange` (default 0.85) launches swings from the blade's sweet spot instead of its tip.
+  Strikes that land: 17/41 → 26/41 (30 duels). Hit energies: max 37 J → 168 J, mace p90 9 → 48 J.
+- Tried and left off: `Brain.stepIn` (step into the blow when the target drifts out of range: fewer
+  hits), `Brain.windupScale` (shorter wind-up: no clear change).
+- Few attacks overall: fighters who fall stay down, because the get-up fails (0/12 in the shove test:
+  4 stuck at the roll from the back, 8 at the press where every arm and leg muscle saturates).
+  That is the next fix.
+
 ## Next
 1. Part 2: injuries feed `joint.injuryScale` / `strengthScale`, broken bones go limp, severed parts
    stop working, motor nerves, blunt stun, pain, blood loss, consciousness, end conditions.
