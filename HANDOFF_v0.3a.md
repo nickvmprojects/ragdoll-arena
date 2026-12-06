@@ -51,6 +51,19 @@ wielder falls) were giving 400–550 J "flat" blows that broke thigh bones.
   4 stuck at the roll from the back, 8 at the press where every arm and leg muscle saturates).
   That is the next fix.
 
+## Get-up findings (Dec 6, later)
+- New get-up flags in `GetUp` (all off by default; none made anyone stand): `kp`, `skipPress`,
+  `rollKp`/`rollRest`, `pressLeg`, `kneelRel`, `tallKneel` (new upright-on-both-knees stage), `rest`.
+- Best combination (`kp 30, skipPress, rollKp 25, rollRest 0.4`) gets 10/12 knocked-down fighters
+  to the kneel (was 0 past the press), but 0/12 stand, and the legs thrash more (1.6 vs 0.9).
+- What fails: in every stage, almost all arm, hip and knee muscles sit at their torque cap. That
+  drains stamina from 0.8 to 0.4 in under a second, which weakens everything further. In the tall
+  kneel the pelvis rises to 0.53 m, but the torso never gets upright. Posture targets alone fight
+  each other. A get-up probably needs the balance.js approach (contact forces at hands, knees and
+  feet → joint torques), not pose targets.
+- The standing fighter no longer attacks a downed opponent (`Brain.attackDowned` restores it); it
+  waits on guard. Ground attacks remain postponed.
+
 ## Next
 1. Part 2: injuries feed `joint.injuryScale` / `strengthScale`, broken bones go limp, severed parts
    stop working, motor nerves, blunt stun, pain, blood loss, consciousness, end conditions.

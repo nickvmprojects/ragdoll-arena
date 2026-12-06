@@ -939,6 +939,12 @@ function posture(name, f, u, l) {
     if (name === 'knees') { P.thighL = d(fu(0.3, 1), f); P.thighR = P.thighL; P.shinL = d(f, vscale(u, -1)); P.shinR = P.shinL; }
     else { P.thighL = d(f, vscale(u, -1)); P.thighR = P.thighL; P.shinL = P.thighL; P.shinR = P.thighL; }
     P.footL = d(f, vscale(u, -1)); P.footR = P.footL;
+  } else if (name === 'tallkneel') {
+    // upright on both knees, shins flat on the floor behind: the torso comes up before a foot does
+    P.pelvis = d(u, f); P.abdomen = P.pelvis; P.chest = P.pelvis; P.head = P.pelvis;
+    P.thighL = d(u, f); P.thighR = d(u, f); P.shinL = d(f, vscale(u, -1)); P.shinR = P.shinL; P.footL = P.shinL; P.footR = P.shinL;
+    P.upperArmL = d(fu(-0.3, 1), f); P.forearmL = d(fu(-1, 0.3), u); P.handL = P.forearmL;
+    P.upperArmR = d(fu(-0.3, 1), f); P.forearmR = d(fu(-1, 0.3), u); P.handR = P.forearmR;
   } else if (name === 'kneel') {
     P.pelvis = d(u, f); P.abdomen = P.pelvis; P.chest = P.pelvis; P.head = P.pelvis;
     P.thighL = d(vscale(f, -1), u); P.shinL = d(u, f); P.footL = d(u, f); // left foot planted forward
@@ -987,7 +993,7 @@ class GetUp {
       // log roll: only a few muscles work — one knee comes up and across, the same arm reaches
       // over, the torso and head twist; everything else stays relaxed and follows
       const d = this.rollDir, side = d > 0 ? 'R' : 'L', other = d > 0 ? 'L' : 'R';
-      for (const j of Object.values(J)) { j.targetWorld = null; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.kp = 12; j.strengthScale = 0.2 * f.fatigueScale * (j.injuryScale ?? 1); }
+      for (const j of Object.values(J)) { j.targetWorld = null; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.kp = GetUp.rollKp ?? 12; j.strengthScale = (GetUp.rollRest ?? 0.2) * f.fatigueScale * (j.injuryScale ?? 1); }
       const set = (jn, rv, str = 1) => { const j = J[jn]; j.target = qfromRotVec(v3(rv[0], rv[1], rv[2])); j.strengthScale = str * f.fatigueScale * (j.injuryScale ?? 1); };
       set(`hip${side}`, [-1.3, 0, 0.35 * d]); set(`knee${side}`, [1.7, 0, 0]);
       set(`shoulder${side}`, [-1.7, 0, 0.25 * d]); set(`elbow${side}`, [-0.3, 0, 0]);
@@ -999,27 +1005,31 @@ class GetUp {
     }
     const pose = posture(this.stage === 'rise' ? 'kneel' : this.stage, hf, u, l);
     // for 'hands' the frame follows the actual torso (head direction / back), not an ideal one
-    const kp = 16;
+    const kp = GetUp.kp ?? 16;
     for (const [jn, pa, ch] of CHAIN) {
       const j = J[jn];
       if (!pose[pa] || !pose[ch]) continue;
       // limbs that bear weight are aimed in world space (hands straight down to the floor, knees
       // under hips) so they push the body up whatever the torso's current tilt; the rest is relative
-      const worldLimb = this.stage !== 'hands' && /^(shoulder|elbow|hip|knee)/.test(jn);
+      const worldLimb = this.stage !== 'hands' && /^(shoulder|elbow|hip|knee)/.test(jn) && !((this.stage === 'kneel' || this.stage === 'rise' || this.stage === 'tallkneel') && GetUp.kneelRel && /^(hip|knee)/.test(jn));
       if (worldLimb) { j.targetWorld = pose[ch]; } else { j.targetWorld = null; j.target = qmul(qconj(pose[pa]), pose[ch]); }
       j.kp = kp;
       j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
+      if (this.stage === 'press' && /^(hip|knee|ankle)/.test(jn)) j.strengthScale *= GetUp.pressLeg ?? 1;
     }
     const pel = P.pelvis.pos.y / hs, chestY = P.chest.pos.y / hs;
     if (this.stage === 'pushup') this.next('hands');
     else if (this.stage === 'hands') {
-      if (this.t > 0.5) this.next('press');
+      if (this.t > 0.5) this.next(GetUp.skipPress ? 'knees' : 'press');
     } else if (this.stage === 'press') {
       if (chestY > 0.42 && this.t > 0.3) this.next('knees');
       else if (this.t > 1.5) this.fail('press');
     } else if (this.stage === 'knees') {
-      if (pel > 0.38 && chestY > 0.42 && this.t > 0.4) this.next('kneel');
+      if (pel > 0.38 && chestY > 0.42 && this.t > 0.4) this.next(GetUp.tallKneel ? 'tallkneel' : 'kneel');
       else if (this.t > 1.6) this.fail('knees');
+    } else if (this.stage === 'tallkneel') {
+      if (chestY > 0.7 && pel > 0.5 && this.t > 0.3) this.next('kneel');
+      else if (this.t > 1.8) this.fail('tallkneel');
     } else if (this.stage === 'kneel') {
       if (chestY > 0.85 && this.t > 0.4) this.next('rise');
       else if (this.t > 1.8) this.fail('kneel');
@@ -1033,7 +1043,9 @@ class GetUp {
   fail(from) {
     this.tries++;
     this.f.stamina = Math.max(0, this.f.stamina - 0.03);
-    this.stage = 'limp'; this.t = 0.3; // brief rest, then try again
+    // rest before trying again (a winded fighter lies still a while instead of thrashing);
+    // the rest grows with each failed try and with fatigue
+    this.stage = 'limp'; this.t = 0.7 - (GetUp.rest ?? 0) * (1 + 0.5 * Math.min(this.tries, 4)) * (1.5 - this.f.stamina);
   }
 }
 
@@ -1832,6 +1844,9 @@ class Brain {
     this.driveBody();
     if (this.action || tired) return;
     if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
+    // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
+    // the air above them
+    if (opp.down && !Brain.attackDowned) { this.plan = null; return; }
     if (!this.plan && this.cooldown <= 0) {
       // pick an attack: weighted by what suits the weapon and the distance
       const opts = Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(f.weapon.kind));

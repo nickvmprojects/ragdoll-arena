@@ -188,6 +188,9 @@ export class Brain {
     this.driveBody();
     if (this.action || tired) return;
     if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
+    // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
+    // the air above them
+    if (opp.down && !Brain.attackDowned) { this.plan = null; return; }
     if (!this.plan && this.cooldown <= 0) {
       // pick an attack: weighted by what suits the weapon and the distance
       const opts = Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(f.weapon.kind));
