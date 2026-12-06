@@ -30,6 +30,7 @@ for (let seed = 1; seed <= nSeeds; seed++) {
       nextPush++;
     }
     A.step();
+    for (const f of A.fighters) f.minStam = Math.min(f.minStam ?? 1, f.stamina);
     for (const j of A.world.joints) maxJointErr = Math.max(maxJointErr, j.err);
     for (const c of A.world.contacts) maxPen = Math.max(maxPen, -c.sep);
     for (const b of A.world.bodies) if (!Number.isFinite(b.pos.x + b.pos.y + b.pos.z)) nan = true;
@@ -40,13 +41,14 @@ for (let seed = 1; seed <= nSeeds; seed++) {
   if (maxPen > 0.06) problems.push(`penetration up to ${(maxPen * 100).toFixed(1)} cm`);
   const summary = A.fighters.map((f) => {
     const p = f.body.parts;
-    return `${f.name}: ${f.down ? 'DOWN at ' + f.downTime.toFixed(1) + 's' : 'standing'}, head ${p.head.pos.y.toFixed(2)}m, steps ${f.ctrl.stepCount}, pelvis (${p.pelvis.pos.x.toFixed(2)}, ${p.pelvis.pos.z.toFixed(2)})`;
+    const hits = A.log.filter((e) => e.type === 'impact' && e.attacker === f).length;
+    return `${f.name}: ${f.down ? 'DOWN' : 'standing'}, falls ${f.falls ?? (f.down ? 1 : 0)}, got up ${f.getUps ?? 0}, attacks ${f.brain ? f.brain.attacks : 0}, contacts landed ${hits}, stamina ${f.stamina.toFixed(2)} (min ${(f.minStam ?? f.stamina).toFixed(2)}), steps ${f.ctrl.stepCount}`;
   });
   if (A.fighters.length >= 2) {
     const d = vlen(vflat(vsub(A.fighters[0].body.parts.pelvis.pos, A.fighters[1].body.parts.pelvis.pos)));
     summary.push(`distance between first pair: ${d.toFixed(2)} m`);
   }
-  for (const f of A.fighters) if (f.down) problems.push(`${f.name} fell at ${f.downTime.toFixed(1)}s`);
+  for (const f of A.fighters) if (f.down && !A.fighters.some((o) => o.out)) problems.push(`${f.name} down at end`);
   totalProblems += problems.length;
   console.log(`seed ${seed}: ${problems.length ? 'PROBLEMS: ' + problems.join('; ') : 'ok'}\n  ${summary.join('\n  ')}\n  max joint err ${(maxJointErr * 100).toFixed(2)} cm, max penetration ${(maxPen * 100).toFixed(2)} cm`);
 }

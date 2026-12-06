@@ -1,0 +1,38 @@
+// Fighting stances, chosen by the weapon in hand. Each weapon has variants the AI moves between:
+//  guard  — the default fighting stance
+//  braced — wider and lower: hard to shove or knock over, slow to move (expecting a charge/shove)
+//  mobile — narrower and higher: quick footwork for closing in or getting away
+// Units: metres for a 1.0-height fighter (scaled by body height). Feet positions are in the
+// fighter's facing frame: `lead` is the forward foot. width = side-to-side distance between the
+// feet, stagger = front-to-back distance, depth = pelvis height, rearWeight = share of body weight
+// on the rear foot, toe angles in radians (positive = turned outward).
+export const STANCES = {
+  // one-handed sword, no shield: fencing-like, sword-side foot forward for reach, weight back
+  // so the front foot is light enough to lunge
+  sword: {
+    lead: 'R',
+    guard: { width: 0.26, stagger: 0.30, depth: 0.85, rearWeight: 0.55, leadToe: 0.1, rearToe: 0.55, lean: 0.06 },
+    braced: { width: 0.32, stagger: 0.30, depth: 0.83, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.5, lean: 0.10 },
+    mobile: { width: 0.24, stagger: 0.26, depth: 0.87, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.5, lean: 0.05 },
+  },
+  // flanged mace: power comes from hip rotation, so the off-hand foot leads (like a boxer) and the
+  // stance is squarer, wider and lower — rooted, sumo-like, built to take and deliver impacts
+  mace: {
+    lead: 'L',
+    guard: { width: 0.32, stagger: 0.22, depth: 0.84, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.45, lean: 0.10 },
+    braced: { width: 0.38, stagger: 0.20, depth: 0.82, rearWeight: 0.5, leadToe: 0.35, rearToe: 0.5, lean: 0.14 },
+    mobile: { width: 0.28, stagger: 0.22, depth: 0.86, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.08 },
+  },
+  // unarmed (tests, or after losing the weapon): balanced boxing-like stance
+  none: {
+    lead: 'L',
+    guard: { width: 0.26, stagger: 0.24, depth: 0.85, rearWeight: 0.5, leadToe: 0.2, rearToe: 0.4, lean: 0.07 },
+    braced: { width: 0.32, stagger: 0.22, depth: 0.83, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.45, lean: 0.12 },
+    mobile: { width: 0.24, stagger: 0.22, depth: 0.87, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.4, lean: 0.05 },
+  },
+};
+
+export function stanceFor(fighter, variant = 'guard') {
+  const set = STANCES[fighter.weapon && !fighter.weapon.dropped ? fighter.weapon.kind : 'none'];
+  return { ...set[variant], lead: set.lead, variant };
+}

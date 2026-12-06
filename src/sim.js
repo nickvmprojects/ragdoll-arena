@@ -2,7 +2,8 @@
 import { World } from './physics.js';
 import { buildBody } from './body.js';
 import { Controller } from './controller.js';
-import { v3, makeRng, vlen, vsub, vflat } from './math.js';
+import { v3, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
+import { makeWeapon, Brain, updateStamina, PART_NAMES } from './combat.js';
 
 export const DT = 1 / 240; // physics step (s)
 
@@ -18,15 +19,20 @@ export class Fighter {
     this.ctrl = new Controller(this);
     this.opponent = null;
     this.down = false;
+    this.out = false;       // unconscious or fully incapacitated (v0.3)
     this.events = [];
+    this.stamina = 1;
+    this.fatigueScale = 1;
+    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    if (opts.rng) this.brain = new Brain(this, opts.rng);
   }
 }
 
 export const ROSTER = [
-  { name: 'Urist', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15 }, color: '#c9a36b' },
-  { name: 'Domas', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9 }, color: '#8fa3b8' },
-  { name: 'Kib', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1 }, color: '#b77d6a' },
-  { name: 'Olon', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
+  { name: 'Domas', weapon: 'mace', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
+  { name: 'Kib', weapon: 'sword', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
+  { name: 'Olon', weapon: 'mace', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
 ];
 
 export class Arena {
@@ -48,19 +54,64 @@ export class Arena {
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
         name: r.name, stats: r.stats, color: r.color, group: i + 1,
+        weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
       });
       this.fighters.push(f);
     }
+    this.world.impactListeners.push((c) => this.onImpact(c));
+    this.lastHit = new Map();
+    this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
     }
   }
+  // every contact between one fighter (body or weapon) and another fighter's body is logged
+  onImpact(c) {
+    let A = c.a, B = c.b;
+    const ownerOf = (b) => b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    let fa = ownerOf(A), fb = ownerOf(B);
+    if (!fa || !fb || fa === fb) return;
+    // B should be the struck body part (not a weapon), A the striker
+    if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; }
+    const speed = -c.vn0, impulse = c.ln;
+    const weaponHit = !!A.userData.weapon;
+    if (B.userData.weapon) {
+      if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      return;
+    }
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
+    const key = A.id + ':' + B.id;
+    if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
+    this.lastHit.set(key, this.time);
+    this.contacts++;
+    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${this.weaponFeature(A, c)})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    this.emit({
+      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c,
+      text: `${what} strikes ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s, ${impulse.toFixed(1)} N·s.`,
+      cls: 'hit',
+    });
+  }
+  weaponFeature(w, c) {
+    const u = w.userData;
+    if (u.kind === 'mace') return u.part === 'head' ? 'flanged head' : 'handle';
+    if (u.part === 'hilt') return 'pommel';
+    // which part of the blade: the point, the edge or the flat
+    const axis = vnorm(qrot(w.q, v3(0, 0, 1)));
+    const along = vdot(vsub(c.point, w.pos), axis);
+    const n = c.a === w ? c.n : vscale(c.n, -1);
+    if (along > w.shape.hl * 0.85 && Math.abs(vdot(n, axis)) > 0.5) return 'point';
+    const edgeDir = qrot(w.q, v3(0, 1, 0)), flatDir = qrot(w.q, v3(1, 0, 0));
+    return Math.abs(vdot(n, flatDir)) > Math.abs(vdot(n, edgeDir)) ? 'flat' : 'edge';
+  }
+  emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
+
   step() {
     if (this.onStep) this.onStep();
-    for (const f of this.fighters) f.ctrl.update(DT);
+    for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     this.world.step(DT);
+    for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
   }

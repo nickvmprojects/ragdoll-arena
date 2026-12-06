@@ -673,6 +673,181 @@ function buildBody(world, { group, pos, yaw, stats }) {
   return { parts, joints, hs };
 }
 
+// ===== stances.js =====
+// Fighting stances, chosen by the weapon in hand. Each weapon has variants the AI moves between:
+//  guard  — the default fighting stance
+//  braced — wider and lower: hard to shove or knock over, slow to move (expecting a charge/shove)
+//  mobile — narrower and higher: quick footwork for closing in or getting away
+// Units: metres for a 1.0-height fighter (scaled by body height). Feet positions are in the
+// fighter's facing frame: `lead` is the forward foot. width = side-to-side distance between the
+// feet, stagger = front-to-back distance, depth = pelvis height, rearWeight = share of body weight
+// on the rear foot, toe angles in radians (positive = turned outward).
+const STANCES = {
+  // one-handed sword, no shield: fencing-like, sword-side foot forward for reach, weight back
+  // so the front foot is light enough to lunge
+  sword: {
+    lead: 'R',
+    guard: { width: 0.26, stagger: 0.30, depth: 0.85, rearWeight: 0.55, leadToe: 0.1, rearToe: 0.55, lean: 0.06 },
+    braced: { width: 0.32, stagger: 0.30, depth: 0.83, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.5, lean: 0.10 },
+    mobile: { width: 0.24, stagger: 0.26, depth: 0.87, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.5, lean: 0.05 },
+  },
+  // flanged mace: power comes from hip rotation, so the off-hand foot leads (like a boxer) and the
+  // stance is squarer, wider and lower — rooted, sumo-like, built to take and deliver impacts
+  mace: {
+    lead: 'L',
+    guard: { width: 0.32, stagger: 0.22, depth: 0.84, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.45, lean: 0.10 },
+    braced: { width: 0.38, stagger: 0.20, depth: 0.82, rearWeight: 0.5, leadToe: 0.35, rearToe: 0.5, lean: 0.14 },
+    mobile: { width: 0.28, stagger: 0.22, depth: 0.86, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.08 },
+  },
+  // unarmed (tests, or after losing the weapon): balanced boxing-like stance
+  none: {
+    lead: 'L',
+    guard: { width: 0.26, stagger: 0.24, depth: 0.85, rearWeight: 0.5, leadToe: 0.2, rearToe: 0.4, lean: 0.07 },
+    braced: { width: 0.32, stagger: 0.22, depth: 0.83, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.45, lean: 0.12 },
+    mobile: { width: 0.24, stagger: 0.22, depth: 0.87, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.4, lean: 0.05 },
+  },
+};
+
+function stanceFor(fighter, variant = 'guard') {
+  const set = STANCES[fighter.weapon && !fighter.weapon.dropped ? fighter.weapon.kind : 'none'];
+  return { ...set[variant], lead: set.lead, variant };
+}
+
+// ===== getup.js =====
+// Getting up after a fall, using only muscles: roll onto the front if lying on the back,
+// push up onto hands and knees, bring one foot forward into a kneel, then rise into the guard.
+// Each stage is a whole-body posture the muscles try to reach; weak, tired or injured limbs fail it.
+
+
+const basisQ = (Y, Z) => { const Zo = vnorm(vsub(Z, vscale(Y, vdot(Z, Y)))); return qfromBasis(vcross(Y, Zo), Y, Zo); };
+
+// Postures in the fighter's heading frame (f = forward, u = up, l = left). For each part: the
+// direction its local +Y points (toward its parent joint) and its local +Z (its front).
+function posture(name, f, u, l) {
+  const d = (Y, Z) => basisQ(Y, Z);
+  const fu = (a, b) => vnorm(vadd(vscale(f, a), vscale(u, b)));
+  const P = {};
+  if (name === 'allfours' || name === 'pushup') {
+    const lying = d(vscale(f, -1), vscale(u, -1)); // torso horizontal, facing the ground, head forward
+    P.pelvis = d(f, vscale(u, -1)); P.abdomen = P.pelvis; P.chest = P.pelvis; P.head = d(fu(1, 0.5), fu(0.5, -1));
+    P.upperArmL = d(u, f); P.upperArmR = d(u, f); P.forearmL = d(u, f); P.forearmR = d(u, f); P.handL = d(u, f); P.handR = d(u, f);
+    if (name === 'pushup') { P.thighL = d(vscale(f, 1), vscale(u, -1)); P.thighR = P.thighL; P.shinL = P.thighL; P.shinR = P.thighL; }
+    else { P.thighL = d(u, f); P.thighR = d(u, f); P.shinL = d(f, vscale(u, -1)); P.shinR = d(f, vscale(u, -1)); }
+    P.footL = d(f, vscale(u, -1)); P.footR = P.footL;
+    void lying;
+  } else if (name === 'hands' || name === 'press' || name === 'knees') {
+    // f = toward the head along the floor, u = world up (back of the prone body)
+    P.pelvis = d(f, vscale(u, -1)); P.abdomen = P.pelvis; P.chest = P.pelvis; P.head = d(fu(1, 0.4), fu(0.4, -1));
+    if (name === 'hands') {
+      // hands planted beside the shoulders, elbows bent up and back (bottom of a push-up)
+      P.upperArmL = d(fu(1, -0.5), u); P.upperArmR = P.upperArmL;
+      P.forearmL = d(fu(-0.35, 1), f); P.forearmR = P.forearmL;
+    } else {
+      P.upperArmL = d(fu(0.15, 1), f); P.upperArmR = P.upperArmL; // arms straight, slightly forward
+      P.forearmL = P.upperArmL; P.forearmR = P.upperArmL;
+    }
+    P.handL = d(u, f); P.handR = P.handL;
+    if (name === 'knees') { P.thighL = d(fu(0.3, 1), f); P.thighR = P.thighL; P.shinL = d(f, vscale(u, -1)); P.shinR = P.shinL; }
+    else { P.thighL = d(f, vscale(u, -1)); P.thighR = P.thighL; P.shinL = P.thighL; P.shinR = P.thighL; }
+    P.footL = d(f, vscale(u, -1)); P.footR = P.footL;
+  } else if (name === 'kneel') {
+    P.pelvis = d(u, f); P.abdomen = P.pelvis; P.chest = P.pelvis; P.head = P.pelvis;
+    P.thighL = d(vscale(f, -1), u); P.shinL = d(u, f); P.footL = d(u, f); // left foot planted forward
+    P.thighR = d(u, f); P.shinR = d(f, vscale(u, -1)); P.footR = d(f, vscale(u, -1)); // right knee down
+    P.upperArmL = d(fu(-0.3, 1), f); P.forearmL = d(fu(-1, 0.3), u); P.handL = P.forearmL;
+    P.upperArmR = d(fu(-0.3, 1), f); P.forearmR = d(fu(-1, 0.3), u); P.handR = P.forearmR;
+  } else if (name === 'roll') {
+    // knees pulled up and the right side driven over to the left
+    P.pelvis = d(f, vadd(vscale(u, 0.5), vscale(l, 1))); P.abdomen = P.pelvis; P.chest = d(f, vadd(vscale(u, -0.3), vscale(l, 1))); P.head = P.chest;
+    P.thighL = d(vscale(f, -1), vadd(u, l)); P.thighR = d(vnorm(vadd(vscale(f, -1), vscale(l, -0.6))), l); P.shinL = d(f, u); P.shinR = d(f, u);
+    P.footL = P.shinL; P.footR = P.shinR;
+    P.upperArmR = d(vnorm(vadd(vscale(l, -1), vscale(u, 0.3))), u); P.forearmR = P.upperArmR; P.handR = P.upperArmR;
+    P.upperArmL = d(vnorm(vadd(u, vscale(l, -0.3))), f); P.forearmL = P.upperArmL; P.handL = P.upperArmL;
+  }
+  return P;
+}
+
+const CHAIN = [ // joint, parent part, child part
+  ['lowerBack', 'pelvis', 'abdomen'], ['upperBack', 'abdomen', 'chest'], ['neck', 'chest', 'head'],
+  ['shoulderL', 'chest', 'upperArmL'], ['elbowL', 'upperArmL', 'forearmL'], ['wristL', 'forearmL', 'handL'],
+  ['shoulderR', 'chest', 'upperArmR'], ['elbowR', 'upperArmR', 'forearmR'], ['wristR', 'forearmR', 'handR'],
+  ['hipL', 'pelvis', 'thighL'], ['kneeL', 'thighL', 'shinL'], ['ankleL', 'shinL', 'footL'],
+  ['hipR', 'pelvis', 'thighR'], ['kneeR', 'thighR', 'shinR'], ['ankleR', 'shinR', 'footR'],
+];
+
+class GetUp {
+  constructor(fighter) { this.f = fighter; this.reset(); }
+  reset() { this.stage = 'limp'; this.t = 0; this.tries = 0; this.rollDir = 1; }
+
+  // returns true while the get-up owns the body
+  update(dt) {
+    const f = this.f, P = f.body.parts, J = f.body.joints, hs = f.body.hs;
+    this.t += dt;
+    const chestFront = qrot(P.chest.q, v3(0, 0, 1)), chestUp = qrot(P.chest.q, v3(0, 1, 0));
+    // heading: the direction the head points along the ground
+    let hf = v3(chestUp.x, 0, chestUp.z);
+    if (vlen(hf) < 0.2) hf = v3(chestFront.x, 0, chestFront.z);
+    hf = vnorm(hf);
+    const u = v3(0, 1, 0), l = vnorm(vcross(u, hf));
+    const can = f.stamina > 0.08 && !f.out && !(f.cannotStand && f.cannotStand());
+    const limp = () => { for (const j of Object.values(J)) { j.targetWorld = null; j.strengthScale = 0.15 * f.fatigueScale * (j.injuryScale ?? 1); } };
+
+    if (this.stage === 'limp') { limp(); if (this.t > 0.7 && can) this.next(chestFront.y > 0.3 ? 'roll' : 'pushup'); return true; }
+    if (!can) { limp(); return true; }
+    if (this.stage === 'roll') {
+      // log roll: only a few muscles work — one knee comes up and across, the same arm reaches
+      // over, the torso and head twist; everything else stays relaxed and follows
+      const d = this.rollDir, side = d > 0 ? 'R' : 'L', other = d > 0 ? 'L' : 'R';
+      for (const j of Object.values(J)) { j.targetWorld = null; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.kp = 12; j.strengthScale = 0.2 * f.fatigueScale * (j.injuryScale ?? 1); }
+      const set = (jn, rv, str = 1) => { const j = J[jn]; j.target = qfromRotVec(v3(rv[0], rv[1], rv[2])); j.strengthScale = str * f.fatigueScale * (j.injuryScale ?? 1); };
+      set(`hip${side}`, [-1.3, 0, 0.35 * d]); set(`knee${side}`, [1.7, 0, 0]);
+      set(`shoulder${side}`, [-1.7, 0, 0.25 * d]); set(`elbow${side}`, [-0.3, 0, 0]);
+      set(`shoulder${other}`, [-0.3, 0, -0.6 * d], 0.5);
+      set('lowerBack', [0, 0.45 * d, 0]); set('upperBack', [0, 0.4 * d, 0]); set('neck', [0.3, 0.9 * d, 0], 0.6);
+      if (chestFront.y < -0.3) this.next('pushup');
+      else if (this.t > 1.6) { this.rollDir = -this.rollDir; this.fail('roll'); }
+      return true;
+    }
+    const pose = posture(this.stage === 'rise' ? 'kneel' : this.stage, hf, u, l);
+    // for 'hands' the frame follows the actual torso (head direction / back), not an ideal one
+    const kp = 16;
+    for (const [jn, pa, ch] of CHAIN) {
+      const j = J[jn];
+      if (!pose[pa] || !pose[ch]) continue;
+      // limbs that bear weight are aimed in world space (hands straight down to the floor, knees
+      // under hips) so they push the body up whatever the torso's current tilt; the rest is relative
+      const worldLimb = this.stage !== 'hands' && /^(shoulder|elbow|hip|knee)/.test(jn);
+      if (worldLimb) { j.targetWorld = pose[ch]; } else { j.targetWorld = null; j.target = qmul(qconj(pose[pa]), pose[ch]); }
+      j.kp = kp;
+      j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
+    }
+    const pel = P.pelvis.pos.y / hs, chestY = P.chest.pos.y / hs;
+    if (this.stage === 'pushup') this.next('hands');
+    else if (this.stage === 'hands') {
+      if (this.t > 0.5) this.next('press');
+    } else if (this.stage === 'press') {
+      if (chestY > 0.42 && this.t > 0.3) this.next('knees');
+      else if (this.t > 1.5) this.fail('press');
+    } else if (this.stage === 'knees') {
+      if (pel > 0.38 && chestY > 0.42 && this.t > 0.4) this.next('kneel');
+      else if (this.t > 1.6) this.fail('knees');
+    } else if (this.stage === 'kneel') {
+      if (chestY > 0.85 && this.t > 0.4) this.next('rise');
+      else if (this.t > 1.8) this.fail('kneel');
+    } else if (this.stage === 'rise') {
+      // hand over to the standing controller: it pushes the hips up over the feet
+      if (this.t > 0.15) { f.ctrl.beginStandFromKneel(); this.reset(); return false; }
+    }
+    return true;
+  }
+  next(stage) { this.stage = stage; this.t = 0; }
+  fail(from) {
+    this.tries++;
+    this.f.stamina = Math.max(0, this.f.stamina - 0.03);
+    this.stage = 'limp'; this.t = 0.3; // brief rest, then try again
+  }
+}
+
 // ===== controller.js =====
 // Combatant motor control. Nothing here pushes the body directly: the controller only decides
 // what each muscle (joint motor) is trying to do. Gravity, momentum and the ground do the rest.
@@ -684,6 +859,8 @@ function buildBody(world, { group, pos, yaw, stats }) {
 //          from the body's current momentum (capture point), so balance is kept by where the feet
 //          go, not by forcing the body upright. The standing hip keeps the torso upright.
 // The fighter switches to STEP to move, or when a push would topple it, and settles back to STAND.
+
+
 
 
 
@@ -758,6 +935,10 @@ class Controller {
     this.settle = 0.8; // settle into guard before any voluntary footwork
     this.balI = v3();
     this.tune = { ...(Controller.tune || {}) };
+    this.getUp = new GetUp(fighter);
+    this.queue = []; this.unweight = null;
+    this.stance = stanceFor(fighter, 'guard');
+    this.riseGrace = 0;
   }
   get phase() { return this.mode === 'step' ? 'swing' : 'double'; } // for debug tools
 
@@ -770,8 +951,19 @@ class Controller {
     for (const c of this.f.world.contacts) if (c.a === foot && c.b.isGround && c.sep < 0.01) return true;
     return false;
   }
-  // guard stance: left foot leads (right-handed), toes turned out a little
-  stanceFootYaw(side, yaw) { return yaw + (side === 'L' ? 0.2 : -0.35); }
+  // toes point along the stance: lead foot nearly forward, rear foot turned out (outward = away from centre line)
+  stanceFootYaw(side, yaw) {
+    const st = this.stance, out = side === 'L' ? 1 : -1;
+    return yaw + out * (side === st.lead ? st.leadToe : st.rearToe);
+  }
+  // where both feet belong for the current stance, around a centre point, facing yaw
+  idealFeet(center, yaw) {
+    const st = this.stance, hs = this.f.body.hs, fwd = fwdOf(yaw), left = leftOf(yaw);
+    const leadSide = st.lead === 'L' ? 1 : -1;
+    const lead = vadd(center, vadd(vscale(left, leadSide * st.width * 0.5 * hs), vscale(fwd, st.stagger * 0.5 * hs)));
+    const rear = vadd(center, vadd(vscale(left, -leadSide * st.width * 0.5 * hs), vscale(fwd, -st.stagger * 0.5 * hs)));
+    return st.lead === 'L' ? { L: lead, R: rear } : { L: rear, R: lead };
+  }
 
   update(dt) {
     const f = this.f, P = f.body.parts, J = f.body.joints, hs = f.body.hs;
@@ -779,26 +971,43 @@ class Controller {
     this.lastCom = com;
 
     // ---------------------------------------------------------------- fallen?
-    if (!f.down && (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs)) {
-      f.down = true; f.downTime = f.world.time;
-      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} loses balance and falls over.`, cls: 'warn' });
+    this.riseGrace -= dt;
+    const fallen = this.riseGrace > 0 ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
+    if (!f.down && fallen) {
+      f.down = true; f.downTime = f.world.time; f.falls = (f.falls ?? 0) + 1;
+      this.mode = 'stand'; this.swing = null; this.pending = null; this.requestKick = null; this.queue = []; this.unweight = null; this.wpS = null;
+      this.getUp.reset();
+      if (f.brain) f.brain.action = null;
+      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} falls over.`, cls: 'warn' });
     }
-    if (f.down) { for (const j of Object.values(J)) j.strengthScale = 0.12; return; }
+    if (f.down) { this.getUp.update(dt); return; }
+    // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
+    for (const j of Object.values(J)) j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
 
     // ---------------------------------------------------------------- intent
-    const opp = f.opponent && !f.opponent.down ? f.opponent : null;
     let desiredYaw = this.yaw;
+    if (f.brain) {
+      const foe = f.brain.intent(dt);
+      if (foe) { const to = vflat(vsub(foe.body.parts.pelvis.pos, P.pelvis.pos)); if (vlen(to) > 0.05) desiredYaw = Math.atan2(to.x, to.z); }
+    }
+    if (this.faceTarget) { const to = vflat(vsub(this.faceTarget, P.pelvis.pos)); if (vlen(to) > 0.05) desiredYaw = Math.atan2(to.x, to.z); }
+    const opp = !f.brain && f.opponent && !f.opponent.down ? f.opponent : null;
     if (opp) {
       const to = vflat(vsub(opp.body.parts.pelvis.pos, P.pelvis.pos));
       const dist = vlen(to);
       if (dist > 0.05) desiredYaw = Math.atan2(to.x, to.z);
       const circle = vscale(leftOf(desiredYaw), Math.sin(f.world.time * 0.4 + f.seedPhase) * 0.3);
       this.goal = vadd(vflat(P.pelvis.pos), vadd(vscale(vnorm(to), dist - this.engageDist), circle));
-    } else if (f.opponent) {
-      this.goal = null; // opponent is down: stand guard (stage 1)
+    } else if (f.opponent && !f.brain) {
+      this.goal = null; // opponent is down: stand guard
     }
     this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(desiredYaw - this.yaw), -2.5 * dt, 2.5 * dt));
     const yaw = this.yaw, fwd = fwdOf(yaw), left = leftOf(yaw);
+    const wantVariant = (f.brain && f.brain.stanceVariant) || 'guard';
+    if (this.mode === 'stand' || !this.variant) this.variant = wantVariant; // stance changes only with both feet down
+    this.stance = { ...stanceFor(f, this.variant), ...(this.tune.stance || {}) };
+    const STC = this.stance;
+    this.standH = STC.depth;
 
     // ---------------------------------------------------------------- sensing
     const feet = { L: P.footL, R: P.footR };
@@ -810,6 +1019,12 @@ class Controller {
       for (const c of f.world.contacts) if (c.a === feet[s] && c.b.isGround) n += c.ln;
       load[s] = n / dt;
     }
+    // contact forces are spiky (impacts, chatter): decisions use a smoothed reading
+    if (!this.loadF) this.loadF = { ...load };
+    for (const k of ['L', 'R']) this.loadF[k] += (load[k] - this.loadF[k]) * Math.min(1, dt / 0.06);
+    const loadRaw = load;
+    if (this.tune.smoothLoad) Object.assign(load, this.loadF);
+    void loadRaw;
     const comH = Math.max(0.5, com.p.y);
     const omega = Math.sqrt(G / comH);
     const comXZ = vflat(com.p), vXZ = vflat(com.v);
@@ -822,21 +1037,39 @@ class Controller {
     Object.assign(this.debug, { cp, support: center, load, cpOut });
 
     // desired travel velocity (slows down near the goal)
-    const maxSpeed = (this.tune.maxSpeed ?? 0.5) * Math.sqrt(f.stats.agility ?? 1);
-    const vDes = goalDist > 0.1 ? vscale(toGoal, Math.min(maxSpeed, goalDist * 1.5) / goalDist) : v3();
+    const maxSpeed = (this.tune.maxSpeed ?? 0.4) * Math.sqrt(f.stats.agility ?? 1) * (this.speedBoost ?? 1);
+    // while catching balance, forget about travelling: recover first
+    const recovering = cpOut > 0.04 * hs || (this.swing && this.swing.catch);
+    const vDes = goalDist > 0.1 && !recovering ? vscale(toGoal, Math.min(maxSpeed, goalDist * 1.0) / goalDist) : v3();
 
     // ---------------------------------------------------------------- mode switching
+    // Stepping is momentum-based (each foot lands relative to the capture point), and each foot
+    // lands at its place in the stance — so footwork keeps the stance's width and stagger.
     if (this.mode === 'stand') {
       const mustStep = cpOut > (this.tune.catchThresh ?? 0.005) * hs && !this.noStep;
-      const wantMove = goalDist > 0.15 && !this.noMove;
-      const feetWrong = Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))) > 0.5 ||
-        Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))) > 0.5;
+      const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
+      const ideal = this.idealFeet(center, yaw);
+      const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
+      const yawOff = Math.max(Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))), Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))));
+      const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.14) * hs || yawOff > 0.6);
       this.settle -= dt;
-      if (mustStep || ((wantMove || (feetWrong && !this.noMove)) && this.settle <= 0)) {
+      if (this.requestKick && !mustStep) {
+        const k = this.requestKick; this.requestKick = null;
+        const ks = other(STC.lead); // kick with the rear (power) leg
+        this.startStep(ks, fp, feet);
+        Object.assign(this.swing, { kick: k, T: k.T, kickStart: fp[ks] });
+        this.mode = 'step';
+      } else if (this.requestStep && !mustStep) {
+        // a step the fighting AI asked for (a lunge with the front foot)
+        const r = this.requestStep; this.requestStep = null;
+        this.startStep(r.side, fp, feet);
+        Object.assign(this.swing, { fixedEnd: vadd(fp[r.side], r.delta), T: r.T });
+        this.mode = 'step';
+      } else if (mustStep || ((wantMove || reform) && this.settle <= 0)) {
         let side;
         if (mustStep) side = load.L < load.R ? 'L' : 'R';             // the lighter foot can move at once
         else if (wantMove) side = vdot(vsub(fp.L, fp.R), toGoal) >= 0 ? 'L' : 'R'; // foot nearer the goal leads
-        else side = 'L';
+        else side = vlen(vsub(ideal.L, fp.L)) >= vlen(vsub(ideal.R, fp.R)) ? 'L' : 'R';
         this.startStep(side, fp, feet);
         this.swing.catch = mustStep;
         this.mode = 'step';
@@ -867,10 +1100,21 @@ class Controller {
 
       // landing spot from momentum: under the capture point, offset sideways for a stable base,
       // and back by the desired velocity so the body keeps travelling at the speed we want
-      if (u < 0.85) {
-        const speedFrac = clamp(vlen(vDes) / maxSpeed, 0, 1);
-        const lat = (s.side === 'L' ? 1 : -1) * (this.tune.latOff ?? 0.12) * hs;
-        const stag = (s.side === 'L' ? 1 : -1) * 0.09 * hs * (1 - speedFrac); // guard stagger when settling
+      if (s.fixedEnd && u < 0.85) {
+        // planned footwork: land where the stance says, unless the body has started to fall
+        const stanceSole = soleCorners(feet[st]);
+        const landing = [v3(s.fixedEnd.x + 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x - 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x, 0, s.fixedEnd.z + 0.1), v3(s.fixedEnd.x, 0, s.fixedEnd.z - 0.1)];
+        if (outside(cp, hull([...stanceSole, ...landing])) > 0.05 * hs) { s.fixedEnd = null; s.catch = true; }
+        else { s.end = this.legalStep(s.side, fp[st], s.fixedEnd, yaw, 0.7); s.endYaw = this.stanceFootYaw(s.side, yaw); }
+      }
+      if (u < 0.85 && !s.kick && !s.fixedEnd) {
+        // this foot's place in the stance, relative to the stance centre
+        // travelling steps are compact (a wide base sways the body side to side on every step);
+        // the settling steps open out to the full stance
+        const idealC = this.idealFeet(v3(), yaw)[s.side];
+        const speedFrac = clamp(Math.max(vlen(vDes), vlen(vXZ)) / (this.tune.compactSpeed ?? 0.25), 0, 1);
+        const sgnL = s.side === 'L' ? 1 : -1;
+        const lat = lerp(vdot(idealC, left), sgnL * 0.12 * hs, speedFrac), stag = lerp(vdot(idealC, fwd), sgnL * (STC.lead === 'L' ? 1 : -1) * 0.06 * hs, speedFrac);
         let target = vadd(cp, vadd(vscale(left, lat), vscale(fwd, stag)));
         // travelling at the desired speed: land slightly behind the capture point; faster than wanted: further ahead (brakes)
         target = vadd(target, vscale(vsub(vXZ, vDes), this.tune.placeGain ?? 0.03));
@@ -879,8 +1123,19 @@ class Controller {
         s.endYaw = this.stanceFootYaw(s.side, yaw);
       }
       const ut = smooth(clamp((u - 0.1) / 0.75, 0, 1));
-      const p = vlerp(s.start, s.end, ut);
+      let p = vlerp(s.start, s.end, ut);
       p.y = 0.07 * hs * Math.sin(Math.PI * clamp(u * 1.05, 0, 1));
+      if (s.kick) {
+        // front kick: chamber the knee, drive the foot at the target, pull it back, set it down
+        const tp = s.kick.target.pos, st0 = fp[st];
+        const chamber = vadd(vlerp(s.kickStart, st0, 0.5), vscale(fwd, 0.15 * hs)); chamber.y = 0.4 * hs;
+        const strike = vlerp(st0, vflat(tp), 0.85); strike.y = clamp(tp.y - 0.1, 0.35, 0.85) * hs;
+        if (u < 0.3) p = vlerp(vadd(s.kickStart, v3(0, 0.05, 0)), chamber, smooth(u / 0.3));
+        else if (u < 0.55) p = vlerp(chamber, strike, smooth((u - 0.3) / 0.25));
+        else if (u < 0.8) p = vlerp(strike, chamber, smooth((u - 0.55) / 0.25));
+        else { const land = vadd(s.kickStart, vscale(fwd, 0.05)); p = vlerp(chamber, land, smooth((u - 0.8) / 0.2)); p.y *= 1 - smooth((u - 0.8) / 0.2); }
+        if (s.t > s.T) p = v3(s.kickStart.x, -0.03 * hs, s.kickStart.z);
+      }
       if (s.t > s.T) p.y = -0.03 * hs * Math.min(1, (s.t - s.T) / 0.08); // reach down until contact
       footTargets[s.side] = { p, yaw: s.startYaw + wrapAngle(s.endYaw - s.startYaw) * ut, planted: false };
       footTargets[st] = { p: fp[st], yaw: yawOf(feet[st].q), planted: true };
@@ -890,12 +1145,18 @@ class Controller {
         // landed: keep stepping, or settle into the guard stance
         const fpNew = { ...fp, [s.side]: vflat(feet[s.side].pos) };
         const polyNew = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
-        const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 || this.noMove);
-        if (calm || this.noStep) {
+        const idealNow = this.idealFeet(vscale(vadd(fpNew.L, fpNew.R), 0.5), yaw);
+        const shaped = Math.max(vlen(vsub(idealNow.L, fpNew.L)), vlen(vsub(idealNow.R, fpNew.R))) < (this.tune.reformDist ?? 0.14) * hs;
+        const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 * hs || this.noMove) && (shaped || this.noMove || this.tune.noReform);
+        if (s.fixedEnd || s.kick) {
+          this.mode = 'stand'; this.swing = null; this.settle = 0.15;
+          footTargets = {};
+        } else if (calm || this.noStep) {
+          this.queue = [];
           this.mode = 'stand'; this.swing = null; this.settle = 0.25;
           footTargets = {};
         } else {
-          // don't lift the other foot until the one that just landed has taken the weight
+          // keep stepping: don't lift the other foot until the one that just landed has taken the weight
           this.pending = { side: st, t: 0, landed: s.side };
           this.swing = null;
         }
@@ -903,23 +1164,38 @@ class Controller {
     }
 
     // ---------------------------------------------------------------- posture & legs
-    const lean = 0.08;
-    const pelvisQ = qmul(qyaw(yaw), qaxis(v3(1, 0, 0), lean));
+    // lean the torso back against unwanted momentum (people brake with their upper body too)
+    const excess = vsub(vXZ, vDes);
+    const leanK = this.tune.leanK ?? 0;
+    const lean = STC.lean - clamp(vdot(excess, fwd) * leanK, -0.15, 0.3);
+    const side = clamp(vdot(excess, left) * leanK, -0.2, 0.2);
+    // hips square to the stance: a sword-side lead turns the hips a little toward the weapon side
+    const hipYaw = (this.tune.hipYaw ?? 0) + (this.hipTwist ?? 0); // hips square to the opponent (turned hips destabilised armed footwork in tests)
+    const pelvisQ = qmul(qmul(qyaw(yaw + hipYaw), qaxis(v3(0, 0, 1), -side)), qaxis(v3(1, 0, 0), lean));
     const stanceH = this.standH * hs;
     const kneeDirFor = (fy) => fwdOf(yaw + wrapAngle(fy - yaw) / 2);
 
     if (this.mode === 'stand') {
       // hips go where the centre of mass sits over the feet; react to the capture point (balance)
       const comOffset = vsub(comXZ, vflat(P.pelvis.pos));
-      let target = vsub(center, comOffset);
-      const cpErr = vsub(cp, center);
-      this.balI = vadd(this.balI, vscale(vsub(comXZ, center), dt * 1.5));
+      // weight split between the feet: the stance's default, or what the attack calls for
+      const leadS = STC.lead, rearS = other(leadS);
+      let wp = vlerp(fp[rearS], fp[leadS], this.weightBias ?? (1 - STC.rearWeight));
+      // the weight point glides (no sudden shifts that build momentum)
+      if (!this.wpS) this.wpS = wp;
+      { const d = vsub(wp, this.wpS), L = vlen(d), mv = (this.tune.wpSpeed ?? 0.3) * dt; this.wpS = (L > mv && this.tune.glide) ? vadd(this.wpS, vscale(d, mv / L)) : wp; }
+      wp = this.wpS;
+      let target = vsub(wp, comOffset);
+      const cpErr = vsub(cp, wp);
+      this.balI = vadd(this.balI, vscale(vsub(comXZ, wp), dt * 1.5));
       this.balI = v3(clamp(this.balI.x, -0.06, 0.06), 0, clamp(this.balI.z, -0.06, 0.06));
-      target = vsub(target, vadd(vadd(vscale(cpErr, 1.0), vscale(vXZ, 0.25)), this.balI));
+      target = vsub(target, vadd(vadd(vscale(cpErr, 1.0), vscale(vXZ, this.tune.vDamp ?? 0.5)), this.balI));
       // never ask for a centre of mass outside the feet
       const comWant = vadd(target, comOffset);
-      const ab = vsub(fp.R, fp.L), t = clamp(vdot(vsub(comWant, fp.L), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
-      const onSeg = vadds(fp.L, ab, t), dd = vsub(comWant, onSeg), Ld = vlen(dd), lim = 0.06 * hs;
+      // ...and never right over one foot's centre either: keep a margin inside the stance
+      const oc = !this.tune.marginClamp;
+      const ab = vsub(fp.R, fp.L), t = clamp(vdot(vsub(comWant, fp.L), ab) / Math.max(vdot(ab, ab), 1e-9), oc ? 0 : 0.15, oc ? 1 : 0.85);
+      const onSeg = vadds(fp.L, ab, t), dd = vsub(comWant, onSeg), Ld = vlen(dd), lim = (oc ? 0.06 : 0.04) * hs;
       if (Ld > lim) target = vsub(vadd(onSeg, vscale(dd, lim / Ld)), comOffset);
       this.debug.pelvisDes = target;
       // move the hips a small step from where they are (never a far-off pose that yanks a foot up)
@@ -964,14 +1240,15 @@ class Controller {
     // its toe or heel. The heel is closer to the ankle than the toe, so toes-down can be stronger.
     for (const s of ['L', 'R']) {
       const aj = J[`ankle${s}`];
-      if (aj.targetWorld) { aj.strengthScale = 1; continue; }
+      if (aj.targetWorld) continue;
       const qBdes = qmul(qmul(aj.a.q, aj.qRest), aj.target);
       const err = qtoRotVec(qmul(qBdes, qconj(aj.b.q)));
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
-      aj.strengthScale = clamp(Math.max(18, 0.9 * load[s] * lever) / aj.maxTorque, 0, 1);
+      aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * load[s] * lever) / aj.maxTorque, 0, 1));
     }
 
-    // ---------------------------------------------------------------- spine, head, arms (guard)
+    // ---------------------------------------------------------------- spine, head, arms
+    if (f.brain) { f.brain.upperBody(dt); return; }
     J.lowerBack.target = qaxis(v3(1, 0, 0), 0.02);
     J.upperBack.target = qaxis(v3(1, 0, 0), 0.02);
     J.neck.target = qaxis(v3(1, 0, 0), -lean - 0.04);
@@ -983,9 +1260,20 @@ class Controller {
     J.wristR.target = qfromRotVec(v3(0, 0, 0));
   }
 
+  // the get-up hands over from a kneel: the stand controller pushes the hips up over the feet
+  beginStandFromKneel() {
+    const f = this.f;
+    f.down = false; this.mode = 'stand'; this.swing = null; this.pending = null;
+    this.riseGrace = 1.5; this.settle = 0.6; this.pelvisDesS = null;
+    for (const j of Object.values(f.body.joints)) j.kp = 22;
+    f.getUps = (f.getUps ?? 0) + 1;
+    f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} stands up.`, cls: 'good' });
+  }
+
   setLeg(s, mode, hipQ, kneeQ, ankleQ) {
     const J = this.f.body.joints;
     const hip = J[`hip${s}`], knee = J[`knee${s}`], ankle = J[`ankle${s}`];
+    hip.kp = knee.kp = ankle.kp = this.tune.legKp ?? 22;
     if (mode === 'world') {
       hip.targetWorld = hipQ; knee.targetWorld = kneeQ; ankle.targetWorld = ankleQ;
     } else {
@@ -1023,8 +1311,407 @@ class Controller {
   }
 }
 
+// ===== combat.js =====
+// Combat: weapons as physical objects, attempted attack motions, combat AI, stamina.
+// Attacks are *intentions*: a sequence of hand/blade targets that the arm muscles try to reach.
+// Whether a swing lands, glances, gets blocked or throws the attacker off balance is up to physics.
+
+
+
+const AXIS_Z = v3(0, 0, 1);
+const orth = (v, axis) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-6 ? vnorm(r) : null; };
+const deg = Math.PI / 180;
+
+// ------------------------------------------------------------------ weapons
+// Weapon parts are bodies in the fighter's collision group (they never hit their own wielder).
+// The hand holds the grip with a strength-limited joint: a hard enough impact twists it in the hand.
+const WEAPONS = {
+  sword: {
+    name: 'iron arming sword', short: 'sword',
+    parts: [
+      { part: 'hilt', c: 0.0, hl: 0.07, r: 0.022, mass: 0.55, color: '#6b5a44' },
+      { part: 'blade', c: 0.47, hl: 0.37, r: 0.016, mass: 0.65, color: '#c8ccd2' },
+    ],
+    weld: 0.08, length: 0.92,
+  },
+  mace: {
+    name: 'steel flanged mace', short: 'mace',
+    parts: [
+      { part: 'handle', c: 0.15, hl: 0.21, r: 0.018, mass: 0.6, color: '#5d4a36' },
+      { part: 'head', c: 0.45, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
+    ],
+    weld: 0.40, length: 0.52,
+  },
+};
+
+function makeWeapon(world, fighter, kind) {
+  const def = WEAPONS[kind];
+  const hand = fighter.body.parts.handR;
+  const q = hand.q; // weapon axis = hand local +Z (out of the fist)
+  const axis = qrot(q, AXIS_Z);
+  const bodies = [];
+  for (const p of def.parts) {
+    const b = new Body({
+      name: `${kind}-${p.part}`, mass: p.mass, group: hand.group, friction: 0.35,
+      shape: { type: 'capsule', r: p.r, hl: p.hl, axis: AXIS_Z },
+      pos: vadd(hand.pos, vscale(axis, p.c)), q,
+      userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
+      angDamp: 0.02,
+    });
+    bodies.push(world.addBody(b));
+  }
+  // weld the parts together
+  const weld = new Joint(bodies[0], bodies[1], vadd(hand.pos, vscale(axis, def.weld)), {
+    name: `${kind}-weld`, limits: { x: [0, 0], y: [0, 0], z: [0, 0] }, maxTorque: 2000, kp: 60,
+  });
+  weld.target = { x: 0, y: 0, z: 0, w: 1 };
+  world.addJoint(weld);
+  // the grip: hand muscles hold the weapon's orientation in the hand
+  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4 });
+  grip.target = { x: 0, y: 0, z: 0, w: 1 };
+  world.addJoint(grip);
+  return { kind, def, bodies, grip, weld, holder: fighter };
+}
+
+// ------------------------------------------------------------------ arm IK
+// Places the wrist at W with the elbow bulging toward `bulge`, then orients the hand so the
+// weapon points along `blade` with its true edge facing `edge`. Returns world orientations.
+function armIK(S, W, bulge, blade, edge, L1, L2) {
+  const d = vsub(W, S);
+  let D = vlen(d);
+  const dir = D > 1e-6 ? vscale(d, 1 / D) : v3(0, -1, 0);
+  D = clamp(D, 0.08, (L1 + L2) * 0.995);
+  const cosA = clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+  const sinA = Math.sqrt(1 - cosA * cosA);
+  const p = orth(bulge, dir) || orth(v3(0, -1, 0), dir) || v3(1, 0, 0);
+  const E = vadd(S, vadd(vscale(dir, L1 * cosA), vscale(p, L1 * sinA)));
+  const Wr = vadd(S, vscale(dir, D));
+  const basis = (Y, Zhint) => {
+    const Zw = orth(Zhint, Y) || orth(v3(0, 0, 1), Y) || v3(1, 0, 0);
+    return qfromBasis(vcross(Y, Zw), Y, Zw);
+  };
+  const Yu = vnorm(vsub(S, E));
+  const upperQ = basis(Yu, vscale(p, -1));
+  // forearm: same hinge axis as the upper arm (the elbow only bends one way), then twisted about
+  // its own length (pronation) toward the weapon direction, within the real ~±70° range
+  const Yf = vnorm(vsub(E, Wr));
+  const Xh = qrot(upperQ, v3(1, 0, 0));
+  let Zf0 = vcross(Xh, Yf);
+  Zf0 = vlen(Zf0) > 1e-6 ? vnorm(Zf0) : orth(v3(0, 0, 1), Yf);
+  const want = orth(blade, Yf);
+  let tw = 0;
+  if (want) tw = clamp(Math.atan2(vdot(vcross(Zf0, want), Yf), vdot(Zf0, want)), -1.2, 1.2);
+  const Zf = vadd(vscale(Zf0, Math.cos(tw)), vscale(vcross(Yf, Zf0), Math.sin(tw)));
+  const foreQ = qfromBasis(vcross(Yf, Zf), Yf, Zf);
+  const handQ = (() => {
+    const Zh = vnorm(blade);
+    const Yh = orth(vscale(edge, -1), Zh) || orth(Yf, Zh) || v3(0, 1, 0);
+    return qfromBasis(vcross(Yh, Zh), Yh, Zh);
+  })();
+  return { upperQ, foreQ, handQ, E };
+}
+
+// ------------------------------------------------------------------ attacks
+// Swings are described in a plane through the shoulder aimed at the target:
+//   a = toward the target, b = the direction the swing travels.
+// Each key: hand at shoulder + r*(cos phi*a + sin phi*b); blade along (cos theta*a + sin theta*b);
+// the edge faces the direction of travel. Times are seconds at agility 1.
+const SWING_KEYS = { // compact chambers, like real technique (big wind-ups throw the body around)
+  windup: { phi: -80, theta: -125, r: 0.38 },
+  strike: { phi: -10, theta: 40, r: 0.56 },
+  follow: { phi: 40, theta: 95, r: 0.45 },
+};
+function setSwingKeys(k) { Object.assign(SWING_KEYS.windup, k.windup || {}); Object.assign(SWING_KEYS.follow, k.follow || {}); }
+const ATTACKS = {
+  horizontal: { label: 'slashes at', kind: 'swing', plane: 'horizontal', weapons: ['sword', 'mace'], range: [0.75, 1.3], windup: 0.42, strike: 0.24, follow: 0.22, recover: 0.35, cost: 0.06, aim: ['chest', 'head', 'upperArmL', 'abdomen'] },
+  diagonal: { label: 'hacks at', kind: 'swing', plane: 'diagonal', weapons: ['sword', 'mace'], range: [0.75, 1.3], windup: 0.45, strike: 0.24, follow: 0.24, recover: 0.38, cost: 0.07, aim: ['head', 'chest', 'upperArmL'] },
+  overhead: { label: 'brings down a blow at', kind: 'swing', plane: 'overhead', weapons: ['mace', 'sword'], range: [0.7, 1.2], windup: 0.5, strike: 0.26, follow: 0.24, recover: 0.42, cost: 0.09, aim: ['head', 'chest'] },
+  backhand: { label: 'swings back at', kind: 'swing', plane: 'backhand', weapons: ['sword', 'mace'], range: [0.75, 1.25], windup: 0.36, strike: 0.22, follow: 0.2, recover: 0.32, cost: 0.05, aim: ['head', 'chest', 'upperArmR'] },
+  legcut: { label: 'cuts low at', kind: 'swing', plane: 'low', weapons: ['sword'], range: [0.75, 1.25], windup: 0.4, strike: 0.24, follow: 0.22, recover: 0.36, cost: 0.06, aim: ['thighL', 'thighR', 'shinL'] },
+  thrust: { label: 'thrusts at', kind: 'thrust', weapons: ['sword'], range: [0.7, 1.35], windup: 0.3, strike: 0.2, follow: 0.12, recover: 0.3, cost: 0.05, aim: ['chest', 'abdomen', 'head'] },
+  jab: { label: 'punches at', kind: 'jab', weapons: ['sword', 'mace'], range: [0.5, 0.8], windup: 0.15, strike: 0.15, follow: 0.05, recover: 0.2, cost: 0.03, aim: ['head', 'chest'] },
+  shove: { label: 'shoves', kind: 'shove', weapons: ['sword', 'mace'], range: [0.5, 0.85], windup: 0.22, strike: 0.25, follow: 0.1, recover: 0.3, cost: 0.06, aim: ['chest'] },
+  kick: { label: 'kicks at', kind: 'kick', weapons: ['sword', 'mace'], range: [0.5, 1.0], windup: 0.2, strike: 0.25, follow: 0.1, recover: 0.4, cost: 0.08, aim: ['abdomen', 'thighL'] },
+};
+const PART_NAMES = {
+  pelvis: 'lower body', abdomen: 'belly', chest: 'upper body', head: 'head',
+  upperArmL: 'left upper arm', upperArmR: 'right upper arm', forearmL: 'left lower arm', forearmR: 'right lower arm',
+  handL: 'left hand', handR: 'right hand', thighL: 'left upper leg', thighR: 'right upper leg',
+  shinL: 'left lower leg', shinR: 'right lower leg', footL: 'left foot', footR: 'right foot',
+};
+
+// ------------------------------------------------------------------ the brain
+class Brain {
+  constructor(fighter, rng) {
+    this.f = fighter; this.rng = rng;
+    this.action = null;      // current attack/defence being attempted
+    this.cooldown = 1.0 + rng() * 0.8;
+    this.plan = null;        // chosen attack waiting to get in range
+    this.planTime = 0;
+    this.guardUp = 0;
+    this.retreat = 0;
+    this.attacks = 0;
+    const hs = fighter.body.hs;
+    this.L1 = 0.27 * hs; this.L2 = 0.26 * hs;
+    this.reach = 0.55 * hs + (fighter.weapon ? fighter.weapon.def.length * 0.75 : 0.2);
+  }
+
+  // where to stand and where to face (called by the motor controller each tick)
+  intent(dt) {
+    const f = this.f, ctrl = f.ctrl, P = f.body.parts;
+    if (!f.opponent) return null; // no foe assigned (test scenarios set goals themselves)
+    const opp = !f.opponent.out ? f.opponent : null;
+    if (!opp) { ctrl.goal = null; ctrl.speedBoost = 1; return null; }
+    const me = vflat(P.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
+    const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
+    this.dist = dist;
+    // preferred distance: just outside my reach while waiting, in range when attacking
+    let want = this.reach + 0.45;
+    if (this.plan) want = this.inRange ? dist : (ATTACKS[this.plan.name].range[0] + ATTACKS[this.plan.name].range[1]) / 2 + 0.15;
+    if (this.action && this.action.phase !== 'recover') want = dist; // hold position mid-attack
+    if (this.retreat > 0) { want = this.reach + 0.9; this.retreat -= dt; }
+    if (opp.down) want = Math.min(want, this.reach + 0.1); // close in on a downed opponent
+    want = Math.max(want, 1.0 * f.body.hs); // no grappling yet: don't stand chest to chest
+    const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
+    ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action ? v3() : circle));
+    ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
+    return opp;
+  }
+
+  think(dt) {
+    const f = this.f, opp = f.opponent;
+    if (!opp || opp.out || f.down) { if (this.action && f.down) this.action = null; this.plan = null; return; }
+    this.cooldown -= dt;
+    const tired = f.stamina < 0.15;
+    // defence: see an attack coming
+    const oa = opp.brain && opp.brain.action;
+    if (!this.action && oa && (oa.phase === 'windup' || oa.phase === 'strike') && this.dist < opp.brain.reach + 0.3 && !this.reacted) {
+      this.reacted = true;
+      const r = this.rng(), aware = 0.35 + 0.25 * (f.stats.agility ?? 1);
+      if (r < aware * 0.6) this.startAction('block', opp);
+      else if (r < aware) this.retreat = 0.5;
+    }
+    if (!oa) this.reacted = false;
+    // stance: braced when a shove/kick/charge is coming, mobile when closing in, guard otherwise
+    const threat = oa && ['shove', 'kick'].includes(oa.def.kind) && oa.phase !== 'recover';
+    const charging = opp.brain && opp.brain.plan && opp.brain.plan.charge;
+    this.stanceVariant = threat || charging ? 'braced' : (this.plan && this.dist > ATTACKS[this.plan.name].range[1] + 0.3) || this.retreat > 0 ? 'mobile' : 'guard';
+    this.driveBody();
+    if (this.action || tired) return;
+    if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
+    if (!this.plan && this.cooldown <= 0) {
+      // pick an attack: weighted by what suits the weapon and the distance
+      const opts = Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(f.weapon.kind));
+      const w = opts.map(([name, a]) => {
+        let k = 1;
+        if (a.kind === 'swing') k = 3; if (name === 'overhead' && f.weapon.kind === 'mace') k = 4;
+        if (name === 'thrust') k = 3;
+        if (a.kind === 'kick') k = 0.6; if (a.kind === 'jab') k = 0.7;
+        if (a.kind === 'shove') k = opp.ctrl.debug.cpOut > 0 || opp.ctrl.mode === 'step' ? 2 : 0.5;
+        if (this.dist < a.range[0]) k *= 2; // already close: favour close attacks
+        return k;
+      });
+      let r = this.rng() * w.reduce((s, x) => s + x, 0), i = 0;
+      while (r > w[i]) { r -= w[i]; i++; }
+      const name = opts[i][0];
+      const canCharge = ['shove', 'overhead', 'horizontal'].includes(name) && this.dist > this.reach + 0.8;
+      this.plan = { name, charge: canCharge && this.rng() < 0.25, aim: this.rng.pick(ATTACKS[name].aim) };
+      this.planTime = 0; this.inRange = false;
+    }
+    if (this.plan) {
+      this.planTime += dt;
+      const a = ATTACKS[this.plan.name];
+      const d = this.distToAim(opp, this.plan.aim);
+      const early = this.plan.charge ? 0.35 : 0; // a charging fighter launches the attack on the way in
+      if ((d >= a.range[0] - 0.15 && d <= a.range[1] + early) || this.planTime > 2.5) {
+        if (this.planTime > 2.5) this.plan = null;
+        else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
+        else this.inRange = true; // in range: stop moving and let the feet settle before striking
+      }
+    }
+  }
+
+  // the legs and hips power the attack: weight back and hips coiled in the wind-up, weight driven
+  // onto the front foot and hips uncoiling in the strike; the feet stay planted meanwhile
+  driveBody() {
+    const c = this.f.ctrl, a = this.action;
+    c.holdFeet = !!(a && a.name !== 'block');
+    c.weightBias = null; c.hipTwist = 0;
+    if (!a || a.name === 'block' || Brain.noDrive) return;
+    const k = a.def.kind, back = a.def.plane === 'backhand' ? -1 : 1;
+    if (a.phase === 'windup') { c.weightBias = 0.3; c.hipTwist = k === 'swing' ? -0.22 * back : k === 'thrust' ? -0.12 : 0; }
+    else if (a.phase === 'strike') { c.weightBias = 0.72; c.hipTwist = k === 'swing' ? 0.18 * back : k === 'thrust' ? 0.1 : 0; }
+    else if (a.phase === 'follow') { c.weightBias = 0.65; c.hipTwist = k === 'swing' ? 0.18 * back : 0; }
+  }
+
+  distToAim(opp, aim) {
+    const S = this.f.body.parts.chest.worldPoint(this.f.body.joints.shoulderR.la);
+    return vlen(vsub(opp.body.parts[aim].pos, S));
+  }
+
+  startAction(name, opp, aim = 'chest') {
+    const ag = Math.sqrt(this.f.stats.agility ?? 1);
+    const a = name === 'block' ? { kind: 'block', windup: 0.18, strike: 0.35, follow: 0.05, recover: 0.2, cost: 0.02 } : ATTACKS[name];
+    this.action = { name, def: a, phase: 'windup', t: 0, opp, aim, ag, logged: false };
+    this.f.stamina = Math.max(0, this.f.stamina - a.cost);
+    if (name !== 'block') {
+      this.attacks++;
+      this.f.events.push({ t: this.f.world.time, type: 'attempt', who: this.f.name, text: `${this.f.name} ${a.label} ${opp.name}'s ${PART_NAMES[aim]}${this.plan && this.plan.charge ? ' after a running start' : ''}.`, cls: 'sys', attack: name });
+      if (a.kind === 'kick') this.f.ctrl.requestKick = { target: opp.body.parts[aim], T: (a.windup + a.strike + a.follow) / ag };
+    }
+  }
+
+  // set arm and spine muscle targets (called by the controller each tick)
+  upperBody(dt) {
+    const f = this.f, P = f.body.parts, J = f.body.joints, hs = f.body.hs;
+    const yaw = f.ctrl.yaw;
+    const fwd = v3(Math.sin(yaw), 0, Math.cos(yaw)), left = v3(Math.cos(yaw), 0, -Math.sin(yaw)), up = v3(0, 1, 0);
+    const SR = P.chest.worldPoint(J.shoulderR.la), SL = P.chest.worldPoint(J.shoulderL.la);
+    let twist = 0, bend = 0.04, kp = Brain.guardKp ?? 12; // a relaxed guard: contact deflects the arm, not the body
+    let right = null, leftHand = null;
+    const act = this.action;
+    const opp = act ? act.opp : (f.opponent && !f.opponent.out ? f.opponent : null);
+    const tgt = act ? opp.body.parts[act.aim].pos : opp ? opp.body.parts.head.pos : vadd(SR, vscale(fwd, 1));
+
+    // default guard: sword or mace held forward, point toward the opponent's face; left fist up
+    const toT = vnorm(vsub(tgt, SR));
+    right = { W: vadd(SR, vadd(vadd(vscale(fwd, 0.3 * hs), vscale(up, -0.2 * hs)), vscale(left, 0.08 * hs))), blade: vnorm(vadd(toT, vscale(up, 0.35))), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, -0.6)) };
+    leftHand = { W: vadd(SL, vadd(vadd(vscale(fwd, 0.28 * hs), vscale(up, -0.08 * hs)), vscale(left, -0.06 * hs))), blade: vnorm(vadd(fwd, vscale(up, 0.3))), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.5)) };
+
+    if (act) {
+      const d = act.def, ag = act.ag;
+      act.t += dt;
+      const durs = { windup: d.windup / ag, strike: d.strike / ag, follow: d.follow / ag, recover: d.recover / ag };
+      if (act.t > durs[act.phase]) {
+        act.t = 0;
+        act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
+        if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand') {
+          // the lunge: the front foot shoots forward as the point goes out
+          const lead = f.ctrl.stance.lead, yaw = f.ctrl.yaw;
+          f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), 0.22 * hs), T: 0.22 / act.ag };
+        }
+        if (act.phase === 'done') {
+          this.action = null;
+          this.cooldown = (0.5 + this.rng() * 1.0) / ag + (f.stamina < 0.4 ? 0.8 : 0);
+          if (this.rng() < 0.35) this.retreat = 0.6;
+        }
+      }
+      if (this.action) {
+        const u = clamp(act.t / durs[act.phase], 0, 1);
+        const pose = this.attackPose(act, act.phase, u, SR, SL, tgt, fwd, left, up, hs);
+        if (pose.right) right = pose.right;
+        if (pose.left) leftHand = pose.left;
+        twist = pose.twist ?? 0; bend = pose.bend ?? bend; kp = pose.kp ?? 22;
+      }
+    }
+    // spine: twist into the swing, bend toward low targets
+    J.lowerBack.target = qmul(qaxis(v3(0, 1, 0), twist * 0.4), qaxis(v3(1, 0, 0), 0.02 + bend * 0.4));
+    J.upperBack.target = qmul(qaxis(v3(0, 1, 0), twist * 0.6), qaxis(v3(1, 0, 0), 0.02 + bend * 0.6));
+    J.neck.target = qaxis(v3(1, 0, 0), -0.12 - bend);
+    this.setArm('R', SR, right, kp);
+    this.setArm('L', SL, leftHand, Math.min(kp, 30));
+    const tense = act && act.phase !== 'recover' ? 1 : (Brain.guardStrength ?? 0.6);
+    for (const n of ['shoulderR', 'elbowR', 'wristR', 'shoulderL', 'elbowL', 'wristL']) J[n].strengthScale *= tense;
+  }
+
+  setArm(side, S, t, kp) {
+    const J = this.f.body.joints, P = this.f.body.parts;
+    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2);
+    // trim each joint's target to what that joint can actually do (no muscle fighting a limit)
+    const reach = (j, parentQ, childQ) => {
+      const rv = qtoRotVec(qmul(qconj(parentQ), childQ)), L = j.limits;
+      const c = v3(clamp(rv.x, L.x[0] * 0.92, L.x[1] * 0.92), clamp(rv.y, L.y[0] * 0.92, L.y[1] * 0.92), clamp(rv.z, L.z[0] * 0.92, L.z[1] * 0.92));
+      return qmul(parentQ, qfromRotVec(c));
+    };
+    const upperQ = reach(J[`shoulder${side}`], P.chest.q, ik.upperQ);
+    const foreQ = reach(J[`elbow${side}`], upperQ, ik.foreQ);
+    const handQ = reach(J[`wrist${side}`], foreQ, ik.handQ);
+    // arms ride with the torso: targets are relative to the actual chest (not fixed in the world),
+    // so a rocking torso isn't fought by the arms and the weapon's inertia
+    J[`shoulder${side}`].targetWorld = null; J[`elbow${side}`].targetWorld = null; J[`wrist${side}`].targetWorld = null;
+    J[`shoulder${side}`].target = qmul(qconj(P.chest.q), upperQ);
+    J[`elbow${side}`].target = qmul(qconj(upperQ), foreQ);
+    J[`wrist${side}`].target = qmul(qconj(foreQ), handQ);
+    J[`shoulder${side}`].kp = kp; J[`elbow${side}`].kp = kp; J[`wrist${side}`].kp = kp;
+  }
+
+  attackPose(act, phase, u, SR, SL, tgt, fwd, left, up, hs) {
+    const d = act.def;
+    const a = vnorm(vsub(tgt, SR));
+    const k = phase === 'strike' ? (Brain.strikeKp ?? 55) : phase === 'windup' ? 28 : 22;
+    if (d.kind === 'swing') {
+      let b;
+      if (d.plane === 'horizontal' || d.plane === 'low') b = orth(left, a);
+      else if (d.plane === 'backhand') b = orth(vscale(left, -1), a);
+      else if (d.plane === 'diagonal') b = orth(vadd(left, vscale(up, -0.9)), a);
+      else b = orth(vscale(up, -1), a); // overhead
+      if (!b) b = left;
+      if (phase === 'recover') return { twist: 0.5 * (1 - u) * (d.plane === 'backhand' ? -1 : 1) }; // arm returns to guard
+      const from = { windup: SWING_KEYS.windup, strike: SWING_KEYS.windup, follow: SWING_KEYS.follow }[phase];
+      const to = { windup: SWING_KEYS.windup, strike: SWING_KEYS.follow, follow: SWING_KEYS.follow }[phase];
+      // during the strike the hand sweeps windup -> follow-through, passing the strike key mid-way
+      const lerp = (x, y) => x + (y - x) * (phase === 'windup' ? 1 : u);
+      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs;
+      const back = d.plane === 'backhand' ? -1 : 1;
+      const W = vadd(SR, vadd(vscale(a, r * Math.cos(phi)), vscale(b, r * Math.sin(phi))));
+      const blade = vnorm(vadd(vscale(a, Math.cos(theta)), vscale(b, Math.sin(theta))));
+      const edge = vnorm(vadd(vscale(a, -Math.sin(theta)), vscale(b, Math.cos(theta))));
+      const twistAmt = { windup: -0.6, strike: -0.6 + 1.1 * u, follow: 0.5, recover: 0.5 * (1 - u) }[phase] * back;
+      return {
+        right: { W, blade, edge, bulge: vadd(vscale(up, -1), vscale(b, -0.5)) },
+        twist: twistAmt, bend: d.plane === 'low' ? 0.35 : 0.04, kp: phase === 'recover' ? 22 : k,
+      };
+    }
+    if (d.kind === 'thrust') {
+      const W = phase === 'windup' ? vadd(SR, vadd(vadd(vscale(a, 0.05 * hs), vscale(up, -0.22 * hs)), vscale(left, -0.12 * hs)))
+        : phase === 'strike' || phase === 'follow' ? vadd(SR, vscale(a, 0.6 * hs))
+          : vadd(SR, vadd(vscale(a, 0.3 * hs), vscale(up, -0.15 * hs)));
+      return { right: { W, blade: a, edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, -0.5)) }, twist: phase === 'windup' ? -0.4 : phase === 'strike' ? 0.3 : 0, kp: k };
+    }
+    if (d.kind === 'jab') {
+      const aL = vnorm(vsub(tgt, SL));
+      const W = phase === 'strike' || phase === 'follow' ? vadd(SL, vscale(aL, 0.56 * hs)) : vadd(SL, vadd(vscale(aL, 0.15 * hs), vscale(up, -0.05)));
+      return { left: { W, blade: aL, edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.4)) }, twist: phase === 'strike' ? -0.35 : 0, kp: k };
+    }
+    if (d.kind === 'shove') {
+      const out = phase === 'strike' || phase === 'follow' ? 0.62 : 0.18;
+      const WR = vadd(SR, vadd(vscale(a, out * hs), vscale(up, -0.12 * hs)));
+      const aL = vnorm(vsub(tgt, SL));
+      const WL = vadd(SL, vadd(vscale(aL, out * hs), vscale(up, -0.12 * hs)));
+      return {
+        right: { W: WR, blade: up, edge: vscale(a, 1), bulge: vadd(vscale(up, -1), vscale(left, -0.7)) },
+        left: { W: WL, blade: up, edge: vscale(aL, 1), bulge: vadd(vscale(up, -1), vscale(left, 0.7)) },
+        bend: 0.15, kp: k,
+      };
+    }
+    if (d.kind === 'block') {
+      // weapon raised across the body, between me and the incoming blow
+      const W = vadd(SR, vadd(vadd(vscale(fwd, 0.32 * hs), vscale(up, 0.12 * hs)), vscale(left, 0.12 * hs)));
+      return { right: { W, blade: vnorm(vadd(left, vscale(up, 0.6))), edge: fwd, bulge: vadd(vscale(up, -1), vscale(left, -0.8)) }, kp: 45 };
+    }
+    return {}; // kick: legs are handled by the footwork controller; arms keep guard
+  }
+}
+
+// ------------------------------------------------------------------ stamina
+// Muscle work drains stamina; resting restores it. Low stamina weakens every muscle.
+function updateStamina(f, dt) {
+  let power = 0;
+  for (const j of Object.values(f.body.joints)) {
+    const w = vsub(j.b.angVel, j.a.angVel);
+    power += Math.abs(j.lastMotorTorque * vlen(w)) * 0.5 + j.lastMotorTorque * 0.05; // work + holding cost
+  }
+  f.power = power;
+  const capacity = (Brain.staminaJ ?? 20000) * (f.stats.endurance ?? 1); // joules of hard work before exhaustion
+  const recover = 0.05 * (f.stats.endurance ?? 1);  // fraction per second when calm
+  const restful = power < 400 ? 1 : 0.2;
+  f.stamina = clamp(f.stamina - power * dt / capacity + recover * restful * dt * (1 - f.stamina * 0.5), 0, 1);
+  f.fatigueScale = 0.55 + 0.45 * Math.sqrt(f.stamina);
+}
+
 // ===== sim.js =====
 // Arena: owns the physics world, the fighters and the event log. Deterministic per seed.
+
 
 
 
@@ -1044,15 +1731,20 @@ class Fighter {
     this.ctrl = new Controller(this);
     this.opponent = null;
     this.down = false;
+    this.out = false;       // unconscious or fully incapacitated (v0.3)
     this.events = [];
+    this.stamina = 1;
+    this.fatigueScale = 1;
+    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    if (opts.rng) this.brain = new Brain(this, opts.rng);
   }
 }
 
 const ROSTER = [
-  { name: 'Urist', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15 }, color: '#c9a36b' },
-  { name: 'Domas', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9 }, color: '#8fa3b8' },
-  { name: 'Kib', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1 }, color: '#b77d6a' },
-  { name: 'Olon', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
+  { name: 'Domas', weapon: 'mace', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
+  { name: 'Kib', weapon: 'sword', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
+  { name: 'Olon', weapon: 'mace', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
 ];
 
 class Arena {
@@ -1074,19 +1766,64 @@ class Arena {
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
         name: r.name, stats: r.stats, color: r.color, group: i + 1,
+        weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
       });
       this.fighters.push(f);
     }
+    this.world.impactListeners.push((c) => this.onImpact(c));
+    this.lastHit = new Map();
+    this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
     }
   }
+  // every contact between one fighter (body or weapon) and another fighter's body is logged
+  onImpact(c) {
+    let A = c.a, B = c.b;
+    const ownerOf = (b) => b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    let fa = ownerOf(A), fb = ownerOf(B);
+    if (!fa || !fb || fa === fb) return;
+    // B should be the struck body part (not a weapon), A the striker
+    if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; }
+    const speed = -c.vn0, impulse = c.ln;
+    const weaponHit = !!A.userData.weapon;
+    if (B.userData.weapon) {
+      if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
+      return;
+    }
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
+    const key = A.id + ':' + B.id;
+    if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
+    this.lastHit.set(key, this.time);
+    this.contacts++;
+    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${this.weaponFeature(A, c)})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    this.emit({
+      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c,
+      text: `${what} strikes ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s, ${impulse.toFixed(1)} N·s.`,
+      cls: 'hit',
+    });
+  }
+  weaponFeature(w, c) {
+    const u = w.userData;
+    if (u.kind === 'mace') return u.part === 'head' ? 'flanged head' : 'handle';
+    if (u.part === 'hilt') return 'pommel';
+    // which part of the blade: the point, the edge or the flat
+    const axis = vnorm(qrot(w.q, v3(0, 0, 1)));
+    const along = vdot(vsub(c.point, w.pos), axis);
+    const n = c.a === w ? c.n : vscale(c.n, -1);
+    if (along > w.shape.hl * 0.85 && Math.abs(vdot(n, axis)) > 0.5) return 'point';
+    const edgeDir = qrot(w.q, v3(0, 1, 0)), flatDir = qrot(w.q, v3(1, 0, 0));
+    return Math.abs(vdot(n, flatDir)) > Math.abs(vdot(n, edgeDir)) ? 'flat' : 'edge';
+  }
+  emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
+
   step() {
     if (this.onStep) this.onStep();
-    for (const f of this.fighters) f.ctrl.update(DT);
+    for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     this.world.step(DT);
+    for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
   }
