@@ -8,7 +8,8 @@ Brain.noAttack = process.env.NOATTACK === '1'; Brain.noDrive = process.env.NODRI
 const n = +(process.argv[2] || 8), secs = +(process.argv[3] || 30);
 const tot = { attacks: 0, weaponHits: 0, falls: 0, fallsAfterCollision: 0, fallsAfterHit: 0, fallsAlone: 0, getUps: 0, fighterSecondsDown: 0 };
 const t0 = Date.now();
-for (let seed = 1; seed <= n; seed++) {
+const s0 = +(process.env.SEED0 || 1);
+for (let seed = s0; seed < s0 + n; seed++) {
   const A = new Arena(seed, { fighters: 2 });
   A.world.__first = A.fighters[0];
   const prevDown = A.fighters.map(() => false);
@@ -29,4 +30,4 @@ for (let seed = 1; seed <= n; seed++) {
   for (const f of A.fighters) { tot.attacks += f.brain.attacks; tot.getUps += f.getUps ?? 0; }
   tot.weaponHits += A.log.filter((e) => e.type === 'impact' && e.striker.userData.weapon).length;
 }
-console.log(`${n} duels x ${secs}s (${((Date.now() - t0) / 1000).toFixed(0)}s):`, JSON.stringify(tot, (k, v) => typeof v === 'number' ? +v.toFixed(1) : v));
+if (process.env.JSONOUT) console.log(JSON.stringify(tot)); else console.log(`${n} duels x ${secs}s (${((Date.now() - t0) / 1000).toFixed(0)}s):`, JSON.stringify(tot, (k, v) => typeof v === 'number' ? +v.toFixed(1) : v));

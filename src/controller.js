@@ -15,6 +15,7 @@ import {
 import { LEG } from './body.js';
 import { GetUp } from './getup.js';
 import { stanceFor } from './stances.js';
+import { balanceStep, releaseLegs, wholeCom } from './balance.js';
 
 const G = 9.81;
 const smooth = (s) => s * s * (3 - 2 * s);
@@ -43,6 +44,8 @@ function legIK(H, A, fwd, L1, L2) {
   };
   return { thighQ: basis(H, K), shinQ: basis(K, Aeff), K };
 }
+
+const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
 // Ground footprint of a foot (4 sole corners, xz)
 function soleCorners(foot) {
@@ -88,19 +91,15 @@ export class Controller {
     this.balI = v3();
     this.tune = { ...(Controller.tune || {}) };
     this.getUp = new GetUp(fighter);
-    this.queue = []; this.unweight = null;
+    this.queue = []; this.unweight = null; this.footYawHold = {};
     this.stance = stanceFor(fighter, 'guard');
     this.riseGrace = 0;
   }
   get phase() { return this.mode === 'step' ? 'swing' : 'double'; } // for debug tools
 
-  com() {
-    let m = 0, p = v3(), v = v3();
-    for (const b of Object.values(this.f.body.parts)) { m += b.mass; p = vadds(p, b.pos, b.mass); v = vadds(v, b.vel, b.mass); }
-    return { p: vscale(p, 1 / m), v: vscale(v, 1 / m), m };
-  }
-  footOnGround(foot) {
-    for (const c of this.f.world.contacts) if (c.a === foot && c.b.isGround && c.sep < 0.01) return true;
+  com() { return wholeCom(this.f); } // body + weapon: everything the feet have to hold up
+  footOnGround(foot, tol = 0.01) {
+    for (const c of this.f.world.contacts) if (c.a === foot && c.b.isGround && c.sep < tol) return true;
     return false;
   }
   // toes point along the stance: lead foot nearly forward, rear foot turned out (outward = away from centre line)
@@ -132,7 +131,7 @@ export class Controller {
       if (f.brain) f.brain.action = null;
       f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} falls over.`, cls: 'warn' });
     }
-    if (f.down) { this.getUp.update(dt); return; }
+    if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
     // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
     for (const j of Object.values(J)) j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
 
@@ -177,11 +176,23 @@ export class Controller {
     const loadRaw = load;
     if (this.tune.smoothLoad) Object.assign(load, this.loadF);
     void loadRaw;
+    // which feet are really on the floor (a foot that touched down 1 cm short isn't standing on anything)
+    this.gndT = this.gndT || { L: 0, R: 0 };
+    for (const k of ['L', 'R']) {
+      const on = load[k] > 0.02 * W || this.footOnGround(feet[k], 0.002);
+      this.gndT[k] = on ? 0 : this.gndT[k] + dt;
+    }
+    const grounded = { L: this.gndT.L < 0.08, R: this.gndT.R < 0.08 };
+    this.bothT = this.mode === 'stand' && grounded.L && grounded.R ? (this.bothT || 0) + dt : 0;
+    this.bothPlanted = this.bothT > 0.15;
+    this.airAnchor = this.airAnchor || {};
+    for (const k of ['L', 'R']) if (grounded[k] || this.mode !== 'stand') this.airAnchor[k] = null; else if (!this.airAnchor[k]) this.airAnchor[k] = this.lastLand && this.lastLand.side === k ? this.lastLand.p : fp[k];
     const comH = Math.max(0.5, com.p.y);
     const omega = Math.sqrt(G / comH);
     const comXZ = vflat(com.p), vXZ = vflat(com.v);
     const cp = vadd(comXZ, vscale(vXZ, 1 / omega)); // capture point: where the body would come to rest
-    const poly = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
+    const gFeet = ['L', 'R'].filter((k) => grounded[k] || this.mode !== 'stand');
+    const poly = hull((gFeet.length ? gFeet : ['L', 'R']).flatMap((k) => soleCorners(feet[k])));
     const cpOut = outside(cp, poly);
     const center = vscale(vadd(fp.L, fp.R), 0.5);
     const toGoal = this.goal && !this.noMove ? vsub(this.goal, center) : v3();
@@ -198,12 +209,13 @@ export class Controller {
     // Stepping is momentum-based (each foot lands relative to the capture point), and each foot
     // lands at its place in the stance — so footwork keeps the stance's width and stagger.
     if (this.mode === 'stand') {
-      const mustStep = cpOut > (this.tune.catchThresh ?? 0.005) * hs && !this.noStep;
+      const mustStep = cpOut > (this.tune.catchThresh ?? 0.03) * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
       const yawOff = Math.max(Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))), Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))));
-      const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.14) * hs || yawOff > 0.6);
+      const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.08) * hs || yawOff > 0.6);
+      this.debug.why = { shapeOff, yawOff, goalDist, mustStep };
       this.settle -= dt;
       if (this.requestKick && !mustStep) {
         const k = this.requestKick; this.requestKick = null;
@@ -217,14 +229,46 @@ export class Controller {
         this.startStep(r.side, fp, feet);
         Object.assign(this.swing, { fixedEnd: vadd(fp[r.side], r.delta), T: r.T });
         this.mode = 'step';
-      } else if (mustStep || ((wantMove || reform) && this.settle <= 0)) {
-        let side;
-        if (mustStep) side = load.L < load.R ? 'L' : 'R';             // the lighter foot can move at once
-        else if (wantMove) side = vdot(vsub(fp.L, fp.R), toGoal) >= 0 ? 'L' : 'R'; // foot nearer the goal leads
-        else side = vlen(vsub(ideal.L, fp.L)) >= vlen(vsub(ideal.R, fp.R)) ? 'L' : 'R';
-        this.startStep(side, fp, feet);
-        this.swing.catch = mustStep;
+      } else if (mustStep) {
+        // falling: emergency catch step with the lighter foot, placed from momentum
+        this.unweight = null;
+        // the body is moving away from one foot and onto the other: swing the foot it's leaving
+        // (that one is unloading anyway); a clear load difference wins over geometry
+        let cs;
+        if (this.tune.catchLighter) cs = load.L < load.R ? 'L' : 'R';
+        else {
+          const dL = vlen(vsub(cp, fp.L)), dR = vlen(vsub(cp, fp.R)), lf = this.loadF;
+          cs = dL > dR ? 'L' : 'R';
+          if (Math.abs(lf.L - lf.R) > 0.5 * W) cs = lf.L < lf.R ? 'L' : 'R';
+        }
+        this.startStep(cs, fp, feet);
+        this.swing.catch = true;
         this.mode = 'step';
+      } else if ((wantMove || reform) && this.settle <= 0 && !this.unweight && !this.tune.dynamicFootwork) {
+        // deliberate footwork: the foot that has furthest to go moves; it lands exactly at its
+        // place in the stance around the new centre
+        const stepMax = (STC.variant === 'mobile' ? 0.3 : 0.24) * hs;
+        const move = goalDist > 0.1 * hs ? vscale(toGoal, Math.min(1, stepMax / goalDist)) : v3();
+        const want = this.idealFeet(vadd(center, move), yaw);
+        const side = vlen(vsub(want.L, fp.L)) >= vlen(vsub(want.R, fp.R)) ? 'L' : 'R';
+        this.unweight = { side, target: this.legalStep(side, fp[other(side)], want[side], yaw, 0.6), t: 0 };
+      } else if ((wantMove || reform) && this.settle <= 0 && this.tune.dynamicFootwork) {
+        const side = wantMove ? (vdot(vsub(fp.L, fp.R), toGoal) >= 0 ? 'L' : 'R') : (vlen(vsub(ideal.L, fp.L)) >= vlen(vsub(ideal.R, fp.R)) ? 'L' : 'R');
+        this.startStep(side, fp, feet);
+        this.mode = 'step';
+      }
+      if (this.unweight && this.mode === 'stand') {
+        // shift the weight over the other foot first; lift only once it's really there
+        const uw = this.unweight; uw.t += dt;
+        const stay = vlerp(fp[other(uw.side)], fp[uw.side], this.tune.inner ?? 0.15);
+        const there = vlen(vsub(comXZ, stay)) < (this.tune.uwDist ?? 0.035) * hs && vlen(vXZ) < 0.12 && load[uw.side] < 0.15 * W;
+        if (uw.t > 2.0) { this.unweight = null; } // couldn't shift the weight: give up this step
+        if (this.unweight && (there || (uw.t > 1.2 && vlen(vXZ) < 0.15))) {
+          this.unweight = null;
+          this.startStep(uw.side, fp, feet);
+          Object.assign(this.swing, { fixedEnd: uw.target, deliberate: true, T: (STC.variant === 'mobile' ? 0.26 : 0.32) / Math.sqrt(f.stats.agility ?? 1) });
+          this.mode = 'step';
+        }
       }
     }
 
@@ -256,7 +300,8 @@ export class Controller {
         // planned footwork: land where the stance says, unless the body has started to fall
         const stanceSole = soleCorners(feet[st]);
         const landing = [v3(s.fixedEnd.x + 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x - 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x, 0, s.fixedEnd.z + 0.1), v3(s.fixedEnd.x, 0, s.fixedEnd.z - 0.1)];
-        if (outside(cp, hull([...stanceSole, ...landing])) > 0.05 * hs) { s.fixedEnd = null; s.catch = true; }
+        const lim = s.deliberate ? 0.03 : 0.05;
+        if (outside(cp, s.deliberate ? hull(stanceSole) : hull([...stanceSole, ...landing])) > lim * hs) { s.fixedEnd = null; s.catch = true; s.deliberate = false; }
         else { s.end = this.legalStep(s.side, fp[st], s.fixedEnd, yaw, 0.7); s.endYaw = this.stanceFootYaw(s.side, yaw); }
       }
       if (u < 0.85 && !s.kick && !s.fixedEnd) {
@@ -292,13 +337,14 @@ export class Controller {
       footTargets[s.side] = { p, yaw: s.startYaw + wrapAngle(s.endYaw - s.startYaw) * ut, planted: false };
       footTargets[st] = { p: fp[st], yaw: yawOf(feet[st].q), planted: true };
 
-      const touching = this.footOnGround(feet[s.side]);
+      const touching = this.footOnGround(feet[s.side], 0.003) || load[s.side] > 0.05 * W;
       if ((u > 0.7 && touching) || s.t > s.T + 0.2) {
         // landed: keep stepping, or settle into the guard stance
+        this.lastLand = { side: s.side, p: s.end ? vflat(s.end) : fp[s.side] };
         const fpNew = { ...fp, [s.side]: vflat(feet[s.side].pos) };
         const polyNew = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
         const idealNow = this.idealFeet(vscale(vadd(fpNew.L, fpNew.R), 0.5), yaw);
-        const shaped = Math.max(vlen(vsub(idealNow.L, fpNew.L)), vlen(vsub(idealNow.R, fpNew.R))) < (this.tune.reformDist ?? 0.14) * hs;
+        const shaped = Math.max(vlen(vsub(idealNow.L, fpNew.L)), vlen(vsub(idealNow.R, fpNew.R))) < (this.tune.reformDist ?? 0.08) * hs;
         const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 * hs || this.noMove) && (shaped || this.noMove || this.tune.noReform);
         if (s.fixedEnd || s.kick) {
           this.mode = 'stand'; this.swing = null; this.settle = 0.15;
@@ -326,6 +372,7 @@ export class Controller {
     const pelvisQ = qmul(qmul(qyaw(yaw + hipYaw), qaxis(v3(0, 0, 1), -side)), qaxis(v3(1, 0, 0), lean));
     const stanceH = this.standH * hs;
     const kneeDirFor = (fy) => fwdOf(yaw + wrapAngle(fy - yaw) / 2);
+    let balCom = center;
 
     if (this.mode === 'stand') {
       // hips go where the centre of mass sits over the feet; react to the capture point (balance)
@@ -337,6 +384,12 @@ export class Controller {
       if (!this.wpS) this.wpS = wp;
       { const d = vsub(wp, this.wpS), L = vlen(d), mv = (this.tune.wpSpeed ?? 0.3) * dt; this.wpS = (L > mv && this.tune.glide) ? vadd(this.wpS, vscale(d, mv / L)) : wp; }
       wp = this.wpS;
+      if (this.unweight) wp = vlerp(fp[other(this.unweight.side)], fp[this.unweight.side], this.tune.inner ?? 0.15); // weight onto the inner part of the standing foot
+      // an airborne foot in the stance: the weight stays over the foot that is really down
+      const air = ['L', 'R'].filter((k) => !grounded[k]);
+      if (air.length === 1) wp = vlerp(fp[other(air[0])], fp[air[0]], this.tune.inner ?? 0.15);
+      this.airFoot = air.length === 1 ? air[0] : null;
+      balCom = wp;
       let target = vsub(wp, comOffset);
       const cpErr = vsub(cp, wp);
       this.balI = vadd(this.balI, vscale(vsub(comXZ, wp), dt * 1.5));
@@ -351,16 +404,29 @@ export class Controller {
       if (Ld > lim) target = vsub(vadd(onSeg, vscale(dd, lim / Ld)), comOffset);
       this.debug.pelvisDes = target;
       // move the hips a small step from where they are (never a far-off pose that yanks a foot up)
-      const pelvisP = v3(target.x, stanceH, target.z);
+      // a long or wide stance sinks the hips: both ankles must stay within reach of a nearly straight leg
+      let reachH = stanceH;
+      for (const s of ['L', 'R']) {
+        const sx = s === 'L' ? 1 : -1;
+        const hipW = vadd(v3(target.x, 0, target.z), qrot(qyaw(yaw), v3(LEG.hipX * sx * hs, 0, 0)));
+        const d = vlen(vsub(vflat(hipW), fp[s])), Lr = (this.tune.reach ?? 0.95) * (LEG.thigh + LEG.shin) * hs;
+        const ankleY = (LEG.footHalfH + LEG.ankleUp) * hs;
+        reachH = Math.min(reachH, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs);
+      }
+      { const want = Math.max(reachH, 0.6 * stanceH), cur = this.standHNow ?? stanceH, r = (this.tune.sinkRate ?? 100) * dt; this.standHNow = clamp(want, cur - r, cur + r); }
+      const pelvisP = v3(target.x, this.standHNow, target.z);
       const err = vsub(pelvisP, P.pelvis.pos), eL = vlen(err), maxShift = 0.05 * hs;
       const pStep = eL > maxShift ? vadd(P.pelvis.pos, vscale(err, maxShift / eL)) : pelvisP;
       const qe = qtoRotVec(qmul(pelvisQ, qconj(P.pelvis.q))), qeL = vlen(qe);
       const qStep = qeL > 0.12 ? qmul(qfromRotVec(vscale(qe, 0.12 / qeL)), P.pelvis.q) : pelvisQ;
       for (const s of ['L', 'R']) {
         const sx = s === 'L' ? 1 : -1;
-        const fy = yawOf(feet[s].q);
+        // a planted foot holds the angle it landed with (otherwise it slowly screws into the floor)
+        if (this.footYawHold[s] === undefined) this.footYawHold[s] = yawOf(feet[s].q);
+        const fy = this.footYawHold[s];
         const footQ = qyaw(fy);
-        const A = vadd(v3(fp[s].x, LEG.footHalfH * hs - 0.01 * hs, fp[s].z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
+        const fpS = this.airAnchor && this.airAnchor[s] ? this.airAnchor[s] : fp[s];
+        const A = vadd(v3(fpS.x, LEG.footHalfH * hs - (this.airFoot === s ? 0.04 : 0.01) * hs, fpS.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
         const H = vadd(pStep, qrot(qStep, v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0)));
         const ik = legIK(H, A, kneeDirFor(fy), LEG.thigh * hs, LEG.shin * hs);
         this.setLeg(s, 'rel', qmul(qconj(qStep), ik.thighQ), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(ik.shinQ), footQ));
@@ -378,7 +444,11 @@ export class Controller {
           const A = vadd(v3(ft.p.x, LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
           const Hh = v3(Hreal.x, stanceH + LEG.hipY * hs, Hreal.z);
           const ik = legIK(Hh, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
-          this.setLeg(s, 'rel', qmul(qconj(pelvisQ), P[`thigh${s}`].q), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(P[`shin${s}`].q), footQ));
+          // the torso is straightened a little at a time: snapping it upright on one foot kicks
+          // the standing leg out backwards
+          const qe = qtoRotVec(qmul(pelvisQ, qconj(P.pelvis.q))), qeL = vlen(qe), qm = this.tune.stepQStep ?? 10;
+          const pq = qeL > qm ? qmul(qfromRotVec(vscale(qe, qm / qeL)), P.pelvis.q) : pelvisQ;
+          this.setLeg(s, 'rel', qmul(qconj(pq), P[`thigh${s}`].q), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(P[`shin${s}`].q), footQ));
         } else {
           const A = vadd(v3(ft.p.x, ft.p.y + LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
           const ik = legIK(Hreal, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
@@ -387,16 +457,53 @@ export class Controller {
       }
     }
 
+    // ---------------------------------------------------------------- whole-body balance
+    // legs push on the ground with computed torques (see balance.js); the poses above only keep
+    // the legs' shape
+    if (!this.tune.legacyBalance) {
+      const planted = ['L', 'R'].filter((sd) => this.mode === 'stand' ? grounded[sd] : (footTargets[sd] && footTargets[sd].planted));
+      const catching = this.mode === 'step' && this.swing && !deliberateStep(this) && !this.tune.balanceCatch;
+      // hybrid: the whole-body balance runs once the stance is planted and settled (holding guard,
+      // striking, absorbing hits); during footwork transitions the plain muscle control works better
+      this.plantedFor = this.mode === 'stand' && !this.unweight ? (this.plantedFor || 0) + dt : 0;
+      const settledStance = this.plantedFor > (this.tune.plantDelay ?? 0.3) || this.tune.dynamicFootwork === undefined && !this.tune.hybrid;
+      const useBal = this.tune.hybrid ? (settledStance && vlen(vXZ) < (this.tune.hybridV ?? 0.35)) || deliberateStep(this) : true;
+      if (catching || !useBal) { releaseLegs(f); this.balInfo = null; } // catch steps / footwork: plain muscle control
+      else if (planted.length) {
+        let goalCom = this.mode === 'stand' ? balCom : planted.length === 2 ? center : fp[planted[0]];
+        // the COM target glides: weight is moved, not thrown (a fast shift over one narrow sole can't be braked)
+        if (this.mode === 'stand') {
+          if (!this.comGoalS || this.comGoalReset) { this.comGoalS = comXZ; this.comGoalReset = false; }
+          const d = vsub(goalCom, this.comGoalS), Ld = vlen(d), mv = (this.tune.comGlide ?? 50) * dt;
+          this.comGoalS = Ld > mv ? vadd(this.comGoalS, vscale(d, mv / Ld)) : goalCom;
+          goalCom = this.comGoalS;
+        } else this.comGoalReset = true;
+        if (deliberateStep(this) && planted.length === 1) goalCom = vlerp(fp[planted[0]], this.swing.fixedEnd, this.tune.inner ?? 0.15); // over the inner part of the foot
+        // on one foot the body is an inverted pendulum: support the weight and the torso, but leave
+        // the horizontal motion to the next foot placement (pulling the COM back fights the step)
+        const deliberate = deliberateStep(this);
+        let gains = planted.length === 1 && !deliberate ? { kp: 0, kd: this.tune.singleKd ?? 0, ...(this.tune.bal || {}) } : this.tune.bal;
+        // shifting the weight onto one foot gently (sideways over a narrow sole is hard to brake)
+        if (this.unweight && this.mode === 'stand') gains = { kp: this.tune.uwKp ?? 12, kd: this.tune.uwKd ?? 8, ...(this.tune.bal || {}) };
+        this.balInfo = balanceStep(f, planted, { com: goalCom, height: this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH, q: pelvisQ }, { gains });
+      } else { releaseLegs(f); this.balInfo = null; }
+    } else releaseLegs(f);
+
     // ---------------------------------------------------------------- ankles feel the ground
     // An ankle can only push as hard as the weight on that foot allows, or the foot rolls onto
     // its toe or heel. The heel is closer to the ankle than the toe, so toes-down can be stronger.
     for (const s of ['L', 'R']) {
       const aj = J[`ankle${s}`];
       if (aj.targetWorld) continue;
-      const qBdes = qmul(qmul(aj.a.q, aj.qRest), aj.target);
-      const err = qtoRotVec(qmul(qBdes, qconj(aj.b.q)));
+      // which way is the foot being turned? (balance torque if active, else the pose motor's error)
+      let err;
+      if (aj.tau) err = vscale(aj.tau, -1); // torque on the foot = minus torque on the shin
+      else { const qBdes = qmul(qmul(aj.a.q, aj.qRest), aj.target); err = qtoRotVec(qmul(qBdes, qconj(aj.b.q))); }
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
-      aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * load[s] * lever) / aj.maxTorque, 0, 1));
+      // the load the balance controller is about to put on this foot counts (shifting the COP onto a
+      // foot is what loads it — capping by the current load alone would forbid the shift)
+      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.F.y : 0;
+      aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * Math.max(load[s], planned) * lever) / aj.maxTorque, 0, 1));
     }
 
     // ---------------------------------------------------------------- spine, head, arms
@@ -436,6 +543,7 @@ export class Controller {
 
   startStep(side, fp, feet) {
     const ag = Math.sqrt(this.f.stats.agility ?? 1);
+    delete this.footYawHold[side];
     this.swing = {
       side, t: 0, T: (this.tune.stepT ?? 0.3) / ag, liftTime: 0, lifted: false,
       start: fp[side], end: fp[side], startYaw: yawOf(feet[side].q), endYaw: yawOf(feet[side].q),

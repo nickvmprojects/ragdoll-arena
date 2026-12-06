@@ -214,7 +214,7 @@ export class Brain {
       const early = this.plan.charge ? 0.35 : 0; // a charging fighter launches the attack on the way in
       if ((d >= a.range[0] - 0.15 && d <= a.range[1] + early) || this.planTime > 2.5) {
         if (this.planTime > 2.5) this.plan = null;
-        else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
+        else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1 && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
         else this.inRange = true; // in range: stop moving and let the feet settle before striking
       }
     }
@@ -288,18 +288,23 @@ export class Brain {
       if (this.action) {
         const u = clamp(act.t / durs[act.phase], 0, 1);
         const pose = this.attackPose(act, act.phase, u, SR, SL, tgt, fwd, left, up, hs);
-        if (pose.right) right = pose.right;
-        if (pose.left) leftHand = pose.left;
-        twist = pose.twist ?? 0; bend = pose.bend ?? bend; kp = pose.kp ?? 22;
+        if (pose.right && !Brain.noArmMove) right = pose.right;
+        if (pose.left && !Brain.noArmMove) leftHand = pose.left;
+        twist = Brain.noTwist ? 0 : (pose.twist ?? 0); bend = pose.bend ?? bend; kp = Brain.noArmMove ? kp : (pose.kp ?? 22);
       }
     }
-    // spine: twist into the swing, bend toward low targets
+    // spine: twist into the swing, bend toward low targets. Trunk rotation builds at a human rate
+    // (snapping it in spins the whole body on its feet: foot friction only resists ~70 N*m of twist)
+    const maxRate = (Brain.twistRate ?? 3) * dt;
+    this.twistS = (this.twistS ?? 0) + clamp(twist - (this.twistS ?? 0), -maxRate, maxRate);
+    twist = this.twistS;
+    J.lowerBack.kp = J.upperBack.kp = Brain.spineKp ?? 12;
     J.lowerBack.target = qmul(qaxis(v3(0, 1, 0), twist * 0.4), qaxis(v3(1, 0, 0), 0.02 + bend * 0.4));
     J.upperBack.target = qmul(qaxis(v3(0, 1, 0), twist * 0.6), qaxis(v3(1, 0, 0), 0.02 + bend * 0.6));
     J.neck.target = qaxis(v3(1, 0, 0), -0.12 - bend);
     this.setArm('R', SR, right, kp);
     this.setArm('L', SL, leftHand, Math.min(kp, 30));
-    const tense = act && act.phase !== 'recover' ? 1 : (Brain.guardStrength ?? 0.6);
+    const tense = act && act.phase !== 'recover' && !Brain.noTense ? 1 : (Brain.guardStrength ?? 0.6);
     for (const n of ['shoulderR', 'elbowR', 'wristR', 'shoulderL', 'elbowL', 'wristL']) J[n].strengthScale *= tense;
   }
 

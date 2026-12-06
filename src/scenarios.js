@@ -13,6 +13,12 @@ export const SCENARIOS = {
     for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; f.ctrl.noStep = true; }
     return A;
   },
+  // stance formation only (no opponent, no goal): fighters step into their weapon stance and hold
+  form: (seed) => {
+    const A = new Arena(seed, { fighters: 2 });
+    for (const f of A.fighters) f.opponent = null;
+    return A;
+  },
   // fighter 0 walks forward (A.walkDist, default 1.5 m) after 1 s; fighter 1 stands
   walk: (seed) => {
     const A = new Arena(seed, { fighters: 2 });
@@ -36,6 +42,23 @@ export const SCENARIOS = {
       if (!done && A.time >= 1.5) {
         done = true;
         const a = f.spawnYaw + Math.PI + angleDeg * Math.PI / 180; // pushed from the front = pushed backwards
+        f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
+      }
+    };
+    return A;
+  },
+  // stance shove: fighter `who` settles into its stance, then stepping is disabled at 2.6 s and its
+  // chest is shoved at 3 s (impulse N*s, angle deg: 0 = from the front)
+  stanceShove: (seed, impulse = 25, angleDeg = 0, who = 0) => {
+    const A = new Arena(seed, { fighters: 2 });
+    for (const f of A.fighters) f.opponent = null;
+    const f = A.fighters[who];
+    let pushed = false;
+    A.onStep = () => {
+      if (A.time > 2.6) { f.ctrl.noStep = true; f.ctrl.noMove = true; }
+      if (!pushed && A.time > 3) {
+        pushed = true;
+        const a = f.ctrl.yaw + Math.PI + angleDeg * Math.PI / 180;
         f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
       }
     };

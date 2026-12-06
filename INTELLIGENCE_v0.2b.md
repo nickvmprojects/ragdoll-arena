@@ -1,0 +1,161 @@
+# Ragdoll Arena: Intelligence Document v0.2b
+
+Purpose: future sessions should understand *why* the code looks the way it does, what has already
+been tried, and what not to repeat. Read this before changing balance or footwork code.
+
+---
+
+## 1. The road so far
+
+**v0.1**
+- Custom engine (sequential impulses, 240 Hz), a 16-part body and muscle-only balance.
+- Balance meant pose motors toward IK targets, with the hips placed to keep the COM over the
+  feet. Footwork used capture-point stepping.
+- The fighters could stand, walk and step to catch a shove.
+
+**v0.2-wip**
+- Added: weapons as physics bodies held by a strength-limited grip; attacks as attempted motions
+  (swing planes, thrust with lunge, jab, shove, kick, charge); the Brain AI; stamina from joint
+  power; contact logging; a staged get-up.
+- The user then asked for real stances: "think sumo". This brought per-weapon stance variants
+  and deliberate footwork that shifts the weight before lifting a foot.
+
+**v0.2 balance push (this session)**
+- The user made balance the priority: "the project's biggest challenge".
+- Built `balance.js`: virtual model control. The desired COM motion becomes a ground force, the
+  ground force becomes a COP inside the soles, and per-foot Jacobian-transpose torques (`j.tau`)
+  deliver it. This needed a new torque mode in the physics joints.
+
+**v0.2b (today)**
+- Found and fixed four real bugs (§3).
+- Built a survival metric.
+- Showed that the remaining killer is recovery stepping (§4).
+
+## 2. What went right
+- **Self-verification tooling is the project's best asset.** These turned guesses into facts many
+  times:
+  - headless runs, `survive.mjs`;
+  - per-tick probes printing loads, COP, requested vs delivered ground force and joint torques;
+  - Playwright contact sheets.
+  - Rule: **never tune without a probe that shows the mechanism.**
+- **Physically grounded fixes beat parameter sweeps.** Every real gain came from finding a
+  modelling error:
+  - J^T applying force at the COM instead of the foot's COP (it gave the wrong-sign force);
+  - the COP clamp changing the push direction;
+  - the weapon left out of the COM;
+  - a foot "landing" 1.5 cm above the floor;
+  - the vertical force collapsing in the COP math.
+- **Standing still is solid**: 0–1/16 falls in 20 s idle; formation mostly good.
+- **A torque-mode joint plus a pose motor with the leftover budget** is a clean way to mix
+  "push the ground like this" with "keep the leg's shape".
+
+## 3. Bugs found today (and how they were found)
+1. **Rear foot never landed.**
+   - The step ended on "contact within 1 cm"; the foot stopped about 1.5 cm short because the hips
+     were too high to reach that far back.
+   - In stand mode the balance code then treated the airborne foot as support, moved the weight
+     toward it, and the leg flung up.
+   - The Brain saw `mode==='stand'` and attacked on effectively one foot.
+   - Found by tracing foot `y`, load and contact per tick.
+   - Fixed with real ground detection, an anchored airborne foot that reaches down, hip height
+     limited by leg reach, and the attack gate `bothPlanted`.
+2. **Torso moment ignored in COP feasibility.**
+   - M was added as hip torque, and its reaction went into the ankles and tipped the feet.
+   - Now pitch and roll become a COP shift (lower priority than the COM) and yaw becomes a
+     two-foot couple.
+   - No measurable change on its own, but physically correct; keep it.
+3. **Vertical force collapse.**
+   - When the hip-height goal dropped below the pelvis, the requested Fy fell to about 0.25 mg.
+   - Every COP offset (F·H/Fy) then looked huge, so the COP was "clamped" all the time.
+   - Found by comparing requested and measured ground force (240 N vs 890 N).
+   - Fixed with `FyC = max(Fy, 0.85 mg)`.
+4. **Old metric was saturated.** `swing_test` counted falls, but each fighter falls about once and
+   rarely gets up, so it always read "≈1 per fighter". `survive.mjs` measures time to first fall
+   and the states leading up to it.
+
+## 4. What is still wrong: recovery stepping (critical path)
+
+**Evidence.** In 90%+ of falls the last 0.5–1 s is continuous `stepC` (catch steps).
+Half of the falls happen with no attack at all, during approach footwork.
+
+**Mechanism seen in traces** (seed 7, Domas):
+- A catch step starts with the torso already pitched about 0.45 rad.
+- In step mode the legacy stance-leg rule "hip holds the torso upright in world space" snaps the
+  pelvis back.
+- The reaction kicks the *stance* foot backward at 2–3 m/s while it carries 1200–1800 N. The COM
+  is launched forward and the capture point runs away.
+- The swing foot lands too late and in the wrong place; the next catch step starts even worse.
+
+**Tried, and did not help:**
+
+| change | result |
+|---|---|
+| catch threshold 0.03 → 0.06 | no gain |
+| hip strategy 0.5 | no gain |
+| softer COM gains (kp 15, kd 8) | no gain |
+| spine stiffness 12 → 40 / 100 | no gain |
+| capture-point foot choice vs lighter foot | identical |
+| rate-limiting the stance hip in step mode (0.05 / 0.1 rad per tick) | **worse** |
+| slow hip sinking (0.4 m/s) | **worse** |
+| *earlier sessions:* catch steps on the new balance controller | runaway chains; that is why they are legacy now |
+| *earlier sessions:* COM-goal glide, margin clamp, smoothed load, wide or deep stances, turned hips | regressions |
+
+**Concrete plans (in the order I would try them):**
+
+1. **Stance leg in single support via balance.js**, with *only* vertical support, torso
+   orientation and zero horizontal COM gains. Earlier, single support used kp 0 but still added
+   COM damping and was mixed with stepping logic. Do it as a clean, separate mode, and verify with
+   a single-shove test (`stanceShove`) that one catch step stops the body. Today's
+   per-foot-wrench rewrite makes this more promising than when it was last tried.
+2. **Step timing from the capture point.**
+   - Swing duration T is fixed (0.26–0.32 s), but in a fast fall the foot must land sooner.
+   - Use the standard LIPM timing: place at `cp_end = cp·e^{ωT} + offset` and pick T to land
+     before the capture point leaves reach.
+   - Verify with the 1-step capturability test: shove → exactly one step → standing.
+3. **Torso first, then step.** If tilt > 0.3 rad at catch onset, use the arms and trunk (hip
+   strategy) for about 100 ms before lifting a foot. Humans do this; we lift the foot immediately.
+4. **A single-step recovery benchmark** as a unit test (shove impulses 20–80 N·s in 8 directions;
+   pass = upright after ≤2 steps). Tune catch stepping only against that, never against duels.
+5. **Reduce what causes catch steps.**
+   - Windup weight shifts move the COM goal 7–15 cm in one tick. Ramp `weightBias` in time.
+   - Arm swings pump yaw at 6–10 rad/s; the new two-foot yaw couple should help, so check the
+     pelvis yaw rate in traces.
+
+## 5. Where human help would be valuable
+1. **Reference motion, even rough:**
+   - a short phone video of someone doing the sword and mace stances, a slow overhead and a
+     diagonal swing, from the side and from the front;
+   - a few numbers read off it (foot spacing, how far the hips drop, how much the torso leans, when
+     the rear heel lifts) would replace guesses in `stances.js` and `SWING_KEYS`.
+2. **Decide the "realism vs watchability" line for recovery.** Real fencers stumble but rarely fall
+   from their own swing. Options:
+   - (a) keep pure muscles and accept slower progress;
+   - (b) allow a *bounded* "reflex" budget: extra joint strength for 200 ms during recovery,
+     framed as an adrenaline or reflex stat, still muscle torque and no external force;
+   - (c) lower attack commitment (smaller swings) until balance catches up.
+   - My suggestion: (b) as a tunable stat, logged, off by default.
+3. **Accept a scoped milestone?** Given the difficulty, it may be better to build the
+   body-integrity tab and the v0.3 damage model now, with fighters that fall sometimes, and return
+   to balance with injuries in the loop. Falls are part of combat and generate interesting
+   damage. The user asked for balance first; this is a suggestion to revisit, not a decision.
+4. **Watch the build** (`?debug=1` shows the capture point in red, support in green, goal in blue)
+   and describe what looks unnatural. Visual judgement has repeatedly caught things the numbers
+   missed (fighters staring without swinging, self-induced falls).
+
+## 6. Design ideas parked for later
+- **Fatigue and injury as balance inputs:** `strengthScale` per joint already exists; nerve damage
+  lowers it, and balance must cope automatically (a good v0.3 test).
+- **Planning AI:** attack only when the capture point margin is large; abort the windup if a catch
+  step becomes likely; choose stance variants (braced when hit often, mobile when chasing).
+- **Body-integrity tab:**
+  - DF-style list per fighter: part name, colored by worst tissue state (white none, yellow bruise,
+    orange torn, red broken or severed, grey missing);
+  - layers shown on tap;
+  - fed by the same damage events as the log.
+
+## 7. Process lessons
+- Always A/B on two seed blocks; run-to-run variance is ±2 s on survival.
+- Keep every experiment behind a `Controller.tune` flag defaulting to the old behaviour until it
+  wins. Several "fixes" today were reverted this way within minutes.
+- Trace the *first* thing that goes wrong (often 0.5 s before the fall). The fall itself is noise.
+- Sessions get long and context runs out: commit and write the handoff before big rewrites.

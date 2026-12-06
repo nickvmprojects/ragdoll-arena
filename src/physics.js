@@ -149,6 +149,17 @@ export class World {
       b.angVel = vscale(b.angVel, 1 / (1 + h * b.angDamp));
       b.force = v3(); b.torque = v3();
     }
+    // 1b. direct muscle torques (torque mode): j.tau is applied to the parent, -j.tau to the child,
+    // capped by the muscle's strength. Used by the balance controller.
+    for (const j of this.joints) {
+      j.tauApplied = 0;
+      if (!j.tau) continue;
+      const cap = j.maxTorque * j.strengthScale * (j.tauShare ?? 1);
+      let t = j.tau; const L = vlen(t);
+      if (L > cap) t = vscale(t, cap / Math.max(L, 1e-9));
+      j.tauApplied = Math.min(L, cap);
+      j.a.applyAngImpulse(vscale(t, h)); j.b.applyAngImpulse(vscale(t, -h));
+    }
     // 2. collision detection
     this.collide(h);
     // 3. prepare constraints
@@ -318,7 +329,8 @@ export class World {
     }
     // motor target -> desired relative angular velocity (world)
     const tq = j.maxTorque * j.strengthScale;
-    j.motorMax = Math.max(tq, j.passiveTorque) * h;
+    // the pose motor gets whatever strength the direct torque isn't already using
+    j.motorMax = Math.max(Math.max(tq * (j.motorScale ?? 1) - (j.tauApplied || 0), 0), j.passiveTorque) * h;
     let eWorld = v3();
     if (j.targetWorld) {
       eWorld = qtoRotVec(qmul(j.targetWorld, qconj(b.q)));
@@ -368,6 +380,6 @@ export class World {
       j.lambda = vadd(j.lambda, lam);
       a.applyImpulse(vscale(lam, -1), j.rA); b.applyImpulse(lam, j.rB);
     }
-    if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h;
+    if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h + (j.tauApplied || 0);
   }
 }
