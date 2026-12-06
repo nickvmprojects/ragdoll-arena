@@ -502,7 +502,7 @@ export class Controller {
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
       // the load the balance controller is about to put on this foot counts (shifting the COP onto a
       // foot is what loads it — capping by the current load alone would forbid the shift)
-      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.F.y : 0;
+      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.Ftau.y : 0;
       aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * Math.max(load[s], planned) * lever) / aj.maxTorque, 0, 1));
     }
 

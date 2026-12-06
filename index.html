@@ -782,7 +782,7 @@ function clampToPoly(p, poly) {
   return best;
 }
 
-const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35 };
+const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35, fyTau: 1 };
 
 // The whole-body COM (body parts + weapon)
 function wholeCom(f) {
@@ -831,6 +831,10 @@ function balanceStep(f, stance, goal, opts = {}) {
   if (hs > 0) Fxz = vadd(Fxz, vscale(deficit, hs));
   const fl = vlen(Fxz); if (fl > K.mu * Fy) Fxz = vscale(Fxz, K.mu * Fy / fl);
   const F = v3(Fxz.x, Fy, Fxz.z);
+  // The legs really carry about the body's weight even when the height goal asks to sink a little.
+  // The joint torques that place the COP (ankle especially: offset x vertical load) must be sized
+  // for that load, or the delivered COP falls short of the planned one.
+  const Ftau = K.fyTau ? v3(Fxz.x, Math.max(Fy, FyC), Fxz.z) : F;
   // 3. torso orientation (relaxed while the hip strategy is working)
   const strain = clamp(vlen(deficit) / (0.3 * com.m * GRAV), 0, 1) * hs;
   const e = qtoRotVec(qmul(goal.q, qconj(P.pelvis.q)));
@@ -849,7 +853,7 @@ function balanceStep(f, stance, goal, opts = {}) {
   const copT = tryCop(sM);
   const shares = {}, copFoot = {}, fFoot = {};
   let myRes = M.y;
-  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = F; }
+  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = Ftau; }
   else {
     const a = vflat(P.footL.pos), b = vflat(P.footR.pos), ab = vsub(b, a);
     const t = clamp(vdot(vsub(copT, a), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
@@ -862,11 +866,11 @@ function balanceStep(f, stance, goal, opts = {}) {
     const gmax = K.mu * Fy * Math.min(shares.L, shares.R) * (K.yawFric ?? 0.6);
     const gl = vlen(g); if (gl > gmax) g = vscale(g, gmax / Math.max(gl, 1e-9));
     myRes = M.y - (ab.z * g.x - ab.x * g.z);
-    fFoot.L = vsub(vscale(F, shares.L), g); fFoot.R = vadd(vscale(F, shares.R), g);
+    fFoot.L = vsub(vscale(Ftau, shares.L), g); fFoot.R = vadd(vscale(Ftau, shares.R), g);
   }
   const myMax = K.mu * Fy * 0.03 * stance.length;
   myRes = clamp(myRes, -myMax, myMax);
-  const out = { F, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
+  const out = { F, Ftau, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
   // joint torques from each foot's force acting at its COP (leg Jacobian transpose):
   // torque on the upper segment at joint j = (cop_i - p_j) x f_i (+ the leftover sole twist)
   for (const s of ['L', 'R']) {
@@ -1523,7 +1527,7 @@ class Controller {
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
       // the load the balance controller is about to put on this foot counts (shifting the COP onto a
       // foot is what loads it — capping by the current load alone would forbid the shift)
-      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.F.y : 0;
+      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.Ftau.y : 0;
       aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * Math.max(load[s], planned) * lever) / aj.maxTorque, 0, 1));
     }
 
@@ -1862,7 +1866,8 @@ class Brain {
     if (act) {
       const d = act.def, ag = act.ag;
       act.t += dt;
-      const durs = { windup: d.windup / ag, strike: d.strike / ag, follow: d.follow / ag, recover: d.recover / ag };
+      const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
+      const durs = { windup: d.windup / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];

@@ -69,6 +69,19 @@ been tried, and what not to repeat. Read this before changing balance or footwor
    - Every COP offset (F·H/Fy) then looked huge, so the COP was "clamped" all the time.
    - Found by comparing requested and measured ground force (240 N vs 890 N).
    - Fixed with `FyC = max(Fy, 0.85 mg)`.
+5. **Leg torques sized for the requested, not the carried, vertical load** (fixed Dec 6, follow-up session).
+   - `FyC` fixed the COP geometry, but the J^T torques still used the requested `Fy`, which drops
+     to 0.45–0.9 mg whenever the hips sink. Ankle torque is roughly COP offset × vertical load, so
+     the delivered COP fell short of the planned one (probe: planned COP z 1.20, delivered 1.23,
+     COM drifting past it at 0.11 m/s while "clamped"). The ankle strength cap used the same low
+     load.
+   - Fix: `BAL.fyTau` (default on) sizes foot forces with `max(Fy, FyC)`.
+   - Result: idle falls 4/16 → 0/16, formation 4/12 → 0/12, mace stance shove 0/60 (never settled)
+     → 23/60, no-attack survival 7.9/8.0 s → 14.7/10.5 s, attack survival 6.6/3.1 s → 8.6/4.5 s.
+   - Note: the committed v0.2b code measured idle 4/16, not the 1/16 in the handoff.
+   - Retested on top of it (no clear win, not kept): balanceCatch + singleKd, catchThresh 0.05/0.07,
+     comGlide 0.5/1, glide, hipStrategy 0.5, smoothLoad, stepT 0.24, slower attacks (`Brain.tempo`,
+     new, default 1; 0.4–0.75 gave no clear gain). `hybrid` gave 0 falls but the fighters barely attack.
 4. **Old metric was saturated.** `swing_test` counted falls, but each fighter falls about once and
    rarely gets up, so it always read "≈1 per fighter". `survive.mjs` measures time to first fall
    and the states leading up to it.

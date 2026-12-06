@@ -54,7 +54,7 @@ export function clampToPoly(p, poly) {
   return best;
 }
 
-export const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35 };
+export const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35, fyTau: 1 };
 
 // The whole-body COM (body parts + weapon)
 export function wholeCom(f) {
@@ -103,6 +103,10 @@ export function balanceStep(f, stance, goal, opts = {}) {
   if (hs > 0) Fxz = vadd(Fxz, vscale(deficit, hs));
   const fl = vlen(Fxz); if (fl > K.mu * Fy) Fxz = vscale(Fxz, K.mu * Fy / fl);
   const F = v3(Fxz.x, Fy, Fxz.z);
+  // The legs really carry about the body's weight even when the height goal asks to sink a little.
+  // The joint torques that place the COP (ankle especially: offset x vertical load) must be sized
+  // for that load, or the delivered COP falls short of the planned one.
+  const Ftau = K.fyTau ? v3(Fxz.x, Math.max(Fy, FyC), Fxz.z) : F;
   // 3. torso orientation (relaxed while the hip strategy is working)
   const strain = clamp(vlen(deficit) / (0.3 * com.m * GRAV), 0, 1) * hs;
   const e = qtoRotVec(qmul(goal.q, qconj(P.pelvis.q)));
@@ -121,7 +125,7 @@ export function balanceStep(f, stance, goal, opts = {}) {
   const copT = tryCop(sM);
   const shares = {}, copFoot = {}, fFoot = {};
   let myRes = M.y;
-  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = F; }
+  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = Ftau; }
   else {
     const a = vflat(P.footL.pos), b = vflat(P.footR.pos), ab = vsub(b, a);
     const t = clamp(vdot(vsub(copT, a), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
@@ -134,11 +138,11 @@ export function balanceStep(f, stance, goal, opts = {}) {
     const gmax = K.mu * Fy * Math.min(shares.L, shares.R) * (K.yawFric ?? 0.6);
     const gl = vlen(g); if (gl > gmax) g = vscale(g, gmax / Math.max(gl, 1e-9));
     myRes = M.y - (ab.z * g.x - ab.x * g.z);
-    fFoot.L = vsub(vscale(F, shares.L), g); fFoot.R = vadd(vscale(F, shares.R), g);
+    fFoot.L = vsub(vscale(Ftau, shares.L), g); fFoot.R = vadd(vscale(Ftau, shares.R), g);
   }
   const myMax = K.mu * Fy * 0.03 * stance.length;
   myRes = clamp(myRes, -myMax, myMax);
-  const out = { F, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
+  const out = { F, Ftau, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
   // joint torques from each foot's force acting at its COP (leg Jacobian transpose):
   // torque on the upper segment at joint j = (cop_i - p_j) x f_i (+ the leftover sole twist)
   for (const s of ['L', 'R']) {
