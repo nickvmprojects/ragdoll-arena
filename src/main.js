@@ -77,6 +77,9 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+const scnSel = document.getElementById('scn');
+scnSel.value = scenario;
+scnSel.onchange = () => { scenario = scnSel.value; start(); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));

@@ -26,6 +26,21 @@ export const SCENARIOS = {
     };
     return A;
   },
+  // shove: both fighters stand guard; at 1.5 s fighter 0's chest gets an impulse (N*s) from direction angle (deg, 0 = from front)
+  shove: (seed, impulse = 30, angleDeg = 0) => {
+    const A = new Arena(seed, { fighters: 2 });
+    for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; }
+    const f = A.fighters[0];
+    let done = false;
+    A.onStep = () => {
+      if (!done && A.time >= 1.5) {
+        done = true;
+        const a = f.spawnYaw + Math.PI + angleDeg * Math.PI / 180; // pushed from the front = pushed backwards
+        f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
+      }
+    };
+    return A;
+  },
   // footwork: fighter 0 moves to a goal in its own frame (dx = left, dz = forward), facing unchanged
   footwork: (seed, dx = 1.0, dz = 0) => {
     const A = new Arena(seed, { fighters: 2 });

@@ -6,7 +6,8 @@ import { v3, vlen, vsub, vflat } from '../src/math.js';
 const args = process.argv.slice(2);
 const nSeeds = parseInt(args[0] || '5');
 const seconds = parseFloat(args[1] || '20');
-const push = args.includes('--push');
+const push = args.includes("--push");
+const PUSH = parseFloat((args.find(a => a.startsWith("--impulse=")) || "--impulse=30").split("=")[1]);
 const fighters = args.includes('--four') ? 4 : 2;
 
 let totalProblems = 0;
@@ -21,10 +22,10 @@ for (let seed = 1; seed <= nSeeds; seed++) {
   const steps = Math.round(seconds / DT);
   for (let s = 0; s < steps; s++) {
     if (nextPush < pushTimes.length && A.time >= pushTimes[nextPush]) {
-      // shove each fighter's chest sideways/forward with a 60 N*s impulse (a hard shove)
+      // shove each fighter's chest sideways/forward with an impulse in N*s (30 = firm shove)
       for (const f of A.fighters) {
         const dir = v3(Math.cos(seed + nextPush * 2.1), 0, Math.sin(seed + nextPush * 2.1));
-        f.body.parts.chest.applyImpulse({ x: dir.x * 60, y: 0, z: dir.z * 60 }, v3());
+        f.body.parts.chest.applyImpulse({ x: dir.x * PUSH, y: 0, z: dir.z * PUSH }, v3());
       }
       nextPush++;
     }

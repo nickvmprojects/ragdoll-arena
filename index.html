@@ -9,6 +9,8 @@
   body { display: flex; flex-direction: column; }
   #view { width: 100%; height: 58vh; display: block; touch-action: none; background: #1d1b22; }
   #bar { display: flex; gap: 6px; padding: 6px; align-items: center; background: #1f1c18; border-top: 1px solid #3a332a; border-bottom: 1px solid #3a332a; }
+  #bar select { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 5px; font: inherit; }
+  #bar { flex-wrap: wrap; }
   #bar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
   #bar span { font-size: 12px; opacity: 0.8; }
   #log { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
@@ -18,7 +20,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="dbg">debug</button>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
   <span id="clock">0.0s</span><span id="seed"></span>
 </div>
 <div id="log"></div>
@@ -673,21 +675,28 @@ function buildBody(world, { group, pos, yaw, stats }) {
 
 // ===== controller.js =====
 // Combatant motor control. Nothing here pushes the body directly: the controller only decides
-// what each muscle (joint motor) is trying to do. Balance comes from leg muscles pushing
-// against the ground through the feet, and from stepping when the body starts to tip.
+// what each muscle (joint motor) is trying to do. Gravity, momentum and the ground do the rest.
+//
+// Two modes:
+//  STAND — both feet planted in a guard stance. The legs shift the hips so the centre of mass
+//          stays over the feet (ankle/hip strategy). Rock solid against small disturbances.
+//  STEP  — rhythmic footwork (like a boxer or fencer moving). Each step's landing spot is chosen
+//          from the body's current momentum (capture point), so balance is kept by where the feet
+//          go, not by forcing the body upright. The standing hip keeps the torso upright.
+// The fighter switches to STEP to move, or when a push would topple it, and settles back to STAND.
 
 
 
 const G = 9.81;
 const smooth = (s) => s * s * (3 - 2 * s);
-
-function yawOf(q) { const f = qrot(q, v3(0, 0, 1)); return Math.atan2(f.x, f.z); }
+const yawOf = (q) => { const f = qrot(q, v3(0, 0, 1)); return Math.atan2(f.x, f.z); };
 const fwdOf = (yaw) => v3(Math.sin(yaw), 0, Math.cos(yaw));
 const leftOf = (yaw) => v3(Math.cos(yaw), 0, -Math.sin(yaw));
+const other = (s) => (s === 'L' ? 'R' : 'L');
 
 // Two-bone leg IK. H = hip, A = ankle target, fwd = direction the knee should point.
 function legIK(H, A, fwd, L1, L2) {
-  let d = vsub(A, H);
+  const d = vsub(A, H);
   let D = vlen(d);
   const dir = D > 1e-6 ? vscale(d, 1 / D) : v3(0, -1, 0);
   D = clamp(D, 0.15, (L1 + L2) * 0.995);
@@ -706,7 +715,7 @@ function legIK(H, A, fwd, L1, L2) {
   return { thighQ: basis(H, K), shinQ: basis(K, Aeff), K };
 }
 
-// Ground footprint of a foot (4 corners of the sole, xz)
+// Ground footprint of a foot (4 sole corners, xz)
 function soleCorners(foot) {
   const he = foot.shape.he, out = [];
   for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -715,7 +724,6 @@ function soleCorners(foot) {
   }
   return out;
 }
-// convex hull (xz) — monotone chain
 function hull(pts) {
   const P = pts.slice().sort((a, b) => a.x - b.x || a.z - b.z);
   const cross = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
@@ -725,13 +733,11 @@ function hull(pts) {
   up.pop(); lo.pop();
   return lo.concat(up);
 }
-// how far point p lies outside polygon (0 if inside)
-function outside(p, poly) {
+function outside(p, poly) { // distance of p outside polygon (0 if inside)
   let inside = true, best = Infinity;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i], b = poly[(i + 1) % poly.length];
-    const cr = (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
-    if (cr < 0) inside = false;
+    if ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) < 0) inside = false;
     const ab = vsub(b, a), t = clamp(vdot(vsub(p, a), ab) / Math.max(vdot(ab, ab), 1e-12), 0, 1);
     best = Math.min(best, vlen(vsub(p, vadds(a, ab, t))));
   }
@@ -742,28 +748,29 @@ class Controller {
   constructor(fighter) {
     this.f = fighter;
     this.yaw = fighter.spawnYaw;
-    this.phase = 'double';
+    this.mode = 'stand';
     this.swing = null;
-    this.cooldown = 0.2;
-    this.standH = 0.86;     // pelvis height in a crouched guard (knees bent = more reach, more stability)
-    this.engageDist = 1.25; // preferred pelvis-to-pelvis distance (stage 1: no weapons yet)
-    this.goal = null;       // world xz point the fighter wants to stand at
+    this.standH = 0.86;      // pelvis height in a crouched guard
+    this.engageDist = 1.5;   // preferred pelvis-to-pelvis distance (stage 1, no weapons yet)
+    this.goal = null;        // world xz point the fighter wants to stand at (null = hold)
     this.debug = {};
     this.stepCount = 0;
-    this.engaged = { L: true, R: true };
+    this.settle = 0.8; // settle into guard before any voluntary footwork
+    this.balI = v3();
+    this.tune = { ...(Controller.tune || {}) };
   }
+  get phase() { return this.mode === 'step' ? 'swing' : 'double'; } // for debug tools
 
   com() {
     let m = 0, p = v3(), v = v3();
     for (const b of Object.values(this.f.body.parts)) { m += b.mass; p = vadds(p, b.pos, b.mass); v = vadds(v, b.vel, b.mass); }
     return { p: vscale(p, 1 / m), v: vscale(v, 1 / m), m };
   }
-
-  stanceOffset(side, yaw) {
-    // guard stance: left foot leads (right-handed fighter), feet shoulder-width apart
-    const lat = side === 'L' ? 0.13 : -0.13, fw = side === 'L' ? 0.11 : -0.11;
-    return vadd(vscale(leftOf(yaw), lat * this.f.body.hs), vscale(fwdOf(yaw), fw * this.f.body.hs));
+  footOnGround(foot) {
+    for (const c of this.f.world.contacts) if (c.a === foot && c.b.isGround && c.sep < 0.01) return true;
+    return false;
   }
+  // guard stance: left foot leads (right-handed), toes turned out a little
   stanceFootYaw(side, yaw) { return yaw + (side === 'L' ? 0.2 : -0.35); }
 
   update(dt) {
@@ -771,269 +778,200 @@ class Controller {
     const com = this.com();
     this.lastCom = com;
 
-    // ---- fallen? (stage 1: go slack; getting up comes later)
+    // ---------------------------------------------------------------- fallen?
     if (!f.down && (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs)) {
       f.down = true; f.downTime = f.world.time;
-      f.events.push({ t: f.world.time, type: 'fall', who: f.name });
+      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} loses balance and falls over.`, cls: 'warn' });
     }
-    if (f.down) {
-      for (const j of Object.values(J)) { j.strengthScale = 0.12; }
-      return;
-    }
+    if (f.down) { for (const j of Object.values(J)) j.strengthScale = 0.12; return; }
 
-    // ---- intent: face the opponent and hold a distance
-    const opp = f.opponent;
+    // ---------------------------------------------------------------- intent
+    const opp = f.opponent && !f.opponent.down ? f.opponent : null;
     let desiredYaw = this.yaw;
     if (opp) {
       const to = vflat(vsub(opp.body.parts.pelvis.pos, P.pelvis.pos));
-      if (vlen(to) > 0.05) desiredYaw = Math.atan2(to.x, to.z);
       const dist = vlen(to);
-      const dir = vnorm(to);
-      // goal: stand at engage distance on the line to the opponent, with a slow circling drift
-      const circle = vscale(leftOf(desiredYaw), Math.sin(f.world.time * 0.4 + f.seedPhase) * 0.25);
-      this.goal = vadd(vflat(P.pelvis.pos), vadd(vscale(dir, dist - this.engageDist), circle));
+      if (dist > 0.05) desiredYaw = Math.atan2(to.x, to.z);
+      const circle = vscale(leftOf(desiredYaw), Math.sin(f.world.time * 0.4 + f.seedPhase) * 0.3);
+      this.goal = vadd(vflat(P.pelvis.pos), vadd(vscale(vnorm(to), dist - this.engageDist), circle));
+    } else if (f.opponent) {
+      this.goal = null; // opponent is down: stand guard (stage 1)
     }
-    const dy = wrapAngle(desiredYaw - this.yaw);
-    this.yaw = wrapAngle(this.yaw + clamp(dy, -2.5 * dt, 2.5 * dt));
-    const yaw = this.yaw;
-    const fwd = fwdOf(yaw);
+    this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(desiredYaw - this.yaw), -2.5 * dt, 2.5 * dt));
+    const yaw = this.yaw, fwd = fwdOf(yaw), left = leftOf(yaw);
 
-    // ---- feet and balance state
+    // ---------------------------------------------------------------- sensing
     const feet = { L: P.footL, R: P.footR };
     const fp = { L: vflat(feet.L.pos), R: vflat(feet.R.pos) };
     const W = com.m * G;
     const load = {};
-    for (const side of ['L', 'R']) {
+    for (const s of ['L', 'R']) {
       let n = 0;
-      for (const c of f.world.contacts) if (c.a === feet[side] && c.b.isGround) n += c.ln;
-      load[side] = n / dt;
+      for (const c of f.world.contacts) if (c.a === feet[s] && c.b.isGround) n += c.ln;
+      load[s] = n / dt;
     }
-    this.debug.load = load;
-    const support = this.phase !== 'swing' ? vscale(vadd(fp.L, fp.R), 0.5) : fp[this.swing.side === 'L' ? 'R' : 'L'];
     const comH = Math.max(0.5, com.p.y);
     const omega = Math.sqrt(G / comH);
-    const cp = vadd(vflat(com.p), vscale(vflat(com.v), 1 / omega)); // capture point
-    this.debug.cp = cp; this.debug.support = support;
+    const comXZ = vflat(com.p), vXZ = vflat(com.v);
+    const cp = vadd(comXZ, vscale(vXZ, 1 / omega)); // capture point: where the body would come to rest
+    const poly = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
+    const cpOut = outside(cp, poly);
+    const center = vscale(vadd(fp.L, fp.R), 0.5);
+    const toGoal = this.goal && !this.noMove ? vsub(this.goal, center) : v3();
+    const goalDist = vlen(toGoal);
+    Object.assign(this.debug, { cp, support: center, load, cpOut });
 
-    // distance from capture point to the support segment (double) or stance foot (single)
-    const segDist = (p, a, b) => {
-      const ab = vsub(b, a), t = clamp(vdot(vsub(p, a), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
-      return vlen(vsub(p, vadds(a, ab, t)));
-    };
-    this.cooldown -= dt;
+    // desired travel velocity (slows down near the goal)
+    const maxSpeed = (this.tune.maxSpeed ?? 0.5) * Math.sqrt(f.stats.agility ?? 1);
+    const vDes = goalDist > 0.1 ? vscale(toGoal, Math.min(maxSpeed, goalDist * 1.5) / goalDist) : v3();
 
-    // Footwork phases (like a fencer's advance):
-    //   double -> shift (move weight over the standing foot) -> swing (move the free foot) -> double
-    // Recovery steps skip the shift: there is no time when you are already falling.
-    if (this.phase === 'double') {
-      const poly = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
-      const cpErr = outside(cp, poly);
-      this.debug.cpOut = cpErr;
-      const center = vscale(vadd(fp.L, fp.R), 0.5);
-      const toGoal = this.goal ? vsub(this.goal, center) : v3();
-      const goalDist = vlen(toGoal);
-      const yawErr = Math.max(
-        Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))),
-        Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))));
-      let side = null, target = null, kind = null;
-      if (cpErr > 0.03 * hs && !this.noStep) {
-        // ---- balance recovery: put a foot where the body is falling (capture point)
-        kind = 'recover';
-        // step with the foot carrying less weight (it can actually lift), unless it is clearly the wrong one
-        const far = vlen(vsub(fp.L, cp)) > vlen(vsub(fp.R, cp)) ? 'L' : 'R';
-        const light = load.L < load.R ? 'L' : 'R';
-        side = Math.abs(load.L - load.R) > 0.3 * W ? light : far;
-        const other = side === 'L' ? 'R' : 'L';
-        target = vadd(cp, vscale(vnorm(vsub(cp, fp[other])), 0.05 * hs));
-        target = this.legalStep(side, fp[other], target, yaw, 0.6, true);
-      } else if (this.cooldown <= 0 && !this.noMove && this.goal && (goalDist > 0.08 || yawErr > 0.4)) {
-        // ---- deliberate footwork toward the goal (advance, retreat, sidestep, turn)
-        kind = 'move';
-        const stepVec = goalDist > 0.22 * hs ? vscale(toGoal, 0.22 * hs / goalDist) : toGoal;
-        const newCenter = vadd(center, stepVec);
-        const want = { L: vadd(newCenter, this.stanceOffset('L', yaw)), R: vadd(newCenter, this.stanceOffset('R', yaw)) };
-        const errL = vlen(vsub(want.L, fp.L)), errR = vlen(vsub(want.R, fp.R));
-        if (Math.abs(errL - errR) < 0.1 && this.lastSide) {
-          side = this.lastSide === 'L' ? 'R' : 'L'; // alternate feet, like a fencer's advance/retreat
-        } else side = errL >= errR ? 'L' : 'R';
-        const other = side === 'L' ? 'R' : 'L';
-        // land the foot slightly toward where the body is drifting (cancels drift before it grows)
-        const drift = vscale(vflat(com.v), 0.9 / omega);
-        target = this.legalStep(side, fp[other], vadd(want[side], drift), yaw, 0.55);
-        if (vlen(vsub(target, fp[side])) < 0.03) { side = null; this.cooldown = 0.2; }
-      }
-      if (side) {
-        const other = side === 'L' ? 'R' : 'L';
-        const ag = Math.sqrt(f.stats.agility ?? 1);
-        this.swing = {
-          side, kind, t: 0, T: (kind === 'recover' ? 0.22 : 0.28) / ag,
-          shiftT: kind === 'recover' ? 0 : 0.2 / ag, shiftTime: 0,
-          start: fp[side], end: target,
-          startYaw: yawOf(feet[side].q), endYaw: this.stanceFootYaw(side, yaw),
-          pStart: center, stance: other,
-        };
-        this.phase = this.swing.shiftT > 0 ? 'shift' : 'swing';
-        this.lastSide = side;
-        this.stepCount++;
+    // ---------------------------------------------------------------- mode switching
+    if (this.mode === 'stand') {
+      const mustStep = cpOut > (this.tune.catchThresh ?? 0.005) * hs && !this.noStep;
+      const wantMove = goalDist > 0.15 && !this.noMove;
+      const feetWrong = Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))) > 0.5 ||
+        Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))) > 0.5;
+      this.settle -= dt;
+      if (mustStep || ((wantMove || (feetWrong && !this.noMove)) && this.settle <= 0)) {
+        let side;
+        if (mustStep) side = load.L < load.R ? 'L' : 'R';             // the lighter foot can move at once
+        else if (wantMove) side = vdot(vsub(fp.L, fp.R), toGoal) >= 0 ? 'L' : 'R'; // foot nearer the goal leads
+        else side = 'L';
+        this.startStep(side, fp, feet);
+        this.swing.catch = mustStep;
+        this.mode = 'step';
       }
     }
 
-    // ---- where the pelvis should be (this is the "intention"; legs make it happen)
-    let pelvisXZ, footTargets = {};
-    const stanceH = this.standH * hs;
-    if (this.phase === 'double') {
-      pelvisXZ = vscale(vadd(fp.L, fp.R), 0.5);
+    // ---------------------------------------------------------------- step mode
+    let footTargets = {};
+    if (this.mode === 'step' && this.pending) {
+      const pd = this.pending;
+      pd.t += dt;
       footTargets.L = { p: fp.L, yaw: yawOf(feet.L.q), planted: true };
       footTargets.R = { p: fp.R, yaw: yawOf(feet.R.q), planted: true };
-    } else if (this.phase === 'shift' && outside(cp, hull([...soleCorners(feet.L), ...soleCorners(feet.R)])) > 0.03 * hs && !this.noStep) {
-      // started to fall while shifting weight: turn the planned step into a catch step
+      if (load[pd.landed] > 0.45 * W || pd.t > 0.15) {
+        this.pending = null;
+        this.startStep(pd.side, fp, feet);
+        this.swing.catch = cpOut > 0.02 * hs;
+      }
+    }
+    if (this.mode === 'step' && this.swing) {
       const s = this.swing;
-      s.kind = 'recover'; s.T = 0.22 / Math.sqrt(f.stats.agility ?? 1);
-      s.end = this.legalStep(s.side, fp[s.stance], vadd(cp, vscale(vnorm(vsub(cp, fp[s.stance])), 0.05 * hs)), yaw, 0.6, true);
-      this.phase = 'swing';
-      pelvisXZ = vscale(vadd(fp.L, fp.R), 0.5);
-      footTargets.L = { p: fp.L, yaw: yawOf(feet.L.q), planted: true };
-      footTargets.R = { p: fp.R, yaw: yawOf(feet.R.q), planted: true };
-    } else if (this.phase === 'shift') {
-      const s = this.swing;
-      s.shiftTime += dt;
-      const u = smooth(clamp(s.shiftTime / s.shiftT, 0, 1));
-      // move the weight fully over the standing foot (centre of mass above the sole)
-      pelvisXZ = vlerp(s.pStart, vsub(fp[s.stance], vsub(vflat(com.p), vflat(P.pelvis.pos))), u);
-      s.shiftCom = true;
-      footTargets.L = { p: fp.L, yaw: yawOf(feet.L.q), planted: true };
-      footTargets.R = { p: fp.R, yaw: yawOf(feet.R.q), planted: true };
-      // lift only when the foot is really unloaded and the body is over the other foot (or it takes too long)
-      const comToStance = vlen(vsub(vflat(com.p), fp[s.stance]));
-      const ready = load[s.side] < 0.12 * W && comToStance < 0.05 * hs && vlen(vflat(com.v)) < 0.25;
-      if ((s.shiftTime >= s.shiftT && ready) || s.shiftTime > s.shiftT + 0.5) { this.phase = 'swing'; s.pShift = pelvisXZ; }
-    } else {
-      const s = this.swing;
-      s.t += dt;
-      const u = clamp(s.t / s.T, 0, 1), us = smooth(u);
-      const overStance = vsub(fp[s.stance], vsub(vflat(com.p), vflat(P.pelvis.pos)));
-      // a planned step keeps the body over the standing foot; a catch step lets it travel with the fall
-      pelvisXZ = s.kind === 'recover'
-        ? vlerp(vlerp(s.pStart, fp[s.stance], 0.3), vlerp(fp[s.stance], s.end, 0.5), 0.6 * us)
-        : overStance;
-      // if the body is drifting so that the capture point leaves the planned stance, move the landing spot
-      if (!this.noStep && u < 0.8) {
-        const planned = vlerp(fp[s.stance], s.end, 0.5);
-        const drift = segDist(cp, fp[s.stance], s.end);
-        if (drift > 0.06 * hs) {
-          const want = vadd(cp, vscale(vsub(cp, fp[s.stance]), 0.25));
-          s.end = vlerp(s.end, this.legalStep(s.side, fp[s.stance], want, yaw, 0.65, s.kind === 'recover'), Math.min(1, dt * 12));
+      const st = other(s.side);
+      s.t += dt; s.liftTime += dt;
+      // lift first (a dragged foot sticks to the ground), then travel
+      if (!s.lifted && (!this.footOnGround(feet[s.side]) || s.liftTime > 0.06)) s.lifted = true;
+      if (!s.lifted) s.t = Math.min(s.t, 0.1 * s.T);
+      const u = clamp(s.t / s.T, 0, 1);
+
+      // landing spot from momentum: under the capture point, offset sideways for a stable base,
+      // and back by the desired velocity so the body keeps travelling at the speed we want
+      if (u < 0.85) {
+        const speedFrac = clamp(vlen(vDes) / maxSpeed, 0, 1);
+        const lat = (s.side === 'L' ? 1 : -1) * (this.tune.latOff ?? 0.12) * hs;
+        const stag = (s.side === 'L' ? 1 : -1) * 0.09 * hs * (1 - speedFrac); // guard stagger when settling
+        let target = vadd(cp, vadd(vscale(left, lat), vscale(fwd, stag)));
+        // travelling at the desired speed: land slightly behind the capture point; faster than wanted: further ahead (brakes)
+        target = vadd(target, vscale(vsub(vXZ, vDes), this.tune.placeGain ?? 0.03));
+        target = vsub(target, vscale(vDes, this.tune.leadBack ?? 0.05));
+        s.end = this.legalStep(s.side, fp[st], target, yaw, 0.65, s.catch);
+        s.endYaw = this.stanceFootYaw(s.side, yaw);
+      }
+      const ut = smooth(clamp((u - 0.1) / 0.75, 0, 1));
+      const p = vlerp(s.start, s.end, ut);
+      p.y = 0.07 * hs * Math.sin(Math.PI * clamp(u * 1.05, 0, 1));
+      if (s.t > s.T) p.y = -0.03 * hs * Math.min(1, (s.t - s.T) / 0.08); // reach down until contact
+      footTargets[s.side] = { p, yaw: s.startYaw + wrapAngle(s.endYaw - s.startYaw) * ut, planted: false };
+      footTargets[st] = { p: fp[st], yaw: yawOf(feet[st].q), planted: true };
+
+      const touching = this.footOnGround(feet[s.side]);
+      if ((u > 0.7 && touching) || s.t > s.T + 0.2) {
+        // landed: keep stepping, or settle into the guard stance
+        const fpNew = { ...fp, [s.side]: vflat(feet[s.side].pos) };
+        const polyNew = hull([...soleCorners(feet.L), ...soleCorners(feet.R)]);
+        const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 || this.noMove);
+        if (calm || this.noStep) {
+          this.mode = 'stand'; this.swing = null; this.settle = 0.25;
+          footTargets = {};
+        } else {
+          // don't lift the other foot until the one that just landed has taken the weight
+          this.pending = { side: st, t: 0, landed: s.side };
+          this.swing = null;
         }
       }
-      // lift first, then travel, then set down (a dragged foot sticks to the ground by friction)
-      if (s.lifted === undefined) { s.lifted = false; s.liftTime = 0; }
-      s.liftTime += dt;
-      if (!s.lifted && (!this.footOnGround(feet[s.side]) || s.liftTime > 0.08)) s.lifted = true;
-      if (!s.lifted) s.t = Math.min(s.t, 0.12 * s.T); // hold the horizontal plan until the foot is off the ground (max 80 ms)
-      const ut = smooth(clamp((u - 0.12) / 0.78, 0, 1));
-      const swingP = vlerp(s.start, s.end, ut);
-      swingP.y = 0.08 * hs * Math.sin(Math.PI * clamp(u * 1.05, 0, 1));
-      if (s.t > s.T) swingP.y = -0.04 * hs * Math.min(1, (s.t - s.T) / 0.1); // reach down until the foot finds the ground
-      footTargets[s.side] = { p: swingP, yaw: s.startYaw + wrapAngle(s.endYaw - s.startYaw) * us, planted: false };
-      footTargets[s.stance] = { p: fp[s.stance], yaw: yawOf(feet[s.stance].q), planted: true };
-      const touching = this.footOnGround(feet[s.side]);
-      if ((u > 0.6 && touching) || s.t > s.T + 0.25) {
-        this.phase = 'double'; this.swing = null; this.cooldown = 0.12;
-      }
     }
 
-    // move the intended hip position at a human pace (no snapping)
-    if (!this.pelvisDesS) this.pelvisDesS = pelvisXZ;
-    {
-      const d = vsub(pelvisXZ, this.pelvisDesS), L = vlen(d), maxV = 1.0 * (f.stats.agility ?? 1);
-      this.pelvisDesS = L > maxV * dt ? vadd(this.pelvisDesS, vscale(d, maxV * dt / L)) : pelvisXZ;
-      pelvisXZ = this.pelvisDesS;
-    }
-    // ---- balance: place the pelvis so the whole-body centre of mass sits over the support,
-    // and lean against the capture point (this is how the ankles and hips "feel" balance)
-    const comOffset = vsub(vflat(com.p), vflat(P.pelvis.pos));
-    const balSupport = pelvisXZ;
-    const cpErrV = vsub(cp, balSupport);
-    this.balI = vadd(this.balI || v3(), vscale(vsub(vflat(com.p), balSupport), dt * 1.5));
-    this.balI = v3(clamp(this.balI.x, -0.08, 0.08), 0, clamp(this.balI.z, -0.08, 0.08));
-    pelvisXZ = vsub(vsub(pelvisXZ, comOffset), this.phase === 'swing' ? (this.swing.kind === 'move' ? vscale(cpErrV, 0.5) : v3()) : vadd(vscale(cpErrV, 1.0), this.balI));
-    // never ask for a centre of mass outside the area the feet can actually support
-    {
-      const comWant = vadd(pelvisXZ, comOffset);
-      let clamped;
-      if (this.phase === 'swing') {
-        const st = fp[this.swing.stance];
-        const d = vsub(comWant, st), L = vlen(d), lim = 0.06 * hs;
-        clamped = L > lim ? vadd(st, vscale(d, lim / L)) : comWant;
-      } else {
-        const ab = vsub(fp.R, fp.L), t = clamp(vdot(vsub(comWant, fp.L), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
-        const onSeg = vadds(fp.L, ab, t), d = vsub(comWant, onSeg), L = vlen(d), lim = 0.07 * hs;
-        clamped = L > lim ? vadd(onSeg, vscale(d, lim / L)) : comWant;
-      }
-      pelvisXZ = vsub(clamped, comOffset);
-    }
-    this.debug.pelvisDes = pelvisXZ;
-
-    // posture: upright, slight forward lean, facing the opponent
+    // ---------------------------------------------------------------- posture & legs
     const lean = 0.08;
     const pelvisQ = qmul(qyaw(yaw), qaxis(v3(1, 0, 0), lean));
-    const pelvisP = v3(pelvisXZ.x, stanceH, pelvisXZ.z);
+    const stanceH = this.standH * hs;
+    const kneeDirFor = (fy) => fwdOf(yaw + wrapAngle(fy - yaw) / 2);
 
-    // ---- legs. Standing legs are asked to move the hips a small step from where they really are
-    // toward the intended position/orientation (never a far-off pose that would yank a foot up).
-    // Swinging legs aim the foot from the real hip position.
-    const pelvisQreal = P.pelvis.q;
-    const pelErr = vsub(pelvisP, P.pelvis.pos);
-    const pelErrL = vlen(pelErr), maxShift = 0.05 * hs;
-    const pelvisPstep = pelErrL > maxShift ? vadd(P.pelvis.pos, vscale(pelErr, maxShift / pelErrL)) : pelvisP;
-    const qErr = qtoRotVec(qmul(pelvisQ, qconj(pelvisQreal)));
-    const qErrL = vlen(qErr), maxRot = 0.12;
-    const pelvisQstep = qErrL > maxRot ? qmul(qfromRotVec(vscale(qErr, maxRot / qErrL)), pelvisQreal) : pelvisQ;
-    for (const side of ['L', 'R']) {
-      const sx = side === 'L' ? 1 : -1;
-      const ft = footTargets[side];
-      const footQ = qyaw(ft.yaw);
-      const footCenter = v3(ft.p.x, ft.planted ? LEG.footHalfH * hs : ft.p.y + LEG.footHalfH * hs, ft.p.z);
-      const A = vadd(footCenter, qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
-      const kneeDir = fwdOf(yaw + wrapAngle(ft.yaw - yaw) / 2 + (side === 'L' ? 0.05 : -0.05));
-      if (ft.planted) {
-        const H = vadd(pelvisPstep, qrot(pelvisQstep, v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0)));
-        const ik = legIK(H, vadd(A, v3(0, -0.01 * hs, 0)), kneeDir, LEG.thigh * hs, LEG.shin * hs);
-        J[`hip${side}`].targetWorld = null; J[`knee${side}`].targetWorld = null; J[`ankle${side}`].targetWorld = null;
-        if (this.phase === 'swing' && this.torsoMode !== 'ik') {
-          // on one foot: the standing hip holds the torso upright in world space; the leg is free
-          // to pivot over the foot like an inverted pendulum (balance comes from foot placement)
-          J[`hip${side}`].target = qmul(qconj(pelvisQ), P[`thigh${side}`].q);
-        } else {
-          J[`hip${side}`].target = qmul(qconj(pelvisQstep), ik.thighQ);
-        }
-        J[`knee${side}`].target = qmul(qconj(ik.thighQ), ik.shinQ);
-        J[`ankle${side}`].target = qmul(qconj(ik.shinQ), footQ);
-      } else {
+    if (this.mode === 'stand') {
+      // hips go where the centre of mass sits over the feet; react to the capture point (balance)
+      const comOffset = vsub(comXZ, vflat(P.pelvis.pos));
+      let target = vsub(center, comOffset);
+      const cpErr = vsub(cp, center);
+      this.balI = vadd(this.balI, vscale(vsub(comXZ, center), dt * 1.5));
+      this.balI = v3(clamp(this.balI.x, -0.06, 0.06), 0, clamp(this.balI.z, -0.06, 0.06));
+      target = vsub(target, vadd(vadd(vscale(cpErr, 1.0), vscale(vXZ, 0.25)), this.balI));
+      // never ask for a centre of mass outside the feet
+      const comWant = vadd(target, comOffset);
+      const ab = vsub(fp.R, fp.L), t = clamp(vdot(vsub(comWant, fp.L), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
+      const onSeg = vadds(fp.L, ab, t), dd = vsub(comWant, onSeg), Ld = vlen(dd), lim = 0.06 * hs;
+      if (Ld > lim) target = vsub(vadd(onSeg, vscale(dd, lim / Ld)), comOffset);
+      this.debug.pelvisDes = target;
+      // move the hips a small step from where they are (never a far-off pose that yanks a foot up)
+      const pelvisP = v3(target.x, stanceH, target.z);
+      const err = vsub(pelvisP, P.pelvis.pos), eL = vlen(err), maxShift = 0.05 * hs;
+      const pStep = eL > maxShift ? vadd(P.pelvis.pos, vscale(err, maxShift / eL)) : pelvisP;
+      const qe = qtoRotVec(qmul(pelvisQ, qconj(P.pelvis.q))), qeL = vlen(qe);
+      const qStep = qeL > 0.12 ? qmul(qfromRotVec(vscale(qe, 0.12 / qeL)), P.pelvis.q) : pelvisQ;
+      for (const s of ['L', 'R']) {
+        const sx = s === 'L' ? 1 : -1;
+        const fy = yawOf(feet[s].q);
+        const footQ = qyaw(fy);
+        const A = vadd(v3(fp[s].x, LEG.footHalfH * hs - 0.01 * hs, fp[s].z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
+        const H = vadd(pStep, qrot(qStep, v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0)));
+        const ik = legIK(H, A, kneeDirFor(fy), LEG.thigh * hs, LEG.shin * hs);
+        this.setLeg(s, 'rel', qmul(qconj(qStep), ik.thighQ), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(ik.shinQ), footQ));
+      }
+    } else {
+      this.debug.pelvisDes = vflat(P.pelvis.pos);
+      for (const s of ['L', 'R']) {
+        const sx = s === 'L' ? 1 : -1;
+        const ft = footTargets[s];
+        const footQ = qyaw(ft.yaw);
         const Hreal = P.pelvis.worldPoint(v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0));
-        const ik = legIK(Hreal, A, kneeDir, LEG.thigh * hs, LEG.shin * hs);
-        J[`hip${side}`].targetWorld = ik.thighQ;
-        J[`knee${side}`].targetWorld = ik.shinQ;
-        J[`ankle${side}`].targetWorld = footQ;
+        if (ft.planted) {
+          // standing leg: hip holds the torso upright in world space; knee holds the height;
+          // ankle keeps the sole flat. The leg itself pivots freely over the foot.
+          const A = vadd(v3(ft.p.x, LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
+          const Hh = v3(Hreal.x, stanceH + LEG.hipY * hs, Hreal.z);
+          const ik = legIK(Hh, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
+          this.setLeg(s, 'rel', qmul(qconj(pelvisQ), P[`thigh${s}`].q), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(P[`shin${s}`].q), footQ));
+        } else {
+          const A = vadd(v3(ft.p.x, ft.p.y + LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
+          const ik = legIK(Hreal, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
+          this.setLeg(s, 'world', ik.thighQ, ik.shinQ, footQ);
+        }
       }
     }
 
-    // ---- feel the ground: an ankle can only push as hard as the weight on that foot allows,
-    // otherwise the foot rolls onto its toe or heel. The heel is closer to the ankle than the toe,
-    // so pushing the toes down can be ~2.5x stronger than lifting them. Load comes from real contact forces.
-    for (const side of ['L', 'R']) {
-      const aj = J[`ankle${side}`];
-      if (!footTargets[side].planted || aj.targetWorld) { aj.strengthScale = 1; continue; }
-      // which way does the muscle want to turn the foot? (+ about the foot's lateral axis = toes down)
+    // ---------------------------------------------------------------- ankles feel the ground
+    // An ankle can only push as hard as the weight on that foot allows, or the foot rolls onto
+    // its toe or heel. The heel is closer to the ankle than the toe, so toes-down can be stronger.
+    for (const s of ['L', 'R']) {
+      const aj = J[`ankle${s}`];
+      if (aj.targetWorld) { aj.strengthScale = 1; continue; }
       const qBdes = qmul(qmul(aj.a.q, aj.qRest), aj.target);
       const err = qtoRotVec(qmul(qBdes, qconj(aj.b.q)));
-      const lat = qrot(aj.b.q, v3(1, 0, 0));
-      const lever = (vdot(err, lat) > 0 ? 0.15 : 0.06) * hs;
-      const cap = Math.max(18, 0.9 * load[side] * lever);
-      aj.strengthScale = clamp(cap / aj.maxTorque, 0, 1);
+      const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
+      aj.strengthScale = clamp(Math.max(18, 0.9 * load[s] * lever) / aj.maxTorque, 0, 1);
     }
 
-    // ---- spine, head, arms (stage 1: hold a guard)
+    // ---------------------------------------------------------------- spine, head, arms (guard)
     J.lowerBack.target = qaxis(v3(1, 0, 0), 0.02);
     J.upperBack.target = qaxis(v3(1, 0, 0), 0.02);
     J.neck.target = qaxis(v3(1, 0, 0), -lean - 0.04);
@@ -1045,24 +983,41 @@ class Controller {
     J.wristR.target = qfromRotVec(v3(0, 0, 0));
   }
 
-  footOnGround(foot) {
-    for (const c of this.f.world.contacts) if (c.a === foot && c.b.isGround && c.sep < 0.01) return true;
-    return false;
+  setLeg(s, mode, hipQ, kneeQ, ankleQ) {
+    const J = this.f.body.joints;
+    const hip = J[`hip${s}`], knee = J[`knee${s}`], ankle = J[`ankle${s}`];
+    if (mode === 'world') {
+      hip.targetWorld = hipQ; knee.targetWorld = kneeQ; ankle.targetWorld = ankleQ;
+    } else {
+      hip.targetWorld = null; knee.targetWorld = null; ankle.targetWorld = null;
+      hip.target = hipQ; knee.target = kneeQ; ankle.target = ankleQ;
+    }
   }
 
-  // keep step targets sensible: not crossing the other foot, not too long
+  startStep(side, fp, feet) {
+    const ag = Math.sqrt(this.f.stats.agility ?? 1);
+    this.swing = {
+      side, t: 0, T: (this.tune.stepT ?? 0.3) / ag, liftTime: 0, lifted: false,
+      start: fp[side], end: fp[side], startYaw: yawOf(feet[side].q), endYaw: yawOf(feet[side].q),
+    };
+    this.stepCount++;
+  }
+
+  // keep step targets sensible: never cross the feet, never longer than the legs allow
   legalStep(side, otherP, target, yaw, maxLen = 0.6, allowCross = false) {
     const hs = this.f.body.hs;
     const left = leftOf(yaw), fwd = fwdOf(yaw);
-    let rel = vsub(target, otherP);
+    const rel = vsub(target, otherP);
     let lat = vdot(rel, left), fw = vdot(rel, fwd);
     const sgn = side === 'L' ? 1 : -1;
-    if (!allowCross) { if (lat * sgn < 0.17 * hs) lat = 0.17 * hs * sgn; } // normal footwork never crosses
-    else if (Math.hypot(lat, fw) < 0.16 * hs) { // a cross-over catch step still can't land on the other foot
-      const L = Math.hypot(lat, fw) || 1; lat *= 0.16 * hs / L; fw *= 0.16 * hs / L;
+    if (lat * sgn < 0.14 * hs) {
+      if (allowCross) {
+        // crossover catch step: legal only in front of the other leg, never onto the other foot
+        fw = Math.max(fw, 0.2 * hs);
+      } else lat = 0.14 * hs * sgn;
     }
     maxLen *= hs;
-    let len = Math.hypot(lat, fw);
+    const len = Math.hypot(lat, fw);
     if (len > maxLen) { lat *= maxLen / len; fw *= maxLen / len; }
     return vadd(otherP, vadd(vscale(left, lat), vscale(fwd, fw)));
   }
@@ -1164,6 +1119,21 @@ const SCENARIOS = {
       const p = f.body.parts.pelvis.pos;
       if (!f._walkGoal && A.time >= 1) f._walkGoal = v3(p.x, 0, p.z + (A.walkDist ?? 1.5));
       f.ctrl.goal = f._walkGoal || null;
+    };
+    return A;
+  },
+  // shove: both fighters stand guard; at 1.5 s fighter 0's chest gets an impulse (N*s) from direction angle (deg, 0 = from front)
+  shove: (seed, impulse = 30, angleDeg = 0) => {
+    const A = new Arena(seed, { fighters: 2 });
+    for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; }
+    const f = A.fighters[0];
+    let done = false;
+    A.onStep = () => {
+      if (!done && A.time >= 1.5) {
+        done = true;
+        const a = f.spawnYaw + Math.PI + angleDeg * Math.PI / 180; // pushed from the front = pushed backwards
+        f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
+      }
     };
     return A;
   },
@@ -1400,6 +1370,9 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+const scnSel = document.getElementById('scn');
+scnSel.value = scenario;
+scnSel.onchange = () => { scenario = scnSel.value; start(); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));
