@@ -1,6 +1,6 @@
 // Bundles src/*.js (ES modules) into one self-contained index.html: no server-side build, no libraries.
 import { readFileSync, writeFileSync } from 'node:fs';
-const ORDER = ['math', 'physics', 'body', 'stances', 'balance', 'getup', 'controller', 'combat', 'sim', 'scenarios', 'render', 'main'];
+const ORDER = ['math', 'physics', 'body', 'stances', 'balance', 'getup', 'controller', 'combat', 'anatomy', 'damage', 'sim', 'scenarios', 'render', 'integrity', 'main'];
 let code = '';
 for (const name of ORDER) {
   let src = readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8');
