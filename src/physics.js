@@ -1,0 +1,373 @@
+// Ragdoll Arena physics engine — written from scratch, no libraries.
+// Rigid bodies (capsules, spheres, boxes), ball joints with per-axis limits and muscle motors,
+// contacts with friction and speculative margins (to stop fast weapons tunnelling through limbs).
+// Sequential-impulse solver with warm starting. Fixed time step.
+import {
+  v3, vadd, vsub, vscale, vadds, vdot, vcross, vlen, vnorm,
+  qmul, qconj, qnorm, qrot, qtoRotVec,
+  mFromQuat, mMulV, mRDRt, mAdd, mInv, mSkew, mMul, closestSegSeg, clamp,
+} from './math.js';
+
+const ZERO_M = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+const IDENT_M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+let NEXT_ID = 1;
+
+export class Body {
+  constructor(opts) {
+    this.id = NEXT_ID++;
+    this.name = opts.name || 'body';
+    this.shape = opts.shape; // {type:'capsule', r, hl, axis} | {type:'box', he}
+    if (this.shape.type === 'box' && !this.shape.proxy) {
+      // boxes use a capsule along their longest axis when hitting other bodies (boxes only matter for the ground)
+      const he = this.shape.he, m = Math.max(he.x, he.y, he.z);
+      const axis = he.x === m ? v3(1, 0, 0) : he.y === m ? v3(0, 1, 0) : v3(0, 0, 1);
+      const others = [he.x, he.y, he.z].filter((_, i) => i !== (he.x === m ? 0 : he.y === m ? 1 : 2));
+      const r = Math.max(...others);
+      this.shape.proxy = { type: 'capsule', axis, r, hl: Math.max(0, m - r) };
+    }
+    this.mass = opts.mass;
+    this.invMass = opts.mass > 0 ? 1 / opts.mass : 0;
+    this.pos = opts.pos ? { ...opts.pos } : v3();
+    this.q = opts.q ? { ...opts.q } : { x: 0, y: 0, z: 0, w: 1 };
+    this.vel = v3();
+    this.angVel = v3();
+    this.group = opts.group ?? 0;   // bodies in the same group never collide (one fighter + their weapon)
+    this.friction = opts.friction ?? 0.7;
+    this.noCollide = new Set();
+    this.userData = opts.userData || {};
+    this.force = v3();
+    this.torque = v3();
+    this.linDamp = opts.linDamp ?? 0.02;
+    this.angDamp = opts.angDamp ?? 0.08;
+    this.computeInertia();
+    this.updateDerived();
+  }
+  computeInertia() {
+    const m = this.mass, s = this.shape;
+    let I;
+    if (s.type === 'box') {
+      const { x, y, z } = s.he; // half extents
+      I = v3(m / 3 * (y * y + z * z), m / 3 * (x * x + z * z), m / 3 * (x * x + y * y));
+    } else {
+      const r = s.r, L = 2 * s.hl + r; // capsule approximated as a cylinder slightly longer than its core
+      const axial = 0.5 * m * r * r, perp = m * (3 * r * r + L * L) / 12;
+      const a = s.axis;
+      // Inertia is diagonal only if axis is a principal axis; we keep capsules aligned to local x/y/z.
+      I = v3(Math.abs(a.x) > 0.5 ? axial : perp, Math.abs(a.y) > 0.5 ? axial : perp, Math.abs(a.z) > 0.5 ? axial : perp);
+    }
+    // Light bodies (hands, feet) are given a minimum inertia: improves solver stability a lot.
+    const minI = 0.0025;
+    this.inertia = v3(Math.max(I.x, minI), Math.max(I.y, minI), Math.max(I.z, minI));
+    this.invInertia = m > 0 ? v3(1 / this.inertia.x, 1 / this.inertia.y, 1 / this.inertia.z) : v3();
+    this.extent = s.type === 'box' ? vlen(s.he) : s.hl + s.r;
+  }
+  updateDerived() {
+    this.R = mFromQuat(this.q);
+    this.invIw = this.invMass > 0 ? mRDRt(this.R, this.invInertia) : ZERO_M;
+  }
+  // World-space segment of a capsule (or degenerate point for spheres / box proxy capsule)
+  segment() {
+    const s = this.shape.type === 'box' ? this.shape.proxy : this.shape;
+    const d = mMulV(this.R, vscale(s.axis, s.hl));
+    return [vsub(this.pos, d), vadd(this.pos, d), s.r];
+  }
+  worldPoint(local) { return vadd(this.pos, mMulV(this.R, local)); }
+  localPoint(world) { return qrot(qconj(this.q), vsub(world, this.pos)); }
+  pointVel(r) { return vadd(this.vel, vcross(this.angVel, r)); }
+  applyImpulse(J, r) {
+    if (this.invMass === 0) return;
+    this.vel = vadds(this.vel, J, this.invMass);
+    this.angVel = vadd(this.angVel, mMulV(this.invIw, vcross(r, J)));
+  }
+  applyAngImpulse(L) {
+    if (this.invMass === 0) return;
+    this.angVel = vadd(this.angVel, mMulV(this.invIw, L));
+  }
+  addForceAt(F, worldPoint) {
+    this.force = vadd(this.force, F);
+    this.torque = vadd(this.torque, vcross(vsub(worldPoint, this.pos), F));
+  }
+}
+
+export const GROUND = (() => {
+  const g = { id: 0, name: 'ground', invMass: 0, mass: 0, invIw: ZERO_M, vel: v3(), angVel: v3(), pos: v3(), group: -1, friction: 0.9, isGround: true };
+  g.applyImpulse = () => {}; g.applyAngImpulse = () => {};
+  g.pointVel = () => v3();
+  return g;
+})();
+
+// Ball joint. Anchor given in world space at creation. Optional per-axis limits on the
+// relative rotation vector (parent frame), and a muscle motor driving toward a target.
+export class Joint {
+  constructor(a, b, worldAnchor, opts = {}) {
+    this.a = a; this.b = b; // a = parent, b = child
+    this.name = opts.name || 'joint';
+    this.la = a.localPoint(worldAnchor);
+    this.lb = b.localPoint(worldAnchor);
+    // relative rest orientation so that "zero" = pose at creation
+    this.qRest = qmul(qconj(a.q), b.q);
+    this.limits = opts.limits || null; // {x:[lo,hi], y:[lo,hi], z:[lo,hi]}
+    this.maxTorque = opts.maxTorque ?? 0; // N*m, muscle strength
+    this.strengthScale = 1;              // reduced by fatigue / injury / nerve damage
+    this.kp = opts.kp ?? 18;              // 1/s : how aggressively the muscle chases the target
+    this.target = null;                   // desired relative rotation (quat, parent->child, relative to rest)
+    this.targetWorld = null;              // OR desired world orientation of child
+    this.passiveTorque = opts.passiveTorque ?? 2; // joint friction when muscles slack
+    this.lambda = v3();                   // accumulated point impulse (warm start)
+    this.motorLambda = v3();
+    this.limitLambda = { x: 0, y: 0, z: 0 };
+    this.lastMotorTorque = 0;
+  }
+  relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
+}
+
+export class World {
+  constructor() {
+    this.bodies = [];
+    this.joints = [];
+    this.gravity = v3(0, -9.81, 0);
+    this.iterations = 14;
+    this.contacts = [];
+    this.contactCache = new Map();
+    this.time = 0;
+    this.impactListeners = [];
+    this.stats = { maxPen: 0, maxSpeed: 0 };
+  }
+  addBody(b) { this.bodies.push(b); return b; }
+  addJoint(j) { this.joints.push(j); return j; }
+  removeJoint(j) { const i = this.joints.indexOf(j); if (i >= 0) this.joints.splice(i, 1); }
+
+  step(h) {
+    const bodies = this.bodies;
+    // 1. external forces + gravity
+    for (const b of bodies) {
+      if (b.invMass === 0) continue;
+      b.vel = vadd(b.vel, vscale(vadd(this.gravity, vscale(b.force, b.invMass)), h));
+      b.angVel = vadd(b.angVel, vscale(mMulV(b.invIw, b.torque), h));
+      b.vel = vscale(b.vel, 1 / (1 + h * b.linDamp));
+      b.angVel = vscale(b.angVel, 1 / (1 + h * b.angDamp));
+      b.force = v3(); b.torque = v3();
+    }
+    // 2. collision detection
+    this.collide(h);
+    // 3. prepare constraints
+    for (const j of this.joints) this.prepJoint(j, h);
+    for (const c of this.contacts) this.prepContact(c, h);
+    // 4. solve
+    for (let it = 0; it < this.iterations; it++) {
+      for (const j of this.joints) this.solveJoint(j, h, it);
+      for (const c of this.contacts) this.solveContact(c);
+    }
+    // 5. report impacts (contacts between different groups), with the impulse that was needed
+    for (const c of this.contacts) {
+      if (c.b === GROUND || c.a.group === c.b.group) continue;
+      if (c.ln > 0.05) for (const fn of this.impactListeners) fn(c, h);
+    }
+    // 6. integrate
+    let maxSpeed = 0;
+    for (const b of bodies) {
+      if (b.invMass === 0) continue;
+      // safety clamp: no body part should ever exceed 60 m/s or 80 rad/s
+      const sp = vlen(b.vel); if (sp > 60) b.vel = vscale(b.vel, 60 / sp);
+      const w = vlen(b.angVel); if (w > 80) b.angVel = vscale(b.angVel, 80 / w);
+      maxSpeed = Math.max(maxSpeed, sp);
+      b.pos = vadds(b.pos, b.vel, h);
+      const wq = { x: b.angVel.x, y: b.angVel.y, z: b.angVel.z, w: 0 };
+      const dq = qmul(wq, b.q);
+      b.q = qnorm({ x: b.q.x + 0.5 * h * dq.x, y: b.q.y + 0.5 * h * dq.y, z: b.q.z + 0.5 * h * dq.z, w: b.q.w + 0.5 * h * dq.w });
+      b.updateDerived();
+    }
+    this.stats.maxSpeed = maxSpeed;
+    this.time += h;
+  }
+
+  // ---------------------------------------------------------------- collisions
+  collide(h) {
+    const out = [];
+    const bodies = this.bodies;
+    const newCache = new Map();
+    const add = (c) => {
+      const prev = this.contactCache.get(c.key);
+      if (prev) { c.ln = prev.ln * 0.85; c.lt1 = prev.lt1 * 0.85; c.lt2 = prev.lt2 * 0.85; }
+      else { c.ln = 0; c.lt1 = 0; c.lt2 = 0; }
+      out.push(c);
+    };
+    // ground
+    for (const b of bodies) {
+      if (b.invMass === 0 || b.noGround) continue;
+      const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
+      if (b.shape.type === 'box') {
+        const he = b.shape.he;
+        for (let i = 0; i < 8; i++) {
+          const lc = v3(i & 1 ? he.x : -he.x, i & 2 ? he.y : -he.y, i & 4 ? he.z : -he.z);
+          const p = b.worldPoint(lc);
+          if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
+        }
+      } else {
+        const [p, q, r] = b.segment();
+        const ends = b.shape.hl > 0 ? [p, q] : [p];
+        ends.forEach((e, i) => {
+          const sep = e.y - r;
+          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
+        });
+      }
+    }
+    // body-body (different groups only), capsule core segments
+    const n = bodies.length;
+    const segs = bodies.map((b) => (b.invMass === 0 ? null : b.segment()));
+    for (let i = 0; i < n; i++) {
+      const A = bodies[i]; if (!segs[i]) continue;
+      for (let k = i + 1; k < n; k++) {
+        const B = bodies[k]; if (!segs[k]) continue;
+        if (A.group === B.group || A.noCollide.has(B) || B.noCollide.has(A)) continue;
+        const reach = A.extent + B.extent + 0.3;
+        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
+        const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];
+        const cp = closestSegSeg(p1, q1, p2, q2);
+        const d = Math.sqrt(cp.d2);
+        const sep = d - r1 - r2;
+        const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
+        const margin = 0.005 + h * speed * 1.2;
+        if (sep > margin) continue;
+        let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
+        const point = vadds(cp.c2, nrm, r2 + sep * 0.5); // midway between surfaces
+        add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+      }
+    }
+    for (const c of out) newCache.set(c.key, c);
+    this.contactCache = newCache;
+    this.contacts = out;
+  }
+  makeContact(a, b, point, n, sep, key, extra) {
+    const mu = Math.sqrt(a.friction * b.friction);
+    return { a, b, point, n, sep, key, mu, extra };
+  }
+  prepContact(c, h) {
+    const { a, b, n } = c;
+    c.rA = vsub(c.point, a.pos);
+    c.rB = b.isGround ? v3() : vsub(c.point, b.pos);
+    const tmp = Math.abs(n.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0);
+    c.t1 = vnorm(vcross(n, tmp)); c.t2 = vcross(n, c.t1);
+    const effMass = (dir) => {
+      const raXd = vcross(c.rA, dir), rbXd = vcross(c.rB, dir);
+      const k = a.invMass + b.invMass + vdot(raXd, mMulV(a.invIw, raXd)) + vdot(rbXd, mMulV(b.invIw, rbXd));
+      return k > 0 ? 1 / k : 0;
+    };
+    c.mn = effMass(n); c.mt1 = effMass(c.t1); c.mt2 = effMass(c.t2);
+    const vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
+    c.vn0 = vdot(vrel, n);      // approach speed before solving (negative = closing)
+    c.vt0 = vlen(vsub(vrel, vscale(n, c.vn0)));
+    // speculative: allow closing the gap exactly; if penetrating, push out gently
+    const slop = 0.004;
+    c.bias = c.sep > 0 ? -c.sep / h : Math.min(0.25 * (-c.sep - slop) / h, 2.0) * (c.sep < -slop ? 1 : 0);
+    // warm start
+    const J = vadd(vscale(n, c.ln), vadd(vscale(c.t1, c.lt1), vscale(c.t2, c.lt2)));
+    a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB);
+  }
+  solveContact(c) {
+    const { a, b, n } = c;
+    // friction first
+    let vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
+    const maxF = c.mu * c.ln;
+    for (const [t, mk, lk] of [[c.t1, 'mt1', 'lt1'], [c.t2, 'mt2', 'lt2']]) {
+      const vt = vdot(vrel, t);
+      let d = -vt * c[mk];
+      const old = c[lk]; c[lk] = clamp(old + d, -maxF, maxF); d = c[lk] - old;
+      if (d !== 0) { const J = vscale(t, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB)); }
+    }
+    const vn = vdot(vrel, n);
+    let d = (c.bias - vn) * c.mn;
+    const old = c.ln; c.ln = Math.max(0, old + d); d = c.ln - old;
+    if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
+  }
+
+  // ---------------------------------------------------------------- joints
+  prepJoint(j, h) {
+    const { a, b } = j;
+    j.rA = mMulV(a.R, j.la); j.rB = mMulV(b.R, j.lb);
+    const pA = vadd(a.pos, j.rA), pB = vadd(b.pos, j.rB);
+    j.C = vsub(pB, pA);
+    j.err = vlen(j.C);
+    const sA = mSkew(j.rA), sB = mSkew(j.rB);
+    const m = a.invMass + b.invMass;
+    let K = [m, 0, 0, 0, m, 0, 0, 0, m];
+    K = mAdd(K, mMul(mMul(sA, a.invIw), sA).map((x) => -x));
+    K = mAdd(K, mMul(mMul(sB, b.invIw), sB).map((x) => -x));
+    j.Kinv = mInv(K) || IDENT_M;
+    j.Kang = mInv(mAdd(a.invIw, b.invIw)) || ZERO_M;
+    // relative rotation vector in parent frame (for limits)
+    const rel = j.relRot();
+    j.rv = qtoRotVec(rel);
+    // parent frame axes in world (rest-relative frame = parent's frame * qRest)
+    const pq = qmul(a.q, j.qRest);
+    j.axes = [qrot(pq, v3(1, 0, 0)), qrot(pq, v3(0, 1, 0)), qrot(pq, v3(0, 0, 1))];
+    // limit rows
+    j.limRows = [];
+    if (j.limits) {
+      ['x', 'y', 'z'].forEach((k, i) => {
+        const lim = j.limits[k]; if (!lim) return;
+        const val = j.rv[k];
+        const e = j.axes[i];
+        const keff = vdot(e, mMulV(a.invIw, e)) + vdot(e, mMulV(b.invIw, e));
+        if (keff <= 0) return;
+        if (val > lim[1]) j.limRows.push({ k, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
+        else if (val < lim[0]) j.limRows.push({ k, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
+        else j.limitLambda[k] = 0;
+      });
+    }
+    // motor target -> desired relative angular velocity (world)
+    const tq = j.maxTorque * j.strengthScale;
+    j.motorMax = Math.max(tq, j.passiveTorque) * h;
+    let eWorld = v3();
+    if (j.targetWorld) {
+      eWorld = qtoRotVec(qmul(j.targetWorld, qconj(b.q)));
+    } else if (j.target && tq > 0) {
+      const qBdes = qmul(qmul(a.q, j.qRest), j.target);
+      eWorld = qtoRotVec(qmul(qBdes, qconj(b.q)));
+    }
+    j.wDes = tq > 0 ? vscale(eWorld, j.kp) : v3();
+    // warm start
+    a.applyImpulse(vscale(j.lambda, -1), j.rA); b.applyImpulse(j.lambda, j.rB);
+    j.motorLambda = vscale(j.motorLambda, 0.7);
+    a.applyAngImpulse(vscale(j.motorLambda, -1)); b.applyAngImpulse(j.motorLambda);
+    j.motorAccum = vlen(j.motorLambda);
+    j.h = h;
+  }
+  solveJoint(j, h, it) {
+    const { a, b } = j;
+    // muscle motor (block solve, impulse magnitude limited by strength)
+    {
+      const wrel = vsub(b.angVel, a.angVel);
+      const dv = vsub(j.wDes, wrel);
+      let d = mMulV(j.Kang, dv);
+      const old = j.motorLambda;
+      let nl = vadd(old, d);
+      const L = vlen(nl);
+      if (L > j.motorMax) nl = vscale(nl, j.motorMax / L);
+      d = vsub(nl, old); j.motorLambda = nl;
+      a.applyAngImpulse(vscale(d, -1)); b.applyAngImpulse(d);
+    }
+    // limits
+    for (const r of j.limRows) {
+      const wrel = vsub(b.angVel, a.angVel);
+      const w = vdot(wrel, r.e);
+      let d = (r.bias - w) * r.m;
+      const old = j.limitLambda[r.k];
+      let nl = old + d;
+      nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
+      d = nl - old; j.limitLambda[r.k] = nl;
+      const L = vscale(r.e, d);
+      a.applyAngImpulse(vscale(L, -1)); b.applyAngImpulse(L);
+    }
+    // point constraint (block)
+    {
+      const vrel = vsub(b.pointVel(j.rB), a.pointVel(j.rA));
+      const bias = vscale(j.C, 0.25 / h);
+      const lam = mMulV(j.Kinv, vscale(vadd(vrel, bias), -1));
+      j.lambda = vadd(j.lambda, lam);
+      a.applyImpulse(vscale(lam, -1), j.rA); b.applyImpulse(lam, j.rB);
+    }
+    if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h;
+  }
+}

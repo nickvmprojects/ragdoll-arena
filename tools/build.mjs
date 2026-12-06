@@ -1,0 +1,14 @@
+// Bundles src/*.js (ES modules) into one self-contained index.html: no server-side build, no libraries.
+import { readFileSync, writeFileSync } from 'node:fs';
+const ORDER = ['math', 'physics', 'body', 'controller', 'sim', 'scenarios', 'render', 'main'];
+let code = '';
+for (const name of ORDER) {
+  let src = readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8');
+  src = src.replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$/gm, '');
+  src = src.replace(/^export\s+(const|function|class|let)/gm, '$1');
+  code += `\n// ===== ${name}.js =====\n` + src;
+}
+const html = readFileSync(new URL('../src/index.template.html', import.meta.url), 'utf8')
+  .replace('/*BUNDLE*/', () => `(() => {\n'use strict';\n${code}\n})();`);
+writeFileSync(new URL('../index.html', import.meta.url), html);
+console.log(`index.html written (${(html.length / 1024).toFixed(0)} KB)`);

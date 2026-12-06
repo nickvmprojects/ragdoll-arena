@@ -1,0 +1,105 @@
+// Browser entry point: runs the simulation in real time, draws it, shows the log.
+// URL options: ?scenario=duel&seed=7&debug=1
+// Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
+import { SCENARIOS } from './scenarios.js';
+import { Renderer } from './render.js';
+import { DT } from './sim.js';
+
+const params = new URLSearchParams(location.search);
+const canvas = document.getElementById('view');
+const logEl = document.getElementById('log');
+const renderer = new Renderer(canvas);
+renderer.showDebug = params.get('debug') === '1';
+
+let scenario = params.get('scenario') || 'duel';
+let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
+let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
+
+function setCam(name) {
+  const c = renderer.cam;
+  if (name === 'side') { c.yaw = Math.PI / 2; c.pitch = 0.12; }
+  else if (name === 'front') { c.yaw = 0; c.pitch = 0.15; }
+  else if (name === 'top') { c.yaw = 0.3; c.pitch = 1.2; }
+}
+
+function start(newSeed) {
+  seed = newSeed ?? seed;
+  arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  lastLogLen = 0; logEl.innerHTML = '';
+  document.getElementById('seed').textContent = `seed ${seed}`;
+  addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
+  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, agility ${f.stats.agility}`, 'sys');
+}
+function addLog(text, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'l ' + cls; d.textContent = text;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
+}
+
+function sheet(times) {
+  // render a grid of moments for automated visual checks
+  const cols = Math.ceil(Math.sqrt(times.length)), rows = Math.ceil(times.length / cols);
+  canvas.style.width = (cols * 320) + 'px'; canvas.style.height = (rows * 240) + 'px';
+  canvas.width = cols * 320; canvas.height = rows * 240;
+  start(seed);
+  let i = 0;
+  for (const t of times) {
+    while (arena.time < t) arena.step();
+    renderer.follow(arena, 10);
+    if (params.get('focus')) {
+      const fp = arena.fighters[+params.get('focus')].body.parts.pelvis.pos;
+      renderer.cam.target = { x: fp.x, y: 0.8, z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
+    }
+    if (params.get('cam')) setCam(params.get('cam'));
+    renderer.draw(arena, { x: (i % cols) * 320, y: Math.floor(i / cols) * 240, w: 318, h: 238 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
+    i++;
+  }
+  window.SHEET_DONE = true;
+}
+
+// camera drag (touch + mouse)
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
+  renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
+  drag = { x: e.clientX, y: e.clientY };
+});
+
+document.getElementById('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
+document.getElementById('replay').onclick = () => start(seed);
+document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
+document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
+document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+
+if (params.get('sheet')) {
+  sheet(params.get('sheet').split(',').map(Number));
+} else {
+  resize(); window.addEventListener('resize', resize);
+  start(seed);
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!paused) {
+      acc += dt * speed;
+      let n = 0;
+      while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
+      if (n >= 40) acc = 0;
+    }
+    while (lastLogLen < arena.log.length) {
+      const e = arena.log[lastLogLen++];
+      addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
+    }
+    renderer.follow(arena, dt);
+    renderer.draw(arena);
+    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}

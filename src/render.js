@@ -1,0 +1,138 @@
+// Canvas renderer (no WebGL, no libraries): perspective-projected capsules drawn back to front,
+// with ground grid and soft shadows. Works the same on phones and in headless test browsers.
+import { v3, vsub, vadd, vscale, vdot, vcross, vnorm, vlen } from './math.js';
+
+export class Camera {
+  constructor() {
+    this.target = v3(0, 0.9, 0);
+    this.yaw = 0.6; this.pitch = 0.32; this.dist = 6.5; this.fov = 0.9;
+  }
+  basis() {
+    const cp = Math.cos(this.pitch);
+    const eye = vadd(this.target, v3(Math.sin(this.yaw) * cp * this.dist, Math.sin(this.pitch) * this.dist, Math.cos(this.yaw) * cp * this.dist));
+    const fwd = vnorm(vsub(this.target, eye));
+    const right = vnorm(vcross(fwd, v3(0, 1, 0)));
+    const up = vcross(right, fwd);
+    return { eye, fwd, right, up };
+  }
+}
+
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  r = Math.max(0, Math.min(255, r * k)); g = Math.max(0, Math.min(255, g * k)); b = Math.max(0, Math.min(255, b * k));
+  return `rgb(${r | 0},${g | 0},${b | 0})`;
+}
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.cam = new Camera();
+    this.showDebug = false;
+  }
+  // draw world into a sub-rectangle (x, y, w, h) of the canvas
+  draw(arena, rect, opts = {}) {
+    const ctx = this.ctx;
+    const { x: rx, y: ry, w, h } = rect || { x: 0, y: 0, w: this.canvas.width, h: this.canvas.height };
+    const cam = this.cam;
+    const { eye, fwd, right, up } = cam.basis();
+    const f = (h / 2) / Math.tan(cam.fov / 2);
+    const proj = (p) => {
+      const d = vsub(p, eye);
+      const z = vdot(d, fwd);
+      if (z < 0.05) return null;
+      return { x: rx + w / 2 + vdot(d, right) * f / z, y: ry + h / 2 - vdot(d, up) * f / z, z, s: f / z };
+    };
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rx, ry, w, h); ctx.clip();
+    // sky / floor gradient
+    const g = ctx.createLinearGradient(0, ry, 0, ry + h);
+    g.addColorStop(0, '#1d1b22'); g.addColorStop(1, '#2c2620');
+    ctx.fillStyle = g; ctx.fillRect(rx, ry, w, h);
+    // ground grid
+    ctx.strokeStyle = 'rgba(200,180,150,0.12)'; ctx.lineWidth = 1;
+    const c = cam.target;
+    for (let i = -8; i <= 8; i++) {
+      for (const [a, b] of [[v3(Math.round(c.x) + i, 0, c.z - 8), v3(Math.round(c.x) + i, 0, c.z + 8)], [v3(c.x - 8, 0, Math.round(c.z) + i), v3(c.x + 8, 0, Math.round(c.z) + i)]]) {
+        // clip segment to the camera's near plane by subdividing
+        const N = 16; let prev = null;
+        ctx.beginPath();
+        for (let k = 0; k <= N; k++) {
+          const p = proj(vadd(a, vscale(vsub(b, a), k / N)));
+          if (p && prev) ctx.lineTo(p.x, p.y); else if (p) ctx.moveTo(p.x, p.y);
+          prev = p;
+        }
+        ctx.stroke();
+      }
+    }
+    // collect drawables
+    const items = [];
+    for (const fighter of arena.fighters) {
+      for (const b of Object.values(fighter.body.parts)) items.push({ b, color: fighter.color, f: fighter });
+    }
+    for (const b of arena.world.bodies) if (b.userData.weapon) items.push({ b, color: b.userData.color || '#aaa' });
+    // shadows
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (const it of items) {
+      const [p, q, r] = it.b.segment();
+      for (let k = 0; k <= 2; k++) {
+        const pt = vadd(p, vscale(vsub(q, p), k / 2));
+        const sp = proj(v3(pt.x, 0, pt.z));
+        if (!sp) continue;
+        const rr = r * sp.s * (1 + Math.max(0, pt.y) * 0.15);
+        ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // sort by depth of centre (far first)
+    for (const it of items) { const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
+    items.sort((a, b) => b.depth - a.depth);
+    const light = vnorm(v3(0.4, 1, 0.3));
+    for (const it of items) {
+      const [p, q, r] = it.b.segment();
+      const a = proj(p), bq = proj(q);
+      if (!a || !bq) continue;
+      const axis = vnorm(vsub(q, p));
+      // cheap lighting: how much the capsule's side faces the light
+      const side = vlen(axis) > 0 ? Math.sqrt(Math.max(0, 1 - vdot(axis, light) ** 2)) : 1;
+      const k = 0.55 + 0.55 * side;
+      const rad = Math.max(1, r * (a.s + bq.s) / 2);
+      const injured = it.b.userData.wound || 0;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = rad * 2 + 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+      ctx.strokeStyle = shade(it.color, k * (1 - injured * 0.4)); ctx.lineWidth = rad * 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+      // highlight
+      ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
+      ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
+    }
+    // debug overlay: capture point (red), support centre (green), goal (blue)
+    if (this.showDebug || opts.debug) {
+      for (const fi of arena.fighters) {
+        const d = fi.ctrl.debug;
+        const dot = (p, col) => { if (!p) return; const s = proj(v3(p.x, 0.01, p.z)); if (!s) return; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 7); ctx.fill(); };
+        dot(d.cp, '#ff4040'); dot(d.support, '#40ff60'); dot(fi.ctrl.goal, '#4080ff'); dot(d.pelvisDes, '#ffff40');
+      }
+    }
+    if (opts.label) {
+      ctx.fillStyle = '#e8dcc0'; ctx.font = `${Math.max(10, h * 0.05) | 0}px monospace`;
+      ctx.fillText(opts.label, rx + 6, ry + Math.max(12, h * 0.06));
+    }
+    ctx.restore();
+  }
+  // keep the camera on the action
+  follow(arena, dt) {
+    const alive = arena.fighters;
+    if (!alive.length) return;
+    let c = v3(), n = 0;
+    for (const f of alive) { c = vadd(c, f.body.parts.pelvis.pos); n++; }
+    c = vscale(c, 1 / n); c.y = 0.9;
+    let spread = 0;
+    for (const f of alive) spread = Math.max(spread, vlen(vsub(v3(f.body.parts.pelvis.pos.x, 0.9, f.body.parts.pelvis.pos.z), c)));
+    const k = Math.min(1, dt * 2);
+    this.cam.target = vadd(this.cam.target, vscale(vsub(c, this.cam.target), k));
+    const wantDist = Math.max(4.5, spread * 2.4 + 3);
+    this.cam.dist += (wantDist - this.cam.dist) * k;
+  }
+}
