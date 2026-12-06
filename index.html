@@ -15,6 +15,7 @@
   #bar span { font-size: 12px; opacity: 0.8; }
   #log { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
   #tabs { display: flex; background: #1f1c18; border-bottom: 1px solid #3a332a; }
+  #bar button.off { opacity: 0.45; }
   #tabs button { flex: 1; background: none; color: #8a8070; border: 0; padding: 6px; font: inherit; }
   #tabs button.on { color: #e8dcc0; border-bottom: 2px solid #c9a36b; }
   #body { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; display: none; }
@@ -27,7 +28,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
   <span id="clock">0.0s</span><span id="seed"></span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
@@ -1097,7 +1098,7 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100 };
+const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -1163,6 +1164,17 @@ class Controller {
     return yaw + out * (side === st.lead ? st.leadToe : st.rearToe);
   }
   // where both feet belong for the current stance, around a centre point, facing yaw
+  // travel with walking steps (momentum carries the body from foot to foot) rather than
+  // deliberate weight-shift-then-step footwork: always (dynamicFootwork), or only for longer
+  // distances (travelDist, metres); close-range adjustments stay deliberate
+  dynTravel(wantMove, goalDist, toGoal, yaw) {
+    if (this.tune.dynamicFootwork) return true;
+    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar); // walk only while the foe is far off
+    // sideways walking steps cross the legs and trip: walk only roughly forward or back
+    const along = toGoal && goalDist > 1e-6 ? Math.abs(vdot(toGoal, fwdOf(yaw))) / goalDist : 1;
+    return !!(this.tune.travelDist && wantMove && goalDist > this.tune.travelDist && !this.unweight && far && along > (this.tune.travelCone ?? 0.7));
+  }
+
   idealFeet(center, yaw) {
     const st = this.stance, hs = this.f.body.hs, fwd = fwdOf(yaw), left = leftOf(yaw);
     const leadSide = st.lead === 'L' ? 1 : -1;
@@ -1279,14 +1291,16 @@ class Controller {
     // Stepping is momentum-based (each foot lands relative to the capture point), and each foot
     // lands at its place in the stance — so footwork keeps the stance's width and stagger.
     if (this.mode === 'stand') {
-      const mustStep = cpOut > (this.tune.catchThresh ?? 0.03) * hs && !this.noStep;
+      // just after a planned step lands the base is long and thin: let the weight shift settle it unless clearly falling
+      const grace = this.tune.landGrace && this.sinceDelib !== undefined && this.sinceDelib < this.tune.landGrace;
+      const mustStep = cpOut > (grace ? (this.tune.graceThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03)) * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
       const yawOff = Math.max(Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))), Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))));
       const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.08) * hs || yawOff > 0.6);
       this.debug.why = { shapeOff, yawOff, goalDist, mustStep };
-      this.settle -= dt;
+      this.settle -= dt; if (this.sinceDelib !== undefined) this.sinceDelib += dt; if (this.lastDelib) this.lastDelib.age += dt;
       if (this.requestKick && !mustStep) {
         const k = this.requestKick; this.requestKick = null;
         const ks = other(STC.lead); // kick with the rear (power) leg
@@ -1314,15 +1328,35 @@ class Controller {
         this.startStep(cs, fp, feet);
         this.swing.catch = true;
         this.mode = 'step';
-      } else if ((wantMove || reform) && this.settle <= 0 && !this.unweight && !this.tune.dynamicFootwork) {
+      } else if ((wantMove || reform) && this.settle <= 0 && !this.unweight && !this.dynTravel(wantMove, goalDist, toGoal, yaw)) {
         // deliberate footwork: the foot that has furthest to go moves; it lands exactly at its
         // place in the stance around the new centre
         const stepMax = (STC.variant === 'mobile' ? 0.3 : 0.24) * hs;
         const move = goalDist > 0.1 * hs ? vscale(toGoal, Math.min(1, stepMax / goalDist)) : v3();
-        const want = this.idealFeet(vadd(center, move), yaw);
-        const side = vlen(vsub(want.L, fp.L)) >= vlen(vsub(want.R, fp.R)) ? 'L' : 'R';
+        let want = this.idealFeet(vadd(center, move), yaw);
+        let side = vlen(vsub(want.L, fp.L)) >= vlen(vsub(want.R, fp.R)) ? 'L' : 'R';
+        if (this.tune.advance && wantMove && goalDist > 0.1 * hs) {
+          // travelling: step-and-follow. The foot nearer the goal steps out first, then the other
+          // foot follows to its place in the stance around the foot that just landed.
+          const fresh = this.lastDelib && this.lastDelib.age < 1.5;
+          if (fresh && this.lastDelib.lead) {
+            side = other(this.lastDelib.side);
+            const id0 = this.idealFeet(v3(), yaw), st = other(side);
+            want = this.idealFeet(vsub(fp[st], id0[st]), yaw);
+            this.nextDelib = { side, lead: false };
+          } else {
+            // the foot whose place in the stance is on the travel side goes first (forward: the lead foot)
+            const id0 = this.idealFeet(v3(), yaw);
+            side = vdot(vsub(id0.L, id0.R), toGoal) >= 0 ? 'L' : 'R';
+            const st = other(side);
+            // the stepping foot lands its stance offset from the standing foot, plus the travel
+            const adv = this.tune.advStep ? vscale(toGoal, Math.min(1, this.tune.advStep * hs / goalDist)) : move;
+            want = this.idealFeet(vadd(vsub(fp[st], id0[st]), adv), yaw);
+            this.nextDelib = { side, lead: true };
+          }
+        } else this.nextDelib = { side, lead: false };
         this.unweight = { side, target: this.legalStep(side, fp[other(side)], want[side], yaw, 0.6), t: 0 };
-      } else if ((wantMove || reform) && this.settle <= 0 && this.tune.dynamicFootwork) {
+      } else if ((wantMove || reform) && this.settle <= 0 && this.dynTravel(wantMove, goalDist, toGoal, yaw)) {
         const side = wantMove ? (vdot(vsub(fp.L, fp.R), toGoal) >= 0 ? 'L' : 'R') : (vlen(vsub(ideal.L, fp.L)) >= vlen(vsub(ideal.R, fp.R)) ? 'L' : 'R');
         this.startStep(side, fp, feet);
         this.mode = 'step';
@@ -1331,7 +1365,7 @@ class Controller {
         // shift the weight over the other foot first; lift only once it's really there
         const uw = this.unweight; uw.t += dt;
         const stay = vlerp(fp[other(uw.side)], fp[uw.side], this.tune.inner ?? 0.15);
-        const there = vlen(vsub(comXZ, stay)) < (this.tune.uwDist ?? 0.035) * hs && vlen(vXZ) < 0.12 && load[uw.side] < 0.15 * W;
+        const there = vlen(vsub(comXZ, stay)) < (this.tune.uwDist ?? 0.035) * hs && vlen(vXZ) < (this.tune.uwV ?? 0.12) && load[uw.side] < (this.tune.uwLoad ?? 0.15) * W;
         if (uw.t > 2.0) { this.unweight = null; } // couldn't shift the weight: give up this step
         if (this.unweight && (there || (uw.t > 1.2 && vlen(vXZ) < 0.15))) {
           this.unweight = null;
@@ -1417,9 +1451,11 @@ class Controller {
         const shaped = Math.max(vlen(vsub(idealNow.L, fpNew.L)), vlen(vsub(idealNow.R, fpNew.R))) < (this.tune.reformDist ?? 0.08) * hs;
         const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 * hs || this.noMove) && (shaped || this.noMove || this.tune.noReform);
         if (s.fixedEnd || s.kick) {
+          if (s.deliberate) { this.sinceDelib = 0; this.lastDelib = { ...(this.nextDelib || { side: s.side }), age: 0 }; }
           this.mode = 'stand'; this.swing = null; this.settle = 0.15;
           footTargets = {};
-        } else if (calm || this.noStep) {
+        } else if (calm || this.noStep || ((this.tune.chainExit || (this.tune.travelDist && !this.dynTravel(true, goalDist, toGoal, yaw))) && vlen(vXZ) < (this.tune.chainExitV ?? 0.3) && outside(cp, polyNew) < 0.01)) {
+          // balanced again: stop the momentum chain; deliberate footwork takes over the travelling
           this.queue = [];
           this.mode = 'stand'; this.swing = null; this.settle = 0.25;
           footTargets = {};
@@ -1440,6 +1476,7 @@ class Controller {
     // hips square to the stance: a sword-side lead turns the hips a little toward the weapon side
     const hipYaw = (this.tune.hipYaw ?? 0) + (this.hipTwist ?? 0); // hips square to the opponent (turned hips destabilised armed footwork in tests)
     const pelvisQ = qmul(qmul(qyaw(yaw + hipYaw), qaxis(v3(0, 0, 1), -side)), qaxis(v3(1, 0, 0), lean));
+    this.pelvisQDes = pelvisQ; // the trunk orientation the controller wants (the stability assist holds this lean, not vertical)
     const stanceH = this.standH * hs;
     const kneeDirFor = (fy) => fwdOf(yaw + wrapAngle(fy - yaw) / 2);
     let balCom = center;
@@ -1811,12 +1848,12 @@ class Brain {
     const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
     this.dist = dist;
     // preferred distance: just outside my reach while waiting, in range when attacking
-    let want = this.reach + 0.45;
+    let want = this.reach + (Brain.waitGap ?? 0.45);
     if (this.plan) { const pa = ATTACKS[this.plan.name], rs = pa.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; want = this.inRange ? dist : (pa.range[0] + pa.range[1]) * rs / 2 + 0.15; }
     if (this.action && this.action.phase !== 'recover') want = dist; // hold position mid-attack
     if (this.retreat > 0) { want = this.reach + 0.9; this.retreat -= dt; }
     if (opp.down) want = Math.min(want, this.reach + 0.1); // close in on a downed opponent
-    want = Math.max(want, 1.0 * f.body.hs); // no grappling yet: don't stand chest to chest
+    want = Math.max(want, (Brain.minGap ?? 1.0) * f.body.hs); // no grappling yet: don't stand chest to chest
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
     ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action ? v3() : circle));
     ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
@@ -1872,9 +1909,9 @@ class Brain {
       const d = this.distToAim(opp, this.plan.aim);
       const early = this.plan.charge ? 0.35 : 0; // a charging fighter launches the attack on the way in
       const rs = a.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; // swings launched from closer in (the blade's sweet spot, not its tip)
-      if ((d >= a.range[0] * rs - 0.15 && d <= a.range[1] * rs + early) || this.planTime > 2.5) {
-        if (this.planTime > 2.5) this.plan = null;
-        else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1 && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
+      if ((d >= a.range[0] * rs - 0.15 && d <= a.range[1] * rs + early) || this.planTime > (Brain.planTimeout ?? 6)) {
+        if (this.planTime > (Brain.planTimeout ?? 6)) this.plan = null;
+        else if (f.ctrl.mode === 'stand' && (f.ctrl.settle <= 0.1 || (Brain.plantInRange ?? 1)) && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
         else this.inRange = true; // in range: stop moving and let the feet settle before striking
       }
     }
@@ -1884,7 +1921,7 @@ class Brain {
   // onto the front foot and hips uncoiling in the strike; the feet stay planted meanwhile
   driveBody() {
     const c = this.f.ctrl, a = this.action;
-    c.holdFeet = !!(a && a.name !== 'block');
+    c.holdFeet = !!(a && a.name !== 'block') || !!((Brain.plantInRange ?? 1) && this.plan && this.inRange); // in range: plant the feet and strike
     c.weightBias = null; c.hipTwist = 0;
     if (!a || a.name === 'block' || Brain.noDrive) return;
     const k = a.def.kind, back = a.def.plane === 'backhand' ? -1 : 1;
@@ -1952,7 +1989,7 @@ class Brain {
         }
         if (act.phase === 'done') {
           this.action = null;
-          this.cooldown = (0.5 + this.rng() * 1.0) / ag + (f.stamina < 0.4 ? 0.8 : 0);
+          this.cooldown = (0.5 + this.rng() * 1.0) * (Brain.cooldownScale ?? 1) / ag + (f.stamina < 0.4 ? 0.8 : 0);
           if (this.rng() < 0.35) this.retreat = 0.6;
         }
       }
@@ -2333,8 +2370,98 @@ function layerColor(state) {
   return { ok: '#e8e8e8', dented: '#c0c0c0', bruised: '#e8d050', torn: '#f09040', cut: '#f09040', broken: '#ff5040', ruptured: '#ff5040' }[state] || '#e8e8e8';
 }
 
+// ===== stability.js =====
+// Core stability: a bounded "balance sense" that helps keep the trunk upright (Nick's call, Dec 6:
+// the muscle-only humanoid fell over from its own swings; physics melee games such as Exanima use a
+// hidden balance force that breaks down under hits). The muscles still do all the moving. This adds
+// only a limited righting torque on the pelvis and chest: it tilts the trunk back toward upright, never
+// pushes the body around and never turns it.
+//
+// What wears it down:
+//  - fatigue (the same stamina-driven fatigueScale the muscles use)
+//  - wounds to the legs, hips, belly and head (worse wounds, less stability)
+//  - being hit: each blow staggers it in proportion to its energy; it recovers over about a second
+//  - leaning too far: past `lost` radians it fades, so a real fall still happens
+// Everything is tunable through Stability.K, and every stagger strong enough to matter is logged.
+
+
+
+const Stability = {
+  K: {
+    on: true,
+    torque: 220,      // N·m at full stability for a 78 kg body (split between pelvis and chest)
+    kp: 900,          // N·m per radian of trunk tilt
+    kd: 90,           // N·m per rad/s of tilting
+    deadband: 0.1,    // rad: small leans are left to the muscles
+    lost: 0.55,       // rad: beyond this lean the assist fades ...
+    gone: 0.95,       // ... and is gone here (the fighter is falling)
+    staggerPerJ: 1 / 70, // stagger added per joule of a blow received
+    recover: 1.0,     // stagger recovered per second
+    getUp: 0.8,       // share of the assist available while getting up
+    followLean: true, // hold the trunk at the lean the controller wants (not bolt upright)
+  },
+};
+
+const WOUND_PARTS = { thighL: 0.12, thighR: 0.12, shinL: 0.1, shinR: 0.1, footL: 0.06, footR: 0.06, pelvis: 0.12, abdomen: 0.08, head: 0.15 };
+
+// how much stability a fighter has right now (0..1), before the lean fade
+function stabilityLevel(f) {
+  let s = f.fatigueScale ?? 1;
+  if (f.health) for (const [k, w] of Object.entries(WOUND_PARTS)) { const p = f.health.parts[k]; if (p) s *= 1 - w * partSeverity(p); }
+  s *= 1 - clamp(f.stagger ?? 0, 0, 1);
+  return clamp(s, 0, 1);
+}
+
+// a blow landed on f with this energy (J)
+function staggerHit(f, energy, log) {
+  const before = f.stagger ?? 0;
+  f.stagger = clamp(before + energy * Stability.K.staggerPerJ, 0, 1);
+  if (log && !f.down && f.stagger > 0.5 && before <= 0.5) log({ type: 'stagger', who: f.name, text: `${f.name} is knocked off balance.`, cls: 'warn' });
+}
+
+// called every physics step, before the world steps
+function applyStability(f, dt) {
+  const K = Stability.K;
+  f.stagger = Math.max(0, (f.stagger ?? 0) - K.recover * dt);
+  if (!K.on || f.out) { f.stability = 0; return; }
+  let share = 1;
+  if (f.down) {
+    const st = f.ctrl.getUp && f.ctrl.getUp.stage;
+    share = ['knees', 'tallkneel', 'kneel', 'rise'].includes(st) ? K.getUp : 0;
+  }
+  const level = stabilityLevel(f) * share;
+  f.stability = level;
+  if (level <= 0) return;
+  const mScale = (f.stats.mass ?? 78) / 78;
+  for (const [name, w] of [['pelvis', 0.5], ['chest', 0.5]]) {
+    const b = f.body.parts[name];
+    const up = qrot(b.q, v3(0, 1, 0));
+    const tilt = Math.acos(clamp(up.y, -1, 1));
+    // the lean the fighter means to have (stance lean, leaning into a step), else vertical
+    const want = !f.down && f.ctrl.pelvisQDes && K.followLean ? qrot(f.ctrl.pelvisQDes, v3(0, 1, 0)) : v3(0, 1, 0);
+    const off = Math.acos(clamp(vdot(up, want), -1, 1));
+    // fade between `lost` and `gone`: a body already falling is not held up
+    const fade = f.down ? 1 : clamp((K.gone - tilt) / (K.gone - K.lost), 0, 1);
+    if (fade <= 0) continue;
+    // rotation that brings `up` back to vertical (horizontal axis only: no help turning)
+    let axis = vcross(up, want);
+    const s = vlen(axis);
+    const err = Math.max(0, off - K.deadband);
+    axis = s > 1e-6 ? vscale(axis, 1 / s) : v3();
+    const w0 = b.angVel, wH = v3(w0.x, 0, w0.z);
+    let tau = vadd(vscale(axis, K.kp * err), vscale(wH, -K.kd));
+    tau = v3(tau.x, 0, tau.z);
+    const cap = K.torque * w * mScale * level * fade, L = vlen(tau);
+    if (L > cap) tau = vscale(tau, cap / L);
+    b.torque = vadd(b.torque, tau);
+  }
+}
+// headless tools: STAB='{"torque":150}' node tools/... overrides the tuning
+if (typeof process !== 'undefined' && process.env && process.env.STAB) Object.assign(Stability.K, JSON.parse(process.env.STAB));
+
 // ===== sim.js =====
 // Arena: owns the physics world, the fighters and the event log. Deterministic per seed.
+
 
 
 
@@ -2352,6 +2479,7 @@ class Fighter {
     this.name = opts.name;
     this.stats = opts.stats;
     this.color = opts.color;
+    this.forceColor = opts.forceColor || opts.color;
     this.spawnYaw = opts.yaw;
     this.seedPhase = opts.seedPhase ?? 0;
     this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
@@ -2370,10 +2498,10 @@ class Fighter {
 }
 
 const ROSTER = [
-  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
-  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
-  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
-  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b', forceColor: '#4cd964' },
+  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8', forceColor: '#4aa3ff' },
+  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a', forceColor: '#ff9f40' },
+  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889', forceColor: '#e060e0' },
 ];
 
 class Arena {
@@ -2394,7 +2522,7 @@ class Arena {
       const s = spots[i];
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
-        name: r.name, stats: r.stats, color: r.color, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
@@ -2402,12 +2530,33 @@ class Arena {
       this.fighters.push(f);
     }
     this.world.impactListeners.push((c) => this.onImpact(c));
+    this.world.impactListeners.push((c, h) => this.recordForce(c, h));
+    this.forces = new Map(); // force arrows for the overlay: contact forces between fighters
     this.lastHit = new Map();
     this.pending = new Map(); // impacts gathering impulse before their damage is resolved
     this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
     }
+  }
+  // force overlay: every contact between two fighters pushes both ways (equal and opposite).
+  // Each side gets an arrow at the contact point, pointing the way it is pushed, coloured by the
+  // fighter who applied the push. Kept for a moment after the contact so it can be seen.
+  recordForce(c, h) {
+    const ownerOf = (b) => b.userData && (b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
+    const fa = ownerOf(c.a), fb = ownerOf(c.b);
+    if (!fa || !fb || fa === fb) return;
+    const J = vadd(vscale(c.n, c.ln), vadd(vscale(c.t1, c.lt1 || 0), vscale(c.t2, c.lt2 || 0)));
+    const F = vlen(J) / h; // newtons
+    if (F < 30) return;
+    const dirA = vscale(J, 1 / vlen(J)); // c.a receives +J, c.b receives -J
+    const put = (key, on, by, dir) => {
+      const old = this.forces.get(key);
+      if (old && this.time - old.t < 0.12 && old.F >= F) return;
+      this.forces.set(key, { p: { x: c.point.x, y: c.point.y, z: c.point.z }, dir, F, color: by.forceColor, by: by.name, on: on.name, t: this.time });
+    };
+    put(c.a.id + '<' + c.b.id, fa, fb, dirA);
+    put(c.b.id + '<' + c.a.id, fb, fa, vscale(dirA, -1));
   }
   // every contact between one fighter (body or weapon) and another fighter's body is logged
   onImpact(c) {
@@ -2464,6 +2613,7 @@ class Arena {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       const r = resolveHit({ ...h, t: h.t0 });
+      if (r) staggerHit(h.victim, r.energy, (e) => this.emit(e));
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
@@ -2475,8 +2625,10 @@ class Arena {
   step() {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
+    for (const f of this.fighters) applyStability(f, DT);
     this.world.step(DT);
     this.settleHits();
+    for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
@@ -2674,6 +2826,32 @@ class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
     }
+    // force arrows: contact forces between fighters, coloured by who applied them. The length
+    // grows with the logarithm of the force (30 N to 30 kN all fit on screen); big ones are labelled.
+    if (this.showForces && arena.forces) {
+      ctx.lineCap = 'round';
+      for (const fo of arena.forces.values()) {
+        const age = arena.time - fo.t, alpha = Math.max(0, 1 - age / 0.4);
+        if (alpha <= 0) continue;
+        const L = 0.15 + 0.18 * Math.log10(Math.max(1, fo.F / 30));
+        const a = proj(fo.p), b = proj(vadd(fo.p, vscale(fo.dir, L)));
+        if (!a || !b) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+        const lw = Math.max(1.5, Math.min(5, 1 + Math.log10(fo.F / 30)));
+        const hd = Math.max(6, lw * 3);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = lw + 2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = fo.color; ctx.fillStyle = fo.color; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - ux * hd * 0.6, b.y - uy * hd * 0.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux * hd - uy * hd * 0.5, b.y - uy * hd + ux * hd * 0.5); ctx.lineTo(b.x - ux * hd + uy * hd * 0.5, b.y - uy * hd - ux * hd * 0.5); ctx.closePath(); ctx.fill();
+        if (fo.F >= 1000) { ctx.font = '11px monospace'; ctx.fillText((fo.F / 1000).toFixed(1) + ' kN', b.x + 4, b.y - 4); }
+      }
+      ctx.globalAlpha = 1;
+      // legend: who pushes in which colour
+      ctx.font = '11px monospace'; let ly = ry + h - 8;
+      for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+    }
     // debug overlay: capture point (red), support centre (green), goal (blue)
     if (this.showDebug || opts.debug) {
       for (const fi of arena.fighters) {
@@ -2746,6 +2924,7 @@ const canvas = document.getElementById('view');
 const logEl = document.getElementById('log');
 const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
+renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
 let scenario = params.get('scenario') || 'duel';
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
@@ -2813,6 +2992,7 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+document.getElementById('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
 // log / body-integrity tabs
 const bodyEl = document.getElementById('body');
 let tab = 'log', bodyT = 0;

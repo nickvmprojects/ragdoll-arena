@@ -2,10 +2,11 @@
 import { World } from './physics.js';
 import { buildBody } from './body.js';
 import { Controller } from './controller.js';
-import { v3, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
+import { v3, vadd, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
 import { makeWeapon, Brain, updateStamina, PART_NAMES } from './combat.js';
 import { makeHealth } from './anatomy.js';
 import { resolveHit } from './damage.js';
+import { applyStability, staggerHit } from './stability.js';
 
 export const DT = 1 / 240; // physics step (s)
 const HIT_WINDOW = 0.03; // s over which an impact's impulse is gathered
@@ -16,6 +17,7 @@ export class Fighter {
     this.name = opts.name;
     this.stats = opts.stats;
     this.color = opts.color;
+    this.forceColor = opts.forceColor || opts.color;
     this.spawnYaw = opts.yaw;
     this.seedPhase = opts.seedPhase ?? 0;
     this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
@@ -34,10 +36,10 @@ export class Fighter {
 }
 
 export const ROSTER = [
-  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
-  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
-  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
-  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b', forceColor: '#4cd964' },
+  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8', forceColor: '#4aa3ff' },
+  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a', forceColor: '#ff9f40' },
+  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889', forceColor: '#e060e0' },
 ];
 
 export class Arena {
@@ -58,7 +60,7 @@ export class Arena {
       const s = spots[i];
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
-        name: r.name, stats: r.stats, color: r.color, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
@@ -66,12 +68,33 @@ export class Arena {
       this.fighters.push(f);
     }
     this.world.impactListeners.push((c) => this.onImpact(c));
+    this.world.impactListeners.push((c, h) => this.recordForce(c, h));
+    this.forces = new Map(); // force arrows for the overlay: contact forces between fighters
     this.lastHit = new Map();
     this.pending = new Map(); // impacts gathering impulse before their damage is resolved
     this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
     }
+  }
+  // force overlay: every contact between two fighters pushes both ways (equal and opposite).
+  // Each side gets an arrow at the contact point, pointing the way it is pushed, coloured by the
+  // fighter who applied the push. Kept for a moment after the contact so it can be seen.
+  recordForce(c, h) {
+    const ownerOf = (b) => b.userData && (b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
+    const fa = ownerOf(c.a), fb = ownerOf(c.b);
+    if (!fa || !fb || fa === fb) return;
+    const J = vadd(vscale(c.n, c.ln), vadd(vscale(c.t1, c.lt1 || 0), vscale(c.t2, c.lt2 || 0)));
+    const F = vlen(J) / h; // newtons
+    if (F < 30) return;
+    const dirA = vscale(J, 1 / vlen(J)); // c.a receives +J, c.b receives -J
+    const put = (key, on, by, dir) => {
+      const old = this.forces.get(key);
+      if (old && this.time - old.t < 0.12 && old.F >= F) return;
+      this.forces.set(key, { p: { x: c.point.x, y: c.point.y, z: c.point.z }, dir, F, color: by.forceColor, by: by.name, on: on.name, t: this.time });
+    };
+    put(c.a.id + '<' + c.b.id, fa, fb, dirA);
+    put(c.b.id + '<' + c.a.id, fb, fa, vscale(dirA, -1));
   }
   // every contact between one fighter (body or weapon) and another fighter's body is logged
   onImpact(c) {
@@ -128,6 +151,7 @@ export class Arena {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       const r = resolveHit({ ...h, t: h.t0 });
+      if (r) staggerHit(h.victim, r.energy, (e) => this.emit(e));
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
@@ -139,8 +163,10 @@ export class Arena {
   step() {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
+    for (const f of this.fighters) applyStability(f, DT);
     this.world.step(DT);
     this.settleHits();
+    for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }

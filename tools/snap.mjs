@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const [out, query] = process.argv.slice(2);
-const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 1300, height: 1000 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

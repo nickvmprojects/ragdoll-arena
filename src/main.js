@@ -11,6 +11,7 @@ const canvas = document.getElementById('view');
 const logEl = document.getElementById('log');
 const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
+renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
 let scenario = params.get('scenario') || 'duel';
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
@@ -78,6 +79,7 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+document.getElementById('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
 // log / body-integrity tabs
 const bodyEl = document.getElementById('body');
 let tab = 'log', bodyT = 0;

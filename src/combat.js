@@ -155,12 +155,12 @@ export class Brain {
     const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
     this.dist = dist;
     // preferred distance: just outside my reach while waiting, in range when attacking
-    let want = this.reach + 0.45;
+    let want = this.reach + (Brain.waitGap ?? 0.45);
     if (this.plan) { const pa = ATTACKS[this.plan.name], rs = pa.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; want = this.inRange ? dist : (pa.range[0] + pa.range[1]) * rs / 2 + 0.15; }
     if (this.action && this.action.phase !== 'recover') want = dist; // hold position mid-attack
     if (this.retreat > 0) { want = this.reach + 0.9; this.retreat -= dt; }
     if (opp.down) want = Math.min(want, this.reach + 0.1); // close in on a downed opponent
-    want = Math.max(want, 1.0 * f.body.hs); // no grappling yet: don't stand chest to chest
+    want = Math.max(want, (Brain.minGap ?? 1.0) * f.body.hs); // no grappling yet: don't stand chest to chest
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
     ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action ? v3() : circle));
     ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
@@ -216,9 +216,9 @@ export class Brain {
       const d = this.distToAim(opp, this.plan.aim);
       const early = this.plan.charge ? 0.35 : 0; // a charging fighter launches the attack on the way in
       const rs = a.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; // swings launched from closer in (the blade's sweet spot, not its tip)
-      if ((d >= a.range[0] * rs - 0.15 && d <= a.range[1] * rs + early) || this.planTime > 2.5) {
-        if (this.planTime > 2.5) this.plan = null;
-        else if (f.ctrl.mode === 'stand' && f.ctrl.settle <= 0.1 && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
+      if ((d >= a.range[0] * rs - 0.15 && d <= a.range[1] * rs + early) || this.planTime > (Brain.planTimeout ?? 6)) {
+        if (this.planTime > (Brain.planTimeout ?? 6)) this.plan = null;
+        else if (f.ctrl.mode === 'stand' && (f.ctrl.settle <= 0.1 || (Brain.plantInRange ?? 1)) && f.ctrl.bothPlanted) { this.startAction(this.plan.name, opp, this.plan.aim); this.plan = null; }
         else this.inRange = true; // in range: stop moving and let the feet settle before striking
       }
     }
@@ -228,7 +228,7 @@ export class Brain {
   // onto the front foot and hips uncoiling in the strike; the feet stay planted meanwhile
   driveBody() {
     const c = this.f.ctrl, a = this.action;
-    c.holdFeet = !!(a && a.name !== 'block');
+    c.holdFeet = !!(a && a.name !== 'block') || !!((Brain.plantInRange ?? 1) && this.plan && this.inRange); // in range: plant the feet and strike
     c.weightBias = null; c.hipTwist = 0;
     if (!a || a.name === 'block' || Brain.noDrive) return;
     const k = a.def.kind, back = a.def.plane === 'backhand' ? -1 : 1;
@@ -296,7 +296,7 @@ export class Brain {
         }
         if (act.phase === 'done') {
           this.action = null;
-          this.cooldown = (0.5 + this.rng() * 1.0) / ag + (f.stamina < 0.4 ? 0.8 : 0);
+          this.cooldown = (0.5 + this.rng() * 1.0) * (Brain.cooldownScale ?? 1) / ag + (f.stamina < 0.4 ? 0.8 : 0);
           if (this.rng() < 0.35) this.retreat = 0.6;
         }
       }

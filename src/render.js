@@ -107,6 +107,32 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
     }
+    // force arrows: contact forces between fighters, coloured by who applied them. The length
+    // grows with the logarithm of the force (30 N to 30 kN all fit on screen); big ones are labelled.
+    if (this.showForces && arena.forces) {
+      ctx.lineCap = 'round';
+      for (const fo of arena.forces.values()) {
+        const age = arena.time - fo.t, alpha = Math.max(0, 1 - age / 0.4);
+        if (alpha <= 0) continue;
+        const L = 0.15 + 0.18 * Math.log10(Math.max(1, fo.F / 30));
+        const a = proj(fo.p), b = proj(vadd(fo.p, vscale(fo.dir, L)));
+        if (!a || !b) continue;
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+        const lw = Math.max(1.5, Math.min(5, 1 + Math.log10(fo.F / 30)));
+        const hd = Math.max(6, lw * 3);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = lw + 2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = fo.color; ctx.fillStyle = fo.color; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - ux * hd * 0.6, b.y - uy * hd * 0.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux * hd - uy * hd * 0.5, b.y - uy * hd + ux * hd * 0.5); ctx.lineTo(b.x - ux * hd + uy * hd * 0.5, b.y - uy * hd - ux * hd * 0.5); ctx.closePath(); ctx.fill();
+        if (fo.F >= 1000) { ctx.font = '11px monospace'; ctx.fillText((fo.F / 1000).toFixed(1) + ' kN', b.x + 4, b.y - 4); }
+      }
+      ctx.globalAlpha = 1;
+      // legend: who pushes in which colour
+      ctx.font = '11px monospace'; let ly = ry + h - 8;
+      for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+    }
     // debug overlay: capture point (red), support centre (green), goal (blue)
     if (this.showDebug || opts.debug) {
       for (const fi of arena.fighters) {
