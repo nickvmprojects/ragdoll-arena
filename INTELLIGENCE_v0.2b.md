@@ -69,6 +69,19 @@ been tried, and what not to repeat. Read this before changing balance or footwor
    - Every COP offset (F·H/Fy) then looked huge, so the COP was "clamped" all the time.
    - Found by comparing requested and measured ground force (240 N vs 890 N).
    - Fixed with `FyC = max(Fy, 0.85 mg)`.
+5. **Leg torques sized for the requested, not the carried, vertical load** (fixed Dec 6, follow-up session).
+   - `FyC` fixed the COP geometry, but the J^T torques still used the requested `Fy`, which drops
+     to 0.45–0.9 mg whenever the hips sink. Ankle torque is roughly COP offset × vertical load, so
+     the delivered COP fell short of the planned one (probe: planned COP z 1.20, delivered 1.23,
+     COM drifting past it at 0.11 m/s while "clamped"). The ankle strength cap used the same low
+     load.
+   - Fix: `BAL.fyTau` (default on) sizes foot forces with `max(Fy, FyC)`.
+   - Result: idle falls 4/16 → 0/16, formation 4/12 → 0/12, mace stance shove 0/60 (never settled)
+     → 23/60, no-attack survival 7.9/8.0 s → 14.7/10.5 s, attack survival 6.6/3.1 s → 8.6/4.5 s.
+   - Note: the committed v0.2b code measured idle 4/16, not the 1/16 in the handoff.
+   - Retested on top of it (no clear win, not kept): balanceCatch + singleKd, catchThresh 0.05/0.07,
+     comGlide 0.5/1, glide, hipStrategy 0.5, smoothLoad, stepT 0.24, slower attacks (`Brain.tempo`,
+     new, default 1; 0.4–0.75 gave no clear gain). `hybrid` gave 0 falls but the fighters barely attack.
 4. **Old metric was saturated.** `swing_test` counted falls, but each fighter falls about once and
    rarely gets up, so it always read "≈1 per fighter". `survive.mjs` measures time to first fall
    and the states leading up to it.
@@ -120,6 +133,43 @@ Half of the falls happen with no attack at all, during approach footwork.
    - Windup weight shifts move the COM goal 7–15 cm in one tick. Ramp `weightBias` in time.
    - Arm swings pump yaw at 6–10 rad/s; the new two-foot yaw couple should help, so check the
      pelvis yaw rate in traces.
+
+### 4b. Step-2 findings (Dec 6, follow-up session)
+- **New benchmark `tools/recovery.mjs`** (plan item 4): settle, shove the chest with 20/35/50/65/80 N·s
+  from 8 directions, stepping allowed; "up" = standing 4 s later, "clean" = up after ≤2 steps.
+  2 seeds × 2 fighters = 160 runs, about 2 min (split by `IMPS='[35]'` to run in parallel).
+- Baseline (fyTau on): **up 54/160, clean 31/160.** Even 20 N·s fails 7/32.
+- `balanceCatch:1, singleKd:8` (catch steps on balance.js): **up 67/160, clean 44/160**; no-attack
+  survival 14.7/10.5 s → 26.3/19.3 s, spar 8.6/4.5 → 9.4/5.4 s, mace shove 23 → 29/60.
+  Costs: idle 0 → 1/16 (Urist, 11 steps: he keeps stepping), sword shove 14 → 12/60 and the sword
+  fighter "never settled" in 20/60 runs. **Not made default** because of the idle and settling
+  regressions; it is the best candidate so far.
+- **Reflex boost** (`tune.reflex`, `reflexDur`, `reflexCool`, `reflexThresh`; logged as a `reflex`
+  event, Nick approved the idea): +50% / +100% leg and trunk strength for 0.25 s made **no
+  difference** (54→50/48; with balanceCatch 67→66/67). Strength is not the limit; it stays off.
+- Tried, no gain: `bal.mHip` (leftover torso pitch/roll moment as direct hip torque; worse, 54→42–45),
+  `stepReach` (reach-limited stance height while stepping; the reach was never binding),
+  `stepSink` (let the stance leg sink in step mode), slower attacks (`Brain.tempo`).
+- **What the traces show** (seed 1 Domas, 35 N·s from behind, balanceCatch):
+  1. The shove leaves the torso pitched 0.16–0.26 rad. In stand mode the orientation moment gets
+     `sM = 0` whenever the COP is already at an edge, so the lean is never corrected until a step.
+  2. The catch-step swing foot **hovers 3–4 cm above the floor for 0.3 s past its planned
+     landing** (u 0.9 → 1.4, load 0). The stance hip is not too high (reach never binds), so the
+     swing leg's legacy IK motors (kp 22) aren't driving the foot down. Meanwhile the trunk
+     over-rotates backwards (+0.18 → −0.3 rad) and the stance foot rolls onto its heel.
+  3. With legacy catch steps, switching from balance.js to legacy motors at catch onset jolts both
+     feet (foot speeds 0.8–1.3 m/s in the first tick). Probably part of the jitter Nick sees.
+- **Fix that worked: `landKp`** (swing leg kp raised to 100 once the swing is 70% done, so the
+  foot really arrives). With balanceCatch + singleKd 8: recovery **87/160 up, 48 clean**; spar
+  survival **18.4 / 14.7 s** (was 8.6 / 4.5), no-attack **28.2 / 25.7 s**, idle 0/16, formation
+  0/12 (2.8 steps avg, was 4.1), sword shove 13/60, mace shove 31/60. landKp 70 was similar but the
+  sword fighter failed to settle in 20/60 shove runs, so 100.
+- **Now the default** via `Controller.defaults = { balanceCatch: 1, singleKd: 8, landKp: 100 }`.
+  `TUNE='{"balanceCatch":0,"singleKd":0,"landKp":0}'` restores v0.2b behaviour for A/B.
+- Reflex on top of this (+50%) still gave nothing (spar 14.9 / 10.0 s, within noise or worse).
+- **Next, in order (was):** make the swing foot land on time (drive it down with real force/torque when
+  late, or end the swing on contact rather than at u); damp trunk pitch during single support;
+  then retest balanceCatch as default and look at Urist's idle stepping.
 
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**

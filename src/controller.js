@@ -45,6 +45,11 @@ function legIK(H, A, fwd, L1, L2) {
   return { thighQ: basis(H, K), shinQ: basis(K, Aeff), K };
 }
 
+// Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
+// restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
+// stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
+const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100 };
+const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
 // Ground footprint of a foot (4 sole corners, xz)
@@ -77,6 +82,7 @@ function outside(p, poly) { // distance of p outside polygon (0 if inside)
 }
 
 export class Controller {
+  static defaults = TUNE_DEFAULTS;
   constructor(fighter) {
     this.f = fighter;
     this.yaw = fighter.spawnYaw;
@@ -89,7 +95,7 @@ export class Controller {
     this.stepCount = 0;
     this.settle = 0.8; // settle into guard before any voluntary footwork
     this.balI = v3();
-    this.tune = { ...(Controller.tune || {}) };
+    this.tune = { ...Controller.defaults, ...(Controller.tune || {}) };
     this.getUp = new GetUp(fighter);
     this.queue = []; this.unweight = null; this.footYawHold = {};
     this.stance = stanceFor(fighter, 'guard');
@@ -134,6 +140,21 @@ export class Controller {
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
     // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
     for (const j of Object.values(J)) j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
+    // reflex: when the body starts to fall, a brief, bounded burst of extra strength in the legs and
+    // trunk (startle / righting reflex). Still muscle torque, never an outside force; it costs stamina
+    // like any other effort, has a cooldown, and every burst is logged. tune.reflex = extra fraction
+    // (0 = off), tune.reflexDur seconds, tune.reflexCool seconds between bursts.
+    this.reflexLeft = (this.reflexLeft ?? 0) - dt; this.reflexCool = (this.reflexCool ?? 0) - dt;
+    const rx = this.tune.reflex ?? Controller.reflex ?? 0;
+    if (rx > 0) {
+      const falling = (this.swing && this.swing.catch) || (this.debug.cpOut ?? 0) > (this.tune.reflexThresh ?? 0.04) * hs;
+      if (falling && this.reflexLeft <= 0 && this.reflexCool <= 0) {
+        this.reflexLeft = this.tune.reflexDur ?? 0.25; this.reflexCool = this.tune.reflexCool ?? 1.0;
+        f.reflexes = (f.reflexes ?? 0) + 1;
+        f.events.push({ t: f.world.time, type: 'reflex', who: f.name, text: `${f.name} lurches, straining to stay upright.` });
+      }
+      if (this.reflexLeft > 0) for (const n of REFLEX_JOINTS) J[n].strengthScale *= 1 + rx;
+    }
 
     // ---------------------------------------------------------------- intent
     let desiredYaw = this.yaw;
@@ -453,6 +474,9 @@ export class Controller {
           const A = vadd(v3(ft.p.x, ft.p.y + LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
           const ik = legIK(Hreal, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
           this.setLeg(s, 'world', ik.thighQ, ik.shinQ, footQ);
+          // setting the foot down: a stiffer swing leg, so the foot really arrives (a soft one hovers
+          // above the floor while the body keeps falling)
+          if (this.tune.landKp && this.swing && this.swing.t > 0.7 * this.swing.T) { const J2 = f.body.joints; J2[`hip${s}`].kp = J2[`knee${s}`].kp = J2[`ankle${s}`].kp = this.tune.landKp; }
         }
       }
     }
@@ -485,7 +509,19 @@ export class Controller {
         let gains = planted.length === 1 && !deliberate ? { kp: 0, kd: this.tune.singleKd ?? 0, ...(this.tune.bal || {}) } : this.tune.bal;
         // shifting the weight onto one foot gently (sideways over a narrow sole is hard to brake)
         if (this.unweight && this.mode === 'stand') gains = { kp: this.tune.uwKp ?? 12, kd: this.tune.uwKd ?? 8, ...(this.tune.bal || {}) };
-        this.balInfo = balanceStep(f, planted, { com: goalCom, height: this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH, q: pelvisQ }, { gains });
+        let height = this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH;
+        // one foot down, the other swinging: the stance hip must come low enough for the swing foot to
+        // reach its landing spot (a far catch step from a tall stance otherwise hovers above the floor)
+        if (this.mode === 'step' && this.swing && this.swing.end && this.tune.stepReach) {
+          const sw = this.swing.side, sx = sw === 'L' ? 1 : -1;
+          const hipW = vadd(vflat(P.pelvis.pos), qrot(qyaw(yaw), v3(LEG.hipX * sx * hs, 0, 0)));
+          const d = vlen(vsub(vflat(hipW), vflat(this.swing.end))), Lr = this.tune.stepReach * (LEG.thigh + LEG.shin) * hs;
+          const ankleY = (LEG.footHalfH + LEG.ankleUp) * hs;
+          height = Math.max(0.6 * stanceH, Math.min(height, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs));
+        }
+        if (this.mode === 'step' && this.tune.stepSink) gains = { ...(gains || {}), fyTau: 0 }; // let the stance leg actually sink
+        this.balInfo = balanceStep(f, planted, { com: goalCom, height, q: pelvisQ }, { gains });
+        this.debug.balH = height;
       } else { releaseLegs(f); this.balInfo = null; }
     } else releaseLegs(f);
 
@@ -502,7 +538,7 @@ export class Controller {
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
       // the load the balance controller is about to put on this foot counts (shifting the COP onto a
       // foot is what loads it — capping by the current load alone would forbid the shift)
-      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.F.y : 0;
+      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.Ftau.y : 0;
       aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * Math.max(load[s], planned) * lever) / aj.maxTorque, 0, 1));
     }
 

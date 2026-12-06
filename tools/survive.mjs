@@ -7,6 +7,7 @@ import { v3 } from '../src/math.js';
 Controller.tune = JSON.parse(process.env.TUNE || '{}');
 if (process.env.SPKP) Brain.spineKp = +process.env.SPKP;
 if (process.env.NOATTACK) Brain.noAttack = true;
+if (process.env.BRAIN) Object.assign(Brain, JSON.parse(process.env.BRAIN)); // e.g. {"tempo":0.7}
 const n = +(process.argv[2] || 8), secs = +(process.argv[3] || 30), s0 = +(process.env.SEED0 || 1);
 let tot = 0, cnt = 0, fallen = 0, atk = 0; const cause = {};
 for (let seed = s0; seed < s0 + n; seed++) {

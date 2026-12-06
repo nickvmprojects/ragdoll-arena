@@ -4,8 +4,11 @@ import { buildBody } from './body.js';
 import { Controller } from './controller.js';
 import { v3, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
 import { makeWeapon, Brain, updateStamina, PART_NAMES } from './combat.js';
+import { makeHealth } from './anatomy.js';
+import { resolveHit } from './damage.js';
 
 export const DT = 1 / 240; // physics step (s)
+const HIT_WINDOW = 0.03; // s over which an impact's impulse is gathered
 
 export class Fighter {
   constructor(world, opts) {
@@ -23,16 +26,18 @@ export class Fighter {
     this.events = [];
     this.stamina = 1;
     this.fatigueScale = 1;
+    this.armor = opts.armor || null;
+    this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
     if (opts.rng) this.brain = new Brain(this, opts.rng);
   }
 }
 
 export const ROSTER = [
-  { name: 'Urist', weapon: 'sword', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
-  { name: 'Domas', weapon: 'mace', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
-  { name: 'Kib', weapon: 'sword', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
-  { name: 'Olon', weapon: 'mace', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
+  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
+  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
+  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
 ];
 
 export class Arena {
@@ -53,7 +58,7 @@ export class Arena {
       const s = spots[i];
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
-        name: r.name, stats: r.stats, color: r.color, group: i + 1,
+        name: r.name, stats: r.stats, color: r.color, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
@@ -62,6 +67,7 @@ export class Arena {
     }
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.lastHit = new Map();
+    this.pending = new Map(); // impacts gathering impulse before their damage is resolved
     this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
@@ -81,17 +87,24 @@ export class Arena {
       if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
       return;
     }
-    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     const key = A.id + ':' + B.id;
+    const pend = this.pending.get(key);
+    if (pend) { pend.impulse += impulse; return; }
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
     this.lastHit.set(key, this.time);
+    // (the impulse of this first step is added when the hit is created below)
     this.contacts++;
-    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${this.weaponFeature(A, c)})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    const feature = weaponHit ? this.weaponFeature(A, c) : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${feature})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    // the raw contact, for tools and debugging (not shown in the log)
     this.emit({
-      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c,
+      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c, feature, hidden: true,
       text: `${what} strikes ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s, ${impulse.toFixed(1)} N·s.`,
-      cls: 'hit',
     });
+    // what it does to the body: the impact's impulse is gathered over a few milliseconds first (one
+    // physics step only sees part of it), then resolved (see settleHits)
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse });
   }
   weaponFeature(w, c) {
     const u = w.userData;
@@ -105,12 +118,24 @@ export class Arena {
     const edgeDir = qrot(w.q, v3(0, 1, 0)), flatDir = qrot(w.q, v3(1, 0, 0));
     return Math.abs(vdot(n, flatDir)) > Math.abs(vdot(n, edgeDir)) ? 'flat' : 'edge';
   }
+  settleHits(force = false) {
+    for (const [key, h] of this.pending) {
+      if (!force && this.time - h.t0 < HIT_WINDOW) continue;
+      this.pending.delete(key);
+      const r = resolveHit({ ...h, t: h.t0 });
+      if (r && r.text) {
+        const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
+        this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+      }
+    }
+  }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
 
   step() {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     this.world.step(DT);
+    this.settleHits();
     for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }

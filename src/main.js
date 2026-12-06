@@ -4,6 +4,7 @@
 import { SCENARIOS } from './scenarios.js';
 import { Renderer } from './render.js';
 import { DT } from './sim.js';
+import { renderBody } from './integrity.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -77,6 +78,18 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+// log / body-integrity tabs
+const bodyEl = document.getElementById('body');
+let tab = 'log', bodyT = 0;
+const openParts = new Set(); // "fighter:part" rows showing their layers
+bodyEl.addEventListener('click', (e) => { const r = e.target.closest('[data-k]'); if (!r) return; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); bodyEl.innerHTML = renderBody(arena, openParts); });
+function setTab(t) {
+  tab = t; logEl.style.display = t === 'log' ? 'block' : 'none'; bodyEl.style.display = t === 'body' ? 'block' : 'none';
+  document.getElementById('tabLog').className = t === 'log' ? 'on' : ''; document.getElementById('tabBody').className = t === 'body' ? 'on' : '';
+  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+}
+document.getElementById('tabLog').onclick = () => setTab('log');
+document.getElementById('tabBody').onclick = () => setTab('body');
 const scnSel = document.getElementById('scn');
 scnSel.value = scenario;
 scnSel.onchange = () => { scenario = scnSel.value; start(); };
@@ -97,11 +110,13 @@ if (params.get('sheet')) {
     }
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
+      if (e.hidden) continue;
       addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
     }
     renderer.follow(arena, dt);
     renderer.draw(arena);
     document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

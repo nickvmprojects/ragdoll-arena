@@ -270,7 +270,8 @@ export class Brain {
     if (act) {
       const d = act.def, ag = act.ag;
       act.t += dt;
-      const durs = { windup: d.windup / ag, strike: d.strike / ag, follow: d.follow / ag, recover: d.recover / ag };
+      const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
+      const durs = { windup: d.windup / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];

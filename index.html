@@ -14,6 +14,13 @@
   #bar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
   #bar span { font-size: 12px; opacity: 0.8; }
   #log { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
+  #tabs { display: flex; background: #1f1c18; border-bottom: 1px solid #3a332a; }
+  #tabs button { flex: 1; background: none; color: #8a8070; border: 0; padding: 6px; font: inherit; }
+  #tabs button.on { color: #e8dcc0; border-bottom: 2px solid #c9a36b; }
+  #body { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; display: none; }
+  .who { margin: 8px 0 2px; font-weight: bold; } .who:first-child { margin-top: 0; }
+  .bp { cursor: pointer; } .lay { margin-left: 14px; font-size: 12px; }
+  .legend span { margin-right: 8px; font-size: 11px; }
   .l { margin: 1px 0; } .sys { color: #8a8070; } .hit { color: #e0e0e0; } .bad { color: #ff6a5a; } .warn { color: #f0c060; } .good { color: #8fd07f; }
 </style>
 </head>
@@ -23,7 +30,9 @@
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
   <span id="clock">0.0s</span><span id="seed"></span>
 </div>
+<div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
+<div id="body"></div>
 <script>
 (() => {
 'use strict';
@@ -782,7 +791,7 @@ function clampToPoly(p, poly) {
   return best;
 }
 
-const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35 };
+const BAL = { kp: 30, kd: 11, kpz: 70, kdz: 16, kr: 700, kw: 90, mu: 0.8, soleMargin: 0.015, postureShare: 0.35, fyTau: 1 };
 
 // The whole-body COM (body parts + weapon)
 function wholeCom(f) {
@@ -831,6 +840,10 @@ function balanceStep(f, stance, goal, opts = {}) {
   if (hs > 0) Fxz = vadd(Fxz, vscale(deficit, hs));
   const fl = vlen(Fxz); if (fl > K.mu * Fy) Fxz = vscale(Fxz, K.mu * Fy / fl);
   const F = v3(Fxz.x, Fy, Fxz.z);
+  // The legs really carry about the body's weight even when the height goal asks to sink a little.
+  // The joint torques that place the COP (ankle especially: offset x vertical load) must be sized
+  // for that load, or the delivered COP falls short of the planned one.
+  const Ftau = K.fyTau ? v3(Fxz.x, Math.max(Fy, FyC), Fxz.z) : F;
   // 3. torso orientation (relaxed while the hip strategy is working)
   const strain = clamp(vlen(deficit) / (0.3 * com.m * GRAV), 0, 1) * hs;
   const e = qtoRotVec(qmul(goal.q, qconj(P.pelvis.q)));
@@ -849,7 +862,7 @@ function balanceStep(f, stance, goal, opts = {}) {
   const copT = tryCop(sM);
   const shares = {}, copFoot = {}, fFoot = {};
   let myRes = M.y;
-  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = F; }
+  if (stance.length === 1) { shares[stance[0]] = 1; copFoot[stance[0]] = copT; fFoot[stance[0]] = Ftau; }
   else {
     const a = vflat(P.footL.pos), b = vflat(P.footR.pos), ab = vsub(b, a);
     const t = clamp(vdot(vsub(copT, a), ab) / Math.max(vdot(ab, ab), 1e-9), 0, 1);
@@ -862,11 +875,11 @@ function balanceStep(f, stance, goal, opts = {}) {
     const gmax = K.mu * Fy * Math.min(shares.L, shares.R) * (K.yawFric ?? 0.6);
     const gl = vlen(g); if (gl > gmax) g = vscale(g, gmax / Math.max(gl, 1e-9));
     myRes = M.y - (ab.z * g.x - ab.x * g.z);
-    fFoot.L = vsub(vscale(F, shares.L), g); fFoot.R = vadd(vscale(F, shares.R), g);
+    fFoot.L = vsub(vscale(Ftau, shares.L), g); fFoot.R = vadd(vscale(Ftau, shares.R), g);
   }
   const myMax = K.mu * Fy * 0.03 * stance.length;
   myRes = clamp(myRes, -myMax, myMax);
-  const out = { F, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
+  const out = { F, Ftau, M, cop: copT, copWant, poly, com, shares, copFoot, clamped: vlen(vsub(cop, copWant)) > 1e-4, sM };
   // joint torques from each foot's force acting at its COP (leg Jacobian transpose):
   // torque on the upper segment at joint j = (cop_i - p_j) x f_i (+ the leftover sole twist)
   for (const s of ['L', 'R']) {
@@ -878,6 +891,9 @@ function balanceStep(f, stance, goal, opts = {}) {
       j.tau = vadd(vcross(vsub(ci, pj), fi), yi);
       j.motorScale = K.postureShare;
     }
+    // what the COP could not do for the torso's pitch/roll, the hips do directly (hip strategy for
+    // posture): the trunk is turned upright against the legs, the legs' posture motors take the reaction
+    if (K.mHip) { const r = vscale(v3(M.x, 0, M.z), (1 - sM) * K.mHip * shares[s]); J[`hip${s}`].tau = vadd(J[`hip${s}`].tau, r); }
   }
   return out;
 }
@@ -1066,6 +1082,11 @@ function legIK(H, A, fwd, L1, L2) {
   return { thighQ: basis(H, K), shinQ: basis(K, Aeff), K };
 }
 
+// Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
+// restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
+// stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
+const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100 };
+const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
 // Ground footprint of a foot (4 sole corners, xz)
@@ -1098,6 +1119,7 @@ function outside(p, poly) { // distance of p outside polygon (0 if inside)
 }
 
 class Controller {
+  static defaults = TUNE_DEFAULTS;
   constructor(fighter) {
     this.f = fighter;
     this.yaw = fighter.spawnYaw;
@@ -1110,7 +1132,7 @@ class Controller {
     this.stepCount = 0;
     this.settle = 0.8; // settle into guard before any voluntary footwork
     this.balI = v3();
-    this.tune = { ...(Controller.tune || {}) };
+    this.tune = { ...Controller.defaults, ...(Controller.tune || {}) };
     this.getUp = new GetUp(fighter);
     this.queue = []; this.unweight = null; this.footYawHold = {};
     this.stance = stanceFor(fighter, 'guard');
@@ -1155,6 +1177,21 @@ class Controller {
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
     // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
     for (const j of Object.values(J)) j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1);
+    // reflex: when the body starts to fall, a brief, bounded burst of extra strength in the legs and
+    // trunk (startle / righting reflex). Still muscle torque, never an outside force; it costs stamina
+    // like any other effort, has a cooldown, and every burst is logged. tune.reflex = extra fraction
+    // (0 = off), tune.reflexDur seconds, tune.reflexCool seconds between bursts.
+    this.reflexLeft = (this.reflexLeft ?? 0) - dt; this.reflexCool = (this.reflexCool ?? 0) - dt;
+    const rx = this.tune.reflex ?? Controller.reflex ?? 0;
+    if (rx > 0) {
+      const falling = (this.swing && this.swing.catch) || (this.debug.cpOut ?? 0) > (this.tune.reflexThresh ?? 0.04) * hs;
+      if (falling && this.reflexLeft <= 0 && this.reflexCool <= 0) {
+        this.reflexLeft = this.tune.reflexDur ?? 0.25; this.reflexCool = this.tune.reflexCool ?? 1.0;
+        f.reflexes = (f.reflexes ?? 0) + 1;
+        f.events.push({ t: f.world.time, type: 'reflex', who: f.name, text: `${f.name} lurches, straining to stay upright.` });
+      }
+      if (this.reflexLeft > 0) for (const n of REFLEX_JOINTS) J[n].strengthScale *= 1 + rx;
+    }
 
     // ---------------------------------------------------------------- intent
     let desiredYaw = this.yaw;
@@ -1474,6 +1511,9 @@ class Controller {
           const A = vadd(v3(ft.p.x, ft.p.y + LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
           const ik = legIK(Hreal, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
           this.setLeg(s, 'world', ik.thighQ, ik.shinQ, footQ);
+          // setting the foot down: a stiffer swing leg, so the foot really arrives (a soft one hovers
+          // above the floor while the body keeps falling)
+          if (this.tune.landKp && this.swing && this.swing.t > 0.7 * this.swing.T) { const J2 = f.body.joints; J2[`hip${s}`].kp = J2[`knee${s}`].kp = J2[`ankle${s}`].kp = this.tune.landKp; }
         }
       }
     }
@@ -1506,7 +1546,19 @@ class Controller {
         let gains = planted.length === 1 && !deliberate ? { kp: 0, kd: this.tune.singleKd ?? 0, ...(this.tune.bal || {}) } : this.tune.bal;
         // shifting the weight onto one foot gently (sideways over a narrow sole is hard to brake)
         if (this.unweight && this.mode === 'stand') gains = { kp: this.tune.uwKp ?? 12, kd: this.tune.uwKd ?? 8, ...(this.tune.bal || {}) };
-        this.balInfo = balanceStep(f, planted, { com: goalCom, height: this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH, q: pelvisQ }, { gains });
+        let height = this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH;
+        // one foot down, the other swinging: the stance hip must come low enough for the swing foot to
+        // reach its landing spot (a far catch step from a tall stance otherwise hovers above the floor)
+        if (this.mode === 'step' && this.swing && this.swing.end && this.tune.stepReach) {
+          const sw = this.swing.side, sx = sw === 'L' ? 1 : -1;
+          const hipW = vadd(vflat(P.pelvis.pos), qrot(qyaw(yaw), v3(LEG.hipX * sx * hs, 0, 0)));
+          const d = vlen(vsub(vflat(hipW), vflat(this.swing.end))), Lr = this.tune.stepReach * (LEG.thigh + LEG.shin) * hs;
+          const ankleY = (LEG.footHalfH + LEG.ankleUp) * hs;
+          height = Math.max(0.6 * stanceH, Math.min(height, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs));
+        }
+        if (this.mode === 'step' && this.tune.stepSink) gains = { ...(gains || {}), fyTau: 0 }; // let the stance leg actually sink
+        this.balInfo = balanceStep(f, planted, { com: goalCom, height, q: pelvisQ }, { gains });
+        this.debug.balH = height;
       } else { releaseLegs(f); this.balInfo = null; }
     } else releaseLegs(f);
 
@@ -1523,7 +1575,7 @@ class Controller {
       const lever = (vdot(err, qrot(aj.b.q, v3(1, 0, 0))) > 0 ? 0.15 : 0.06) * hs;
       // the load the balance controller is about to put on this foot counts (shifting the COP onto a
       // foot is what loads it — capping by the current load alone would forbid the shift)
-      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.F.y : 0;
+      const planned = aj.tau && this.balInfo && this.balInfo.shares[s] !== undefined ? this.balInfo.shares[s] * this.balInfo.Ftau.y : 0;
       aj.strengthScale = Math.min(aj.strengthScale, clamp(Math.max(18, 0.9 * Math.max(load[s], planned) * lever) / aj.maxTorque, 0, 1));
     }
 
@@ -1862,7 +1914,8 @@ class Brain {
     if (act) {
       const d = act.def, ag = act.ag;
       act.t += dt;
-      const durs = { windup: d.windup / ag, strike: d.strike / ag, follow: d.follow / ag, recover: d.recover / ag };
+      const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
+      const durs = { windup: d.windup / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
@@ -1995,6 +2048,261 @@ function updateStamina(f, dt) {
   f.fatigueScale = 0.55 + 0.45 * Math.sqrt(f.stamina);
 }
 
+// ===== anatomy.js =====
+// Anatomy and armor: what each body part is made of, from the outside in.
+//
+// Every body part is a stack of layers: worn armor first, then skin, fat, muscle, bone and (for the
+// head and trunk) organs. A strike works its way down the stack (see damage.js).
+//
+// Material numbers are engineering estimates, meant to be tuned by watching fights:
+//  cut     energy (J) an edge needs to cut through 1 cm of the material
+//  pierce  multiplier on `cut` for a point (a point concentrates force: cheaper for most materials,
+//          but mail rings and plate resist points relatively better than flesh does)
+//  absorb  share of the blunt energy reaching this layer that it soaks up (the rest goes deeper)
+//  spread  how much a rigid or stiff layer widens the struck area for the layers under it
+//  bruise / tear   blunt energy density (J/cm²) that bruises / tears the tissue
+//  rigid   plate: a glancing edge or point skids off instead of biting in
+const MATERIALS = {
+  // armor
+  padded: { name: 'padded jacket', cut: 14, pierce: 0.6, absorb: 0.35, spread: 2.0, armor: true },
+  mail: { name: 'mail', cut: 450, pierce: 0.35, absorb: 0.06, spread: 1.6, armor: true },
+  leather: { name: 'leather', cut: 45, pierce: 0.8, absorb: 0.15, spread: 2.0, armor: true },
+  plate: { name: 'steel', cut: 4000, pierce: 0.7, absorb: 0.2, spread: 6.0, armor: true, rigid: true },
+  // tissue
+  skin: { name: 'skin', cut: 10, pierce: 0.5, absorb: 0.05, spread: 1, bruise: 1.2, tear: 9 },
+  fat: { name: 'fat', cut: 3, pierce: 0.5, absorb: 0.15, spread: 1, bruise: 2.5, tear: 14 },
+  muscle: { name: 'muscle', cut: 8, pierce: 0.5, absorb: 0.3, spread: 1, bruise: 3, tear: 16 },
+  bone: { name: 'bone', cut: 70, pierce: 1.0, absorb: 0.35, spread: 1.5, bone: true },
+  organ: { name: 'organ', cut: 4, pierce: 0.5, absorb: 0.5, spread: 1, bruise: 2, tear: 8, organ: true },
+};
+
+// Tissue thickness in cm (average adult man; scaled by nothing yet), bone strength in joules of
+// blunt energy that fractures it when delivered over ~4 cm², and the organs under the bone.
+// Limb segments can be severed by an edge that cuts through everything.
+const TISSUE = {
+  head: { skin: 0.4, fat: 0.2, muscle: 0.3, bone: { name: 'skull', t: 0.7, breakJ: 45 }, organs: ['brain'] },
+  chest: { skin: 0.2, fat: 1.2, muscle: 2.0, bone: { name: 'ribs', t: 1.0, breakJ: 40 }, organs: ['left lung', 'right lung', 'heart'] },
+  abdomen: { skin: 0.2, fat: 2.0, muscle: 1.5, organs: ['guts', 'liver', 'stomach'] },
+  pelvis: { skin: 0.2, fat: 2.0, muscle: 4.0, bone: { name: 'hip bone', t: 2.0, breakJ: 90 } },
+  upperArmL: { skin: 0.2, fat: 0.6, muscle: 2.5, bone: { name: 'bone', t: 2.0, breakJ: 55 }, limb: true },
+  upperArmR: { skin: 0.2, fat: 0.6, muscle: 2.5, bone: { name: 'bone', t: 2.0, breakJ: 55 }, limb: true },
+  forearmL: { skin: 0.2, fat: 0.4, muscle: 2.0, bone: { name: 'bones', t: 1.6, breakJ: 35 }, limb: true },
+  forearmR: { skin: 0.2, fat: 0.4, muscle: 2.0, bone: { name: 'bones', t: 1.6, breakJ: 35 }, limb: true },
+  handL: { skin: 0.3, fat: 0.2, muscle: 0.6, bone: { name: 'bones', t: 0.8, breakJ: 18 }, limb: true },
+  handR: { skin: 0.3, fat: 0.2, muscle: 0.6, bone: { name: 'bones', t: 0.8, breakJ: 18 }, limb: true },
+  thighL: { skin: 0.2, fat: 1.0, muscle: 4.5, bone: { name: 'bone', t: 3.0, breakJ: 110 }, limb: true },
+  thighR: { skin: 0.2, fat: 1.0, muscle: 4.5, bone: { name: 'bone', t: 3.0, breakJ: 110 }, limb: true },
+  shinL: { skin: 0.2, fat: 0.4, muscle: 2.0, bone: { name: 'bones', t: 2.2, breakJ: 60 }, limb: true },
+  shinR: { skin: 0.2, fat: 0.4, muscle: 2.0, bone: { name: 'bones', t: 2.2, breakJ: 60 }, limb: true },
+  footL: { skin: 0.3, fat: 0.3, muscle: 0.8, bone: { name: 'bones', t: 1.2, breakJ: 30 }, limb: true },
+  footR: { skin: 0.3, fat: 0.3, muscle: 0.8, bone: { name: 'bones', t: 1.2, breakJ: 30 }, limb: true },
+};
+
+// Worn armor: each item lists its material, thickness (cm) and the parts it covers.
+const TORSO = ['chest', 'abdomen', 'pelvis'], UPPER_ARMS = ['upperArmL', 'upperArmR'];
+const ARMS = [...UPPER_ARMS, 'forearmL', 'forearmR'], THIGHS = ['thighL', 'thighR'];
+const ALL = Object.keys(TISSUE);
+const ARMOR_SETS = {
+  // Urist: mail hauberk over a padded jacket, no helmet
+  mailPadded: [
+    { name: 'padded jacket', mat: 'padded', t: 1.5, covers: [...TORSO, ...ARMS, ...THIGHS] },
+    { name: 'mail shirt', mat: 'mail', t: 0.2, covers: [...TORSO, ...UPPER_ARMS, ...THIGHS] },
+  ],
+  // Domas: leather jerkin, steel breastplate and helmet
+  leatherPlate: [
+    { name: 'leather jerkin', mat: 'leather', t: 0.4, covers: [...TORSO, ...UPPER_ARMS] },
+    { name: 'steel breastplate', mat: 'plate', t: 0.15, covers: ['chest', 'abdomen'] },
+    { name: 'steel helmet', mat: 'plate', t: 0.15, covers: ['head'] },
+  ],
+  // Kib: full plate over padding
+  fullPlate: [
+    { name: 'padded jacket', mat: 'padded', t: 1.0, covers: [...TORSO, ...ARMS, ...THIGHS] },
+    { name: 'steel plate', mat: 'plate', t: 0.15, covers: ALL.filter((p) => p !== 'head') },
+    { name: 'steel helm', mat: 'plate', t: 0.15, covers: ['head'] },
+  ],
+  // Olon: padded jacket only
+  padded: [{ name: 'padded jacket', mat: 'padded', t: 1.5, covers: [...TORSO, ...ARMS, ...THIGHS] }],
+};
+
+// Builds a fighter's health record: per part, the layer stack (outermost first) with its state.
+// Layer states: 'ok' | 'bruised' | 'dented' | 'torn' (partly cut) | 'cut' (cut through) |
+// 'broken' (bone) | 'ruptured' (organ) — plus part.severed.
+function makeHealth(armorSet) {
+  const parts = {};
+  for (const [part, t] of Object.entries(TISSUE)) {
+    const layers = [];
+    const worn = (ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
+    for (const a of worn.slice().reverse()) layers.push({ name: a.name, mat: a.mat, t: a.t, state: 'ok', armor: true });
+    layers.push({ name: 'skin', mat: 'skin', t: t.skin, state: 'ok' });
+    layers.push({ name: 'fat', mat: 'fat', t: t.fat, state: 'ok' });
+    layers.push({ name: 'muscle', mat: 'muscle', t: t.muscle, state: 'ok' });
+    if (t.bone) layers.push({ name: t.bone.name, mat: 'bone', t: t.bone.t, breakJ: t.bone.breakJ, state: 'ok' });
+    for (const o of t.organs || []) layers.push({ name: o, mat: 'organ', t: 2.0, state: 'ok', organ: true });
+    parts[part] = { layers, severed: false, limb: !!t.limb };
+  }
+  return { parts, wounds: [] };
+}
+
+// Severity of a layer state, used for the body-integrity colors
+const SEVERITY = { ok: 0, dented: 0, bruised: 1, torn: 2, cut: 2, broken: 3, ruptured: 3 };
+function partSeverity(p) {
+  if (p.severed) return 4;
+  let s = 0;
+  for (const l of p.layers) if (!l.armor) s = Math.max(s, SEVERITY[l.state] ?? 0);
+  return s;
+}
+
+// ===== damage.js =====
+// Damage: turns a physical contact into wounds, layer by layer, and writes it up the way Dwarf
+// Fortress does. Nothing here is a dice roll: the contact's speed, the masses behind it, the striking
+// feature (edge, point, flange, flat...) and the layers of the struck part decide everything.
+//
+// 1. Energy. E = ½·m·v² with m the effective mass of the collision (the striking weapon plus some of
+//    the arm behind it, against the struck part plus some of the body behind it) and v the closing
+//    speed. A drawing edge (sliding along the target) cuts a little better.
+// 2. A sharp feature (edge, point, flange) cuts down through the layers while it has the energy: each
+//    layer costs `cut × thickness` (× `pierce` for a point). Rigid plate makes a glancing blow skid off.
+//    When the cut stops, what is left of the energy becomes a blunt blow from there down, spread over
+//    the area of the layer that stopped it (mail bruises, plate spreads the force wide).
+// 3. A blunt blow passes down the layers: each soft tissue bruises or tears by energy density
+//    (J/cm²), bone fractures by energy (more easily when concentrated), organs bruise or rupture.
+//    Each layer soaks up part of the energy and widens the area for the ones below.
+
+
+
+
+// striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
+const FEATURES = {
+  edge: { sharp: 1, area: 0.4, verb: 'slashes', with: (w) => `his ${w}` },
+  point: { sharp: 1, area: 0.15, point: true, verb: 'stabs', with: (w) => `his ${w}` },
+  'flanged head': { sharp: 0.22, area: 1.5, verb: 'bashes', with: (w) => `his ${w}` },
+  flat: { sharp: 0, area: 8, verb: 'strikes', with: (w) => `the flat of his ${w}` },
+  pommel: { sharp: 0, area: 5, verb: 'strikes', with: (w) => `the pommel of his ${w}` },
+  handle: { sharp: 0, area: 4, verb: 'strikes', with: (w) => `the handle of his ${w}` },
+  hand: { sharp: 0, area: 8, verb: 'punches', with: (w) => `his ${w}` },
+  foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
+  limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
+};
+
+const rank = (state) => (state === 'severed' ? 5 : SEVERITY[state] ?? 0);
+const upgrade = (layer, state) => { if (rank(state) > rank(layer.state)) layer.state = state; };
+
+// The effective mass behind a strike: the weapon and part of the arm swinging it, or the striking
+// limb with part of the body. The struck part brings part of the body behind it too.
+function strikerMass(striker) {
+  const u = striker.userData;
+  if (u.weapon) { const w = u.owner.weapon; return w.bodies.reduce((m, b) => m + b.mass, 0) + 1.5; }
+  return striker.mass * 2.0;
+}
+
+// resolve one contact. hit = { attacker, victim, striker, struck, feature, speed, slide, point }
+// returns { effects, text, energy } and records the wound on the victim
+function resolveHit(hit, opts = {}) {
+  const { attacker, victim, struck, feature } = hit;
+  const F = FEATURES[feature] || FEATURES.limb;
+  const partKey = struck.userData.part, part = victim.health.parts[partKey];
+  if (!part || part.severed) return null;
+  const ms = opts.strikerMass ?? strikerMass(hit.striker), mt = struck.mass * 2.5;
+  const mEff = 1 / (1 / ms + 1 / mt);
+  // kinetic energy of the closing motion, or (better, when the contact's impulse was gathered) the
+  // energy a perfectly inelastic impact with that momentum transfer dissipates: E = ½·J·v
+  const Ekin = 0.5 * mEff * hit.speed * hit.speed;
+  let E = hit.impulse != null ? Math.min(Ekin, 0.5 * hit.impulse * hit.speed) : Ekin;
+  if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
+  const energy = E;
+  let sharp = F.sharp, area = F.area;
+  const effects = [];
+  let deflectedBy = null, stoppedBy = null, severed = false, organDone = false;
+  // the organ a strike reaches depends on where it lands (left / right of the part's centre)
+  const side = hit.point ? vdot(qrot(qconj(struck.q), vsub(hit.point, struck.pos)), v3(1, 0, 0)) : 0;
+  const organs = part.layers.filter((l) => l.organ);
+  const organ = organs.length ? organs[Math.min(organs.length - 1, Math.floor(((side > 0 ? 0.25 : 0.75) + (hit.organJitter ?? 0)) * organs.length))] : null;
+
+  for (const layer of part.layers) {
+    if (E < 0.05) break;
+    if (layer.organ && (layer !== organ || organDone)) continue;
+    const m = MATERIALS[layer.mat];
+    if (sharp > 0) {
+      // plate: a blade or point arriving at a slant skids off
+      if (m.rigid && (hit.slide ?? 0) > 1.3 * hit.speed) { deflectedBy = layer; sharp = 0; E *= 0.35; area = Math.max(area, 3) * m.spread; continue; }
+      const already = layer.state === 'cut' || layer.state === 'broken' && layer.mat === 'bone';
+      const cost = m.cut * layer.t * (F.point ? m.pierce : 1) / sharp * (already ? 0.2 : 1);
+      if (E >= cost) {
+        E -= cost;
+        const st = layer.mat === 'bone' ? 'broken' : layer.organ ? 'ruptured' : 'cut';
+        upgrade(layer, st); effects.push({ layer, effect: layer.mat === 'bone' ? 'cutbone' : 'through' });
+        if (layer.organ) organDone = true;
+        continue;
+      }
+      // the cut stops in this layer
+      if (E > 0.35 * cost) {
+        if (layer.armor) { if (m.rigid) upgrade(layer, 'dented'); else upgrade(layer, 'torn'); effects.push({ layer, effect: m.rigid ? 'dent' : 'tearArmor' }); }
+        else if (layer.mat === 'bone') { upgrade(layer, 'bruised'); effects.push({ layer, effect: 'chip' }); }
+        else { upgrade(layer, layer.organ ? 'ruptured' : 'torn'); effects.push({ layer, effect: 'tear' }); if (layer.organ) organDone = true; }
+      }
+      if (layer.armor) stoppedBy = layer;
+      sharp = 0; E *= 0.6; area = Math.max(area, 2) * m.spread;
+      continue;
+    }
+    // blunt
+    const d = E / area;
+    if (layer.armor) {
+      if (m.rigid && E > 40) { upgrade(layer, 'dented'); effects.push({ layer, effect: 'dent' }); }
+    } else if (layer.mat === 'bone') {
+      const conc = Math.min(2.5, Math.max(0.4, 4 / area));
+      if (E * conc > layer.breakJ) { upgrade(layer, 'broken'); effects.push({ layer, effect: 'fracture' }); }
+      else if (E * conc > 0.4 * layer.breakJ) { upgrade(layer, 'bruised'); effects.push({ layer, effect: 'bruise' }); }
+    } else if (d > m.tear) { upgrade(layer, layer.organ ? 'ruptured' : 'torn'); effects.push({ layer, effect: layer.organ ? 'tearOrgan' : 'tear' }); if (layer.organ) organDone = true; }
+    else if (d > m.bruise) { upgrade(layer, 'bruised'); effects.push({ layer, effect: 'bruise' }); if (layer.organ) organDone = true; }
+    E *= 1 - m.absorb; area *= m.spread;
+  }
+  // an edge that went through the bone of a limb, with energy to spare, takes it off
+  if (part.limb && F.sharp >= 1 && !F.point && sharp > 0 && effects.some((e) => e.effect === 'cutbone') && E > 4) { part.severed = true; severed = true; }
+
+  if (!effects.length && (!(deflectedBy || stoppedBy) || energy < 3)) return { effects, energy, text: null };
+  const wound = { t: hit.t ?? 0, by: attacker.name, part: partKey, feature, energy, effects: effects.map((e) => `${e.layer.name}:${e.effect}`), severed };
+  victim.health.wounds.push(wound);
+  return { effects, energy, severed, deflectedBy, stoppedBy, text: describe(hit, F, effects, deflectedBy, stoppedBy, severed) };
+}
+
+// Dwarf Fortress style: "Urist slashes Domas in the left upper arm with his iron arming sword,
+// tearing the muscle and chipping the bone!"
+const PHRASE = {
+  through: (l) => (l.armor ? `tearing through the ${l.name}` : l.mat === 'skin' ? `tearing the ${l.name}` : `tearing apart the ${l.name}`),
+  tear: (l) => `tearing the ${l.name}`,
+  tearArmor: (l) => `tearing the ${l.name}`,
+  dent: (l) => `denting the ${l.name}`,
+  bruise: (l) => `bruising the ${l.name}`,
+  chip: (l) => `chipping the ${l.name}`,
+  cutbone: (l) => `cutting through the ${l.name}`,
+  fracture: (l) => (l.name === 'skull' ? 'fracturing the skull' : `fracturing the ${l.name}`),
+  tearOrgan: (l) => `tearing the ${l.name}`,
+};
+function describe(hit, F, effects, deflectedBy, stoppedBy, severed) {
+  const a = hit.attacker, v = hit.victim, where = PART_NAMES[hit.struck.userData.part];
+  const weaponName = hit.striker.userData.weapon ? a.weapon.def.name : PART_NAMES[hit.striker.userData.part];
+  let s = `${a.name} ${F.verb} ${v.name} in the ${where} with ${F.with(weaponName)}`;
+  if (deflectedBy && !effects.length) return hit.quiet ? null : `${s}, but the attack glances away from ${v.name}'s ${deflectedBy.name}!`;
+  const armorOnly = effects.every((e) => e.layer.armor);
+  // skin, fat and muscle all torn through reads better as one wound
+  let ph = effects.map((e) => PHRASE[e.effect](e.layer));
+  ph = ph.filter((p, i) => ph.indexOf(p) === i);
+  const list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]);
+  const tip = F.point ? 'point' : F.sharp >= 1 ? 'edge' : 'blow';
+  if (stoppedBy && (!ph.length || armorOnly)) s += (ph.length ? ', ' + list(ph) : '') + `, but the ${stoppedBy.name} stops the ${tip}`;
+  else if (ph.length) s += ', ' + list(ph);
+  s += '!';
+  if (deflectedBy) s += ` The attack glances off the ${deflectedBy.name}.`;
+  else if (stoppedBy && !armorOnly) s += ` The ${stoppedBy.name} stopped the ${tip}.`;
+  if (severed) s += ' The severed part sails off in an arc!';
+  return s;
+}
+
+// worst state of a layer, for display
+function layerColor(state) {
+  return { ok: '#e8e8e8', dented: '#c0c0c0', bruised: '#e8d050', torn: '#f09040', cut: '#f09040', broken: '#ff5040', ruptured: '#ff5040' }[state] || '#e8e8e8';
+}
+
 // ===== sim.js =====
 // Arena: owns the physics world, the fighters and the event log. Deterministic per seed.
 
@@ -2003,7 +2311,10 @@ function updateStamina(f, dt) {
 
 
 
+
+
 const DT = 1 / 240; // physics step (s)
+const HIT_WINDOW = 0.03; // s over which an impact's impulse is gathered
 
 class Fighter {
   constructor(world, opts) {
@@ -2021,16 +2332,18 @@ class Fighter {
     this.events = [];
     this.stamina = 1;
     this.fatigueScale = 1;
+    this.armor = opts.armor || null;
+    this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
     if (opts.rng) this.brain = new Brain(this, opts.rng);
   }
 }
 
 const ROSTER = [
-  { name: 'Urist', weapon: 'sword', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
-  { name: 'Domas', weapon: 'mace', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
-  { name: 'Kib', weapon: 'sword', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
-  { name: 'Olon', weapon: 'mace', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
+  { name: 'Urist', weapon: 'sword', armor: 'mailPadded', stats: { mass: 72, height: 0.98, strength: 1.0, agility: 1.15, endurance: 1.0 }, color: '#c9a36b' },
+  { name: 'Domas', weapon: 'mace', armor: 'leatherPlate', stats: { mass: 88, height: 1.03, strength: 1.2, agility: 0.9, endurance: 1.1 }, color: '#8fa3b8' },
+  { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a' },
+  { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889' },
 ];
 
 class Arena {
@@ -2051,7 +2364,7 @@ class Arena {
       const s = spots[i];
       const jitter = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       const f = new Fighter(this.world, {
-        name: r.name, stats: r.stats, color: r.color, group: i + 1,
+        name: r.name, stats: r.stats, color: r.color, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jitter.x, 0, s.pos.z + jitter.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
         seedPhase: this.rng.range(0, 6.28),
@@ -2060,6 +2373,7 @@ class Arena {
     }
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.lastHit = new Map();
+    this.pending = new Map(); // impacts gathering impulse before their damage is resolved
     this.contacts = 0;
     for (let i = 0; i < count; i += 2) {
       if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
@@ -2079,17 +2393,24 @@ class Arena {
       if (speed > 1.5) this.emit({ type: 'parry', text: `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}.`, cls: 'sys' });
       return;
     }
-    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     const key = A.id + ':' + B.id;
+    const pend = this.pending.get(key);
+    if (pend) { pend.impulse += impulse; return; }
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
     this.lastHit.set(key, this.time);
+    // (the impulse of this first step is added when the hit is created below)
     this.contacts++;
-    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${this.weaponFeature(A, c)})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    const feature = weaponHit ? this.weaponFeature(A, c) : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    const what = weaponHit ? `${fa.name}'s ${fa.weapon.def.short} (${feature})` : `${fa.name}'s ${PART_NAMES[A.userData.part]}`;
+    // the raw contact, for tools and debugging (not shown in the log)
     this.emit({
-      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c,
+      type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c, feature, hidden: true,
       text: `${what} strikes ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s, ${impulse.toFixed(1)} N·s.`,
-      cls: 'hit',
     });
+    // what it does to the body: the impact's impulse is gathered over a few milliseconds first (one
+    // physics step only sees part of it), then resolved (see settleHits)
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse });
   }
   weaponFeature(w, c) {
     const u = w.userData;
@@ -2103,12 +2424,24 @@ class Arena {
     const edgeDir = qrot(w.q, v3(0, 1, 0)), flatDir = qrot(w.q, v3(1, 0, 0));
     return Math.abs(vdot(n, flatDir)) > Math.abs(vdot(n, edgeDir)) ? 'flat' : 'edge';
   }
+  settleHits(force = false) {
+    for (const [key, h] of this.pending) {
+      if (!force && this.time - h.t0 < HIT_WINDOW) continue;
+      this.pending.delete(key);
+      const r = resolveHit({ ...h, t: h.t0 });
+      if (r && r.text) {
+        const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
+        this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+      }
+    }
+  }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
 
   step() {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     this.world.step(DT);
+    this.settleHits();
     for (const f of this.fighters) updateStamina(f, DT);
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
@@ -2336,10 +2669,39 @@ class Renderer {
   }
 }
 
+// ===== integrity.js =====
+// Body-integrity tab, Dwarf Fortress style: every body part of every fighter, colored by its worst
+// wound. Tap a part to see its layers (armor first, then skin, fat, muscle, bone, organs).
+
+
+
+
+const ORDER = ['head', 'chest', 'abdomen', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const SEV_COLOR = ['#e8e8e8', '#e8d050', '#f09040', '#ff5040', '#808080'];
+const SEV_WORD = ['', 'bruised', 'torn', 'broken', 'missing'];
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function renderBody(arena, open) {
+  if (!arena) return '';
+  let h = `<div class="legend">${SEV_COLOR.map((c, i) => `<span style="color:${c}">■ ${['unhurt', 'bruised', 'torn / cut', 'broken / ruptured', 'missing'][i]}</span>`).join('')}</div>`;
+  for (const f of arena.fighters) {
+    if (!f.health) continue;
+    h += `<div class="who" style="color:${f.color}">${esc(f.name)}${f.down ? ' (down)' : ''}</div>`;
+    for (const k of ORDER) {
+      const p = f.health.parts[k]; if (!p) continue;
+      const sev = partSeverity(p), key = `${f.name}:${k}`;
+      h += `<div class="bp" data-k="${key}" style="color:${SEV_COLOR[sev]}">${esc(PART_NAMES[k])}${sev ? ' — ' + SEV_WORD[sev] : ''}</div>`;
+      if (open.has(key)) for (const l of p.layers) h += `<div class="lay" style="color:${layerColor(l.state)}">${esc(l.name)}${l.state !== 'ok' ? ': ' + l.state : ''}</div>`;
+    }
+  }
+  return h;
+}
+
 // ===== main.js =====
 // Browser entry point: runs the simulation in real time, draws it, shows the log.
 // URL options: ?scenario=duel&seed=7&debug=1
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
+
 
 
 
@@ -2416,6 +2778,18 @@ document.getElementById('replay').onclick = () => start(seed);
 document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
 document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
 document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+// log / body-integrity tabs
+const bodyEl = document.getElementById('body');
+let tab = 'log', bodyT = 0;
+const openParts = new Set(); // "fighter:part" rows showing their layers
+bodyEl.addEventListener('click', (e) => { const r = e.target.closest('[data-k]'); if (!r) return; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); bodyEl.innerHTML = renderBody(arena, openParts); });
+function setTab(t) {
+  tab = t; logEl.style.display = t === 'log' ? 'block' : 'none'; bodyEl.style.display = t === 'body' ? 'block' : 'none';
+  document.getElementById('tabLog').className = t === 'log' ? 'on' : ''; document.getElementById('tabBody').className = t === 'body' ? 'on' : '';
+  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+}
+document.getElementById('tabLog').onclick = () => setTab('log');
+document.getElementById('tabBody').onclick = () => setTab('body');
 const scnSel = document.getElementById('scn');
 scnSel.value = scenario;
 scnSel.onchange = () => { scenario = scnSel.value; start(); };
@@ -2436,11 +2810,13 @@ if (params.get('sheet')) {
     }
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
+      if (e.hidden) continue;
       addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
     }
     renderer.follow(arena, dt);
     renderer.draw(arena);
     document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
