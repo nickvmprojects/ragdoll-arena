@@ -64,7 +64,41 @@ wielder falls) were giving 400–550 J "flat" blows that broke thigh bones.
 - The standing fighter no longer attacks a downed opponent (`Brain.attackDowned` restores it); it
   waits on guard. Ground attacks remain postponed.
 
+## v0.3b: stability assist, walking, force arrows (Dec 6, late; commit 262a685)
+Nick approved a **bounded hidden balance assist** (Exanima-style), and chose to rebuild get-up on it.
+- `src/stability.js`: righting torque on pelvis + chest, horizontal axes only, max `torque` 220 N·m,
+  PD to the controller's *intended* lean (`ctrl.pelvisQDes`, set in controller.js; holding plain
+  vertical pinned fighters in place). Scaled by `stabilityLevel(f)` = fatigue × wounds × (1 − stagger).
+  `staggerHit` adds energy/70 J of stagger per blow (logs "X is knocked off balance." past 0.5),
+  recovers at 1/s. Fades out between lean `lost` 0.55 and `gone` 0.95 rad, so real falls still happen.
+  Deadband 0.1 rad. Env `STAB='{...}'` overrides `Stability.K` for headless tools.
+- Shuffle root cause: travelling steps landed right under the capture point (leadBack 0.05), so
+  each step moved the body ~3 cm. Now `Controller.defaults` has `maxSpeed 0.6, leadBack 0.12,
+  placeGain 0.1, travelDist 0.5, travelFar 2.0, chainExitV 0.5`: walking (momentum) steps while
+  the goal is > 0.5 m away, the foe > 2 m away, and the direction is within the 0.7 cone of
+  forward/back (`travelCone`); deliberate weight-shift footwork in sword range.
+  Restore old travel with `TUNE='{"maxSpeed":0.4,"leadBack":0.05,"placeGain":0.03,"travelDist":0}'`.
+- Brain: `planTimeout` 6 s (was 2.5), `plantInRange` 1 (feet plant once in range so the attack
+  can launch). `minGap` flag (default 1.0 × hs) exists; raising it kills attacks (ranges are short).
+- Off-by-default flags added while searching (no gain): `chainExit`, `landGrace`/`graceThresh`,
+  `advance`/`advStep` (step-and-follow), `uwLoad`/`uwV`, `cooldownScale`, `waitGap`.
+- Force overlay (Nick's request): `Arena.recordForce` turns every fighter-vs-fighter contact into
+  two equal and opposite arrows at the contact point, coloured by who applied the push
+  (`forceColor`: Urist green, Domas blue, Kib orange, Olon magenta), length 0.15 + 0.18·log10(F/30 N)
+  m, labelled in kN above 1 kN, fade over 0.4 s. "forces" button; `?forces=0` hides them.
+
+| 30 s spar (seeds 1–8 / 9–16) | survive | fell | attacks |
+|---|---|---|---|
+| before the assist (step 2) | 18.4 / 14.7 s | ~19/32 | – |
+| assist, old travel + old brain | 29.1 / 30.0 s | 1/32 | 16 + 5 |
+| **v0.3b defaults** | 26.0 / 29.5 s | 7/32 | 37 + 43 |
+Idle 0/16, form 0/12, recovery 148/160 (was 87 before the assist). The new falls happen at close
+range (~1 m), from shoves/kicks/body contact, and catch steps backward don't recover. Get-up still
+0 (now matters more).
+
 ## Next
+0. Get-up rebuilt on balance.js-style contact forces + the assist (Nick chose this). The gub probe
+   needs real knockdowns: shoves of 70 N·s no longer floor anyone with the assist on.
 1. Part 2: injuries feed `joint.injuryScale` / `strengthScale`, broken bones go limp, severed parts
    stop working, motor nerves, blunt stun, pain, blood loss, consciousness, end conditions.
 2. Faster, more committed strikes (the weapon speed at contact) so clean hits carry real energy,

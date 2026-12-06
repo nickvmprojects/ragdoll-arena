@@ -171,6 +171,24 @@ Half of the falls happen with no attack at all, during approach footwork.
   late, or end the swing on contact rather than at u); damp trunk pitch during single support;
   then retest balanceCatch as default and look at Urist's idle stepping.
 
+### 4c. v0.3b lessons (Dec 6, late)
+- **Check that a test still tests what it claims.** `tools/footwork_test.mjs` had silently been
+  invalid since the Brain arrived: `Brain.intent` sets `ctrl.goal = null` when there is no
+  opponent, after the test's goal was set, so "walk to the goal" tests measured standing still.
+  Tests that drive `ctrl.goal` must set `f.brain = null` (or use `A.onStep` and no brain).
+- **"Shuffling" was a placement constant, not a strength problem.** A momentum step that lands
+  under the capture point keeps the body where it is. Landing `leadBack·vDes` behind it is what
+  propels; 0.12 works, 0.15+ trips, especially sideways (crossing legs).
+- **Static step-and-follow footwork is slow by design** in a wide, back-weighted stance: each
+  step needs the COM to cross most of the stance, and the long thin diagonal support polygon
+  after a lead step triggers catch steps that undo the step. Don't fight that; walk while far.
+- **A stability assist trades realism for watchability, and its target matters.** Holding the
+  trunk vertical froze the fighters; holding the controller's intended lean works.
+- Metrics to watch together: attacks and falls. Settings that cut falls by keeping fighters
+  apart also cut attacks to near zero (weapon ranges need ~1 m pelvis distance).
+- Context: this thread's conversation was summarized once before v0.3b; the docs above are
+  the source of truth for a fresh thread.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
