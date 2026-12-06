@@ -159,7 +159,15 @@ Half of the falls happen with no attack at all, during approach footwork.
      over-rotates backwards (+0.18 → −0.3 rad) and the stance foot rolls onto its heel.
   3. With legacy catch steps, switching from balance.js to legacy motors at catch onset jolts both
      feet (foot speeds 0.8–1.3 m/s in the first tick). Probably part of the jitter Nick sees.
-- **Next, in order:** make the swing foot land on time (drive it down with real force/torque when
+- **Fix that worked: `landKp`** (swing leg kp raised to 100 once the swing is 70% done, so the
+  foot really arrives). With balanceCatch + singleKd 8: recovery **87/160 up, 48 clean**; spar
+  survival **18.4 / 14.7 s** (was 8.6 / 4.5), no-attack **28.2 / 25.7 s**, idle 0/16, formation
+  0/12 (2.8 steps avg, was 4.1), sword shove 13/60, mace shove 31/60. landKp 70 was similar but the
+  sword fighter failed to settle in 20/60 shove runs, so 100.
+- **Now the default** via `Controller.defaults = { balanceCatch: 1, singleKd: 8, landKp: 100 }`.
+  `TUNE='{"balanceCatch":0,"singleKd":0,"landKp":0}'` restores v0.2b behaviour for A/B.
+- Reflex on top of this (+50%) still gave nothing (spar 14.9 / 10.0 s, within noise or worse).
+- **Next, in order (was):** make the swing foot land on time (drive it down with real force/torque when
   late, or end the swing on contact rather than at u); damp trunk pitch during single support;
   then retest balanceCatch as default and look at Urist's idle stepping.
 

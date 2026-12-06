@@ -45,6 +45,10 @@ function legIK(H, A, fwd, L1, L2) {
   return { thighQ: basis(H, K), shinQ: basis(K, Aeff), K };
 }
 
+// Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
+// restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
+// stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
+const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -78,6 +82,7 @@ function outside(p, poly) { // distance of p outside polygon (0 if inside)
 }
 
 export class Controller {
+  static defaults = TUNE_DEFAULTS;
   constructor(fighter) {
     this.f = fighter;
     this.yaw = fighter.spawnYaw;
@@ -90,7 +95,7 @@ export class Controller {
     this.stepCount = 0;
     this.settle = 0.8; // settle into guard before any voluntary footwork
     this.balI = v3();
-    this.tune = { ...(Controller.tune || {}) };
+    this.tune = { ...Controller.defaults, ...(Controller.tune || {}) };
     this.getUp = new GetUp(fighter);
     this.queue = []; this.unweight = null; this.footYawHold = {};
     this.stance = stanceFor(fighter, 'guard');
@@ -469,6 +474,9 @@ export class Controller {
           const A = vadd(v3(ft.p.x, ft.p.y + LEG.footHalfH * hs, ft.p.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
           const ik = legIK(Hreal, A, kneeDirFor(ft.yaw), LEG.thigh * hs, LEG.shin * hs);
           this.setLeg(s, 'world', ik.thighQ, ik.shinQ, footQ);
+          // setting the foot down: a stiffer swing leg, so the foot really arrives (a soft one hovers
+          // above the floor while the body keeps falling)
+          if (this.tune.landKp && this.swing && this.swing.t > 0.7 * this.swing.T) { const J2 = f.body.joints; J2[`hip${s}`].kp = J2[`knee${s}`].kp = J2[`ankle${s}`].kp = this.tune.landKp; }
         }
       }
     }
