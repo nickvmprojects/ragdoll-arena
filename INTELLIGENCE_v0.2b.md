@@ -295,6 +295,24 @@ Half of the falls happen with no attack at all, during approach footwork.
   traces didn't: a sword propped on the floor, a fighter sitting up into the other's legs.
 - Process: this thread ran ~1.7 h; the docs here and HANDOFF_v0.5b.md are the source of truth.
 
+### 4h. v0.5c lessons (Dec 7; HANDOFF_v0.5c.md)
+- **Find which joint owns a degree of freedom before tuning targets.** "Flat hits" weren't tracking error:
+  the edge's roll about the blade is a forearm-pronation job (the wrist twists only ±0.3 rad), and the IK
+  chose pronation for the blade direction alone. Searching the twist against the joint limits fixed it.
+- **Realistic can mean slower.** Edge-aligned cuts are 15–19 m/s at the sweet spot vs 23–27 before,
+  which is inside the real range. Hit energy comes from the transfer floor, so it barely moved.
+- **Edges don't help against plate.** Aligning edges didn't raise serious wounds: mail and plate stop them.
+  Lethality questions belong to the armour model, not the swing.
+- **A stance switch is a step request.** Changing the lead foot when the weapon drops forced steps right
+  after standing up; keep the trained lead.
+- **Exhaustion explains many re-falls.** Fighters stood up at stamina ~0.06 and collapsed walking 1.5 s
+  later; check stamina before blaming balance.
+- **Kinematic reach before behaviour.** The pick-up got stuck 0.3 m above the floor: pelvis 0.4 hs plus a
+  1.3 rad bend can't put a 0.52 m arm on the floor. Do the geometry first (kneel needed).
+- **Bench populations again.** CALM duel benches freeze the foe where he stood, often on the fallen
+  legs. Compare like with like (deterministic seeds) and read the pictures (tools/frames.mjs).
+- Process: this thread ran ~2 h; docs here and HANDOFF_v0.5c.md are the source of truth.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

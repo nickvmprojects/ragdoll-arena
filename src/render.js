@@ -1,6 +1,17 @@
 // Canvas renderer (no WebGL, no libraries): perspective-projected capsules drawn back to front,
 // with ground grid and soft shadows. Works the same on phones and in headless test browsers.
 import { v3, vsub, vadd, vscale, vdot, vcross, vnorm, vlen } from './math.js';
+import { partSeverity } from './anatomy.js';
+
+// Damage tint: each body part blends from the fighter's colour toward its worst wound's colour
+// (same scale as the body tab: yellow bruised, orange torn/cut, red broken, grey missing).
+const SEV_TINT = [null, ['#e8d050', 0.45], ['#f07020', 0.65], ['#ff2a1a', 0.85], ['#6a6a6a', 0.9]];
+function mix(h1, h2, t) {
+  const a = parseInt(h1.slice(1), 16), b = parseInt(h2.slice(1), 16);
+  const c = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
+  return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
+}
+export const RENDER = { damageTint: true };
 
 export class Camera {
   constructor() {
@@ -69,7 +80,12 @@ export class Renderer {
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
-      for (const b of Object.values(fighter.body.parts)) items.push({ b, color: fighter.color, f: fighter });
+      for (const [k, b] of Object.entries(fighter.body.parts)) {
+        let color = fighter.color;
+        const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
+        if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
+        items.push({ b, color, f: fighter });
+      }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon) items.push({ b, color: b.userData.color || '#aaa' });
     // shadows

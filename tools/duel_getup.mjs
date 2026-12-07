@@ -7,6 +7,7 @@ import { Controller } from '../src/controller.js';
 import { GetUp } from '../src/getup.js';
 import { Bind } from '../src/sim.js';
 if (process.env.TUNE) Controller.tune = JSON.parse(process.env.TUNE);
+if (process.env.GETUP) Object.assign(GetUp.K, JSON.parse(process.env.GETUP));
 if (process.env.BRAIN) Object.assign(Brain, JSON.parse(process.env.BRAIN));
 const n = +(process.argv[2] || 8), s0 = +(process.env.SEED0 || 1), T = +(process.env.SECS || 30);
 let runs = 0, stood = 0, sumT = 0; const fails = {};
