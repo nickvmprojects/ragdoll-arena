@@ -373,6 +373,18 @@ export class Brain {
       return opp;
     }
     if (this.retreat > 0) { wantD = this.waitD(opp) + 0.2; this.retreat -= dt; }
+    if (opp.down && (Brain.downSide ?? true)) {
+      // a foe on the floor: stand beside his hips, not at his feet (his crouch rises toward his feet,
+      // straight into whoever stands there) and not over his head
+      const op = opp.body.parts, axis = vflat(vsub(op.chest.pos, op.pelvis.pos));
+      if (vlen(axis) > 0.05) {
+        const ax = vnorm(axis), side0 = v3(ax.z, 0, -ax.x), rel = vsub(me, them);
+        const side = vdot(rel, side0) >= 0 ? side0 : vscale(side0, -1);
+        const spot = vadd(them, vadd(vscale(side, (Brain.downGap ?? 0.85) * f.body.hs), vscale(ax, 0.1 * f.body.hs)));
+        ctrl.goal = spot; ctrl.closing = false; ctrl.speedBoost = 1;
+        return opp;
+      }
+    }
     let want = dist - dAim + wantD;
     want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
@@ -569,7 +581,7 @@ export class Brain {
   // after a blow: into the clinch, or step back out of measure (footage: nobody stays planted in range)
   afterBlow(act) {
     const f = this.f, opp = act.opp;
-    if (CLINCH.on && Brain.clinch !== false && opp && !opp.down && !opp.out && act.name !== 'block' && f.stamina > 0.3) {
+    if (CLINCH.on && Brain.clinch !== false && opp && opp.brain && opp.body.parts.forearmR && !opp.down && !opp.out && act.name !== 'block' && f.stamina > 0.3) {
       const d = vlen(vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos)));
       const steady = (f.ctrl.debug.cpOut ?? 0) < 0.02 * f.body.hs && f.ctrl.mode === 'stand';
       if (steady && d < CLINCH.enterD * f.body.hs && this.rng() < (this.W ? CLINCH.p : CLINCH.pUnarmed)) { this.startClinch(opp); return; }

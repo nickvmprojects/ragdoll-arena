@@ -24,6 +24,7 @@
 // Every stage waits until the body has settled into it before the next begins: slow and deliberate.
 // A stage that times out falls back to an earlier stage and the fighter rests before retrying.
 import { wholeCom } from './balance.js';
+import { gripPoint, regrip } from './combat.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, qmul, qconj, qrot, qtoRotVec, qfromBasis, qslerp, qfromRotVec, clamp } from './math.js';
 
 const GU_G = 9.81;
@@ -40,6 +41,7 @@ export class GetUp {
   // tuning (GetUp.K); headless tools can override with GETUP='{...}'
   static K = {
     lie: 0.9,          // s lying still before trying
+    lostT: 0.8,        // rock: s a foot may be off the floor before the rock is abandoned (0.3 in v0.5c; feet lift briefly as the weight comes on)
     kp: 7,             // pose motor gain (1/s) for moving limbs: low = slow, deliberate
     hkp: 30, hkd: 9,   // vertical PD (1/s², 1/s)
     xkp: 10, xkd: 6,   // horizontal PD on the centre of mass
@@ -52,7 +54,7 @@ export class GetUp {
     fistPost: false,
     twoHandUnarmed: false, // no weapon in hand: prop on both hands while sitting up
     twoHand: false,
-    carry: true, 
+    carry: true, pickup: true, pickSit: false, pickReach: 0.4, pickGrab: 0.08, pickSide: 0,
     leanBoost: 1.0,     // rock: extra forward lean (tan) available when the crouch is stuck on the heels
     sideReach: 0,      // sit: a hand still in the air while the trunk is low goes down this far to the side of its shoulder (× hs)      // armed: hold the weapon forward and up (world-aimed) while sitting and crouching    // sit-up: prop on both hands (weapon hand on its fist) until the legs fold   // armed: may post on the weapon hand's fist (hilt in hand) when the body leans that way
     tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
@@ -203,6 +205,21 @@ export class GetUp {
     j.strengthScale = this.f.fatigueScale * (j.injuryScale ?? 1);
     j.motorScale = str;
   }
+  // two-link reach for a free arm (lying or sitting): the hand to `goal`, the elbow bulging upward
+  reachArm(side, goal, str = 0.7) {
+    const J = this.f.body.joints, hs = this.f.body.hs;
+    const S = J[`shoulder${side}`].a.worldPoint(J[`shoulder${side}`].la);
+    const L1 = 0.27 * hs, L2 = 0.31 * hs;
+    const D = vsub(goal, S), d = clamp(vlen(D), 0.1, L1 + L2 - 0.005), dh = vnorm(D);
+    const up = v3(0, 1, 0), pv = vsub(up, vscale(dh, vdot(up, dh)));
+    const pole = vlen(pv) > 1e-3 ? vnorm(pv) : vnorm(vcross(dh, v3(1, 0, 0)));
+    const ca = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
+    const E = vadd(S, vadd(vscale(dh, L1 * ca), vscale(pole, L1 * sa)));
+    const interior = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    this.aim(`shoulder${side}`, vsub(S, E), vscale(pole, -1), str);
+    this.pose(`elbow${side}`, guRv(-(Math.PI - interior)), str);
+    this.pose(`wrist${side}`, guRv(0), 0.4, 6);
+  }
   // ground force that holds a body point at a height and steers a point (default: the whole-body COM)
   // toward an xz goal
   vforce(m, body, h, goalXZ, xz, wy = 1) {
@@ -270,8 +287,20 @@ export class GetUp {
       relaxAll();
       // winded or exhausted: catch some breath first (trying on empty muscles only thrashes about)
       const breath = f.stamina >= (K.tryStam ?? 0) || this.t > K.lie + this.rest + (K.breathMax ?? 8);
+      // the weapon lies by the hand: reach out and take it before sitting up (lying, the shoulder is on
+      // the floor and the grip is usually within a forearm's length)
+      const w = f.weapon;
+      if (can && K.pickup && w && w.dropped && f.world.time - (w.dropT ?? 0) > 0.4 && (this.fetchT ?? 0) < (K.pickT ?? 1.5)) {
+        const gp = gripPoint(w), S = J.shoulderR.a.worldPoint(J.shoulderR.la);
+        if (vlen(vsub(gp, S)) < (K.pickReach ?? 0.56) * hs && this.t > 0.3) {
+          this.fetchT = (this.fetchT ?? 0) + dt;
+          this.reachArm('R', vadd(gp, v3(0, 0.02, 0)), 0.7);
+          if (vlen(vsub(P.handR.pos, gp)) < (K.pickGrab ?? 0.08)) { regrip(f); this.picked = (this.picked ?? 0) + 1; this.fetchT = 9; }
+          return true;
+        }
+      }
       if (can && breath && this.t > K.lie + this.rest && speed < 0.6) {
-        this.heading = null; this.anchor = null;
+        this.heading = null; this.anchor = null; this.fetchT = 0;
         // face down: roll over pushing with the free hand (the weapon hand can't push the floor)
         if (chestFront.y < -0.35 && this.tries === 0 && K.rollFree && f.weapon && !f.weapon.dropped) this.rollDir = -1;
         this.next(chestFront.y < -0.35 ? 'roll' : 'sit');
@@ -310,7 +339,9 @@ export class GetUp {
     // from here on: the fighter faces hf (toward the feet) and posts on the free hand's side p
     if (!this.heading) {
       this.heading = vscale(headDir, -1);
-      this.p = armed && !K.fistPost ? 'L' : (vdot(chestFront, vcross(u, this.heading)) > 0 ? 'L' : 'R');
+      // unarmed with the weapon lying close: post on the left hand so the right one is free to take it
+      const wNear = K.pickup && f.weapon && f.weapon.dropped && vlen(vsub(gripPoint(f.weapon), J.shoulderR.a.worldPoint(J.shoulderR.la))) < (K.pickSide ?? 0) * hs;
+      this.p = (armed && !K.fistPost) || wNear ? 'L' : (vdot(chestFront, vcross(u, this.heading)) > 0 ? 'L' : 'R');
     }
     const hf = this.heading, l = vnorm(vcross(u, hf));
     const p = this.p, q = p === 'L' ? 'R' : 'L', op = p === 'L' ? 1 : -1; // op: +1 when p is the left (+l) side
@@ -327,7 +358,19 @@ export class GetUp {
     // the weapon arm while sitting/crouching: aimed in world space, elbow low and in front, the weapon
     // pointing forward and up over the legs (a chest-relative guard pointed the blade back into the
     // floor as the trunk leaned back, and the propped blade tipped the fighter over)
+    // the weapon lies within reach of the free weapon hand: pick it up from the floor on the way up
+    const fetchArm = () => {
+      const w = f.weapon;
+      if (!K.pickup || !K.pickSit || !w || !w.dropped || f.world.time - (w.dropT ?? 0) < 0.4) return false;
+      const gp = gripPoint(w), S = J.shoulderR.a.worldPoint(J.shoulderR.la);
+      if (vlen(vsub(gp, S)) > (K.pickReach ?? 0.56) * hs) return false;
+      postArm(vadd(gp, v3(0, 0.01, 0)), 0.7, 'R');
+      this.dbg.fetch = vlen(vsub(P.handR.pos, gp));
+      if (vlen(vsub(P.handR.pos, gp)) < (K.pickGrab ?? 0.08)) { regrip(f); this.picked = (this.picked ?? 0) + 1; }
+      return true;
+    };
     const carry = (s, str = 0.6) => {
+      if (!armed && s === 'R' && fetchArm()) return;
       if (!K.carry || !armed || s !== 'R') return guard(s, str);
       this.aim(`shoulder${s}`, vnorm(vadd(vscale(u, 0.8), vscale(hf, -0.6))), hf, str);
       this.pose(`elbow${s}`, guRv(-1.3), str);
@@ -418,7 +461,7 @@ export class GetUp {
       this.dbg.feetAhead = feetAhead;
       this.dbg.why = (rp > 1.0 ? '' : 'rp ') + (trunkUp > 0.7 ? '' : 'up ') + (posted ? '' : 'post ') + (footC[q] ? '' : 'fq ') + (footC[p] ? '' : 'fp ') + (speed < 0.5 ? '' : 'spd');
       if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? (K.scoot && this.blocked(hf) ? 'scoot' : 'rock') : 'bridge'); this.scoots = 0; }
-      else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
+      else if (this.t > (K.sitT ?? 5)) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
     }
 
@@ -478,7 +521,7 @@ export class GetUp {
     }
     if (this.stage === 'rock') {
       relaxAll(0.3, 6);
-      if (!footC.L || !footC.R) { this.lostT = (this.lostT ?? 0) + dt; if (this.lostT > 0.3) { this.lostT = 0; this.fail('rock', 'sit'); return true; } } else this.lostT = 0;
+      if (!footC.L || !footC.R) { this.lostT = (this.lostT ?? 0) + dt; if (this.lostT > (K.lostT ?? 0.3)) { this.lostT = 0; this.fail('rock', 'sit'); return true; } } else this.lostT = 0;
       if (this.t <= dt + 1e-9) { this.c0 = vflat(com.p); this.h0 = P.pelvis.pos.y; this.handOff = false; }
       const r = guRamp(this.t, K.rockT);
       const hand = this.anchor || handC;

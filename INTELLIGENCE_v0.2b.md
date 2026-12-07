@@ -313,6 +313,22 @@ Half of the falls happen with no attack at all, during approach footwork.
   legs. Compare like with like (deterministic seeds) and read the pictures (tools/frames.mjs).
 - Process: this thread ran ~2 h; docs here and HANDOFF_v0.5c.md are the source of truth.
 
+### 4i. v0.5d lessons (Dec 7; HANDOFF_v0.5d.md)
+- **Look at the distances before tuning probabilities.** No clinch started at first because blows land
+  from 1.4–1.6 m pelvis to pelvis, not the footage's 0.8–0.9 m; the entry limit (1.05 m) was never met.
+- **A grip is a force limit, not a weld.** The grab tore loose in one tick at 380 N while both arms swung;
+  650 N plus a weaker seized arm (a hand on the wrist takes its leverage) holds for seconds. Count slip
+  time, not a single saturated step.
+- **Fast steps are still the enemy.** Quick front-foot steps into the clinch doubled falls (41 vs 24) even
+  with a capture-point gate. Closing distance stays the hard part of every behaviour.
+- **Tag falls by context.** "nearcl"/"clinch" tags showed the extra falls were catch-step chains while
+  reaching, then (after gating on steadiness) mostly takedowns in the clinch, which the footage supports.
+- **Picking the weapon back up has a cost.** Getting up armed fails more (v0.5b, again here); grab it only
+  when it's right by the hand, and leave the rest to a standing pick-up.
+- **Small tolerances matter in staged controllers.** A 0.3 s "foot lost" limit aborted rocks where the
+  foot lifts briefly as the weight comes on; 0.8 s gave +2 of 17 get-ups at no cost.
+- Process: ~2.7 h; this thread's docs are the source of truth.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
