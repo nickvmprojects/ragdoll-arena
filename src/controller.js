@@ -49,7 +49,9 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
+const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
+  // v0.5f footwork (HANDOFF_v0.5f.md): bladed stance kept and recovered after every step
+  landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -303,7 +305,7 @@ export class Controller {
         // Before, the reform step chose by "furthest from the ideal around the centre", often the foot
         // that had just moved, and stepped it straight back (the advance that never got anywhere).
         const fol = this.tune.follow && this.lastDelib && this.lastDelib.age < (this.tune.followWin ?? 1.5) && !this.lastDelib.follow && shapeOff > (this.tune.reformDist ?? 0.08) * hs;
-        if (stagBad && !fol && !(this.tune.advance && wantMove && goalDist > 0.1 * hs)) {
+        if (stagBad && !fol && (stagErr > 0 || !(this.tune.advance && wantMove && goalDist > 0.1 * hs))) {
           // restore the stagger with one foot, the one whose move also suits where the fighter is going:
           // too short and not backing off: the front foot steps out; too short and backing off: the rear
           // foot steps back; too long: the rear foot gathers up (or the front foot comes back if retreating)
