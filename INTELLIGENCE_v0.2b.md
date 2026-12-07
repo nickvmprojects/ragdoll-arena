@@ -348,6 +348,28 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **More activity, more falls.** Attacks ×1.7 and falls ×1.9: per attack about the same. Report both.
 - Process: milestone 1 at ~1.1 h; docs here and HANDOFF_v0.5e.md are the source of truth.
 
+### 4k. v0.5f lessons (Dec 7; HANDOFF_v0.5f.md)
+- **Measure the stance you see, not the one you assume.** `tools/stance_probe.mjs` showed the guard
+  stagger at 0.13-0.16 hs against a 0.22-0.30 spec, and about 20 catch steps per fighter per duel.
+  Sample guard time loosely (standing, no attack); requiring both feet planted picked only the moments
+  when the stance had already collapsed.
+- **A pose IK built from the wanted hip, not the real one, lifts the unloaded foot.** The controller
+  asked for hips 3-4 cm lower than they really were; the IK bent the knee for that lower hip, so a foot
+  just set down by a step rose 1-2 cm off the floor, carried no weight, counted as airborne, and a catch
+  step dragged it back. Fix: pose lightly loaded legs from the real hip height (`tune.ikRealH`).
+  This one change doubled the effect of everything else.
+- **Tolerances hide collapses.** The reform check measured each foot against the ideal around the
+  centre (0.08 hs): a stance at half its stagger has each foot only 0.07 hs off, so it never reformed.
+  Check the stagger itself (`tune.stagTol`).
+- **Choose the stepping foot by intent, not by distance.** "The foot furthest from its ideal place"
+  often picked the foot that had just moved and stepped it straight back. After a step opens the
+  stance, the *other* foot follows (`tune.follow`).
+- **Tried and dropped:** a scripted quick step pair without the weight shift (more catch steps and
+  falls); stiffer or looser weight-shift gates (catch steps doubled); longer steps (stepReach 0.5,
+  more catch steps); walking-gait closing in range (more falls); a hip-sink for the airborne foot (no gain).
+- Process: about 1.3 h. Run-to-run spread on 32 duels is about ±6 falls: compare configs on the same seeds
+  and don't read a 5-fall difference as real.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

@@ -11,17 +11,17 @@ export const STANCES = {
   // so the front foot is light enough to lunge
   sword: {
     lead: 'R',
-    guard: { width: 0.26, stagger: 0.30, depth: 0.85, rearWeight: 0.55, leadToe: 0.1, rearToe: 0.55, lean: 0.06 },
-    braced: { width: 0.32, stagger: 0.30, depth: 0.83, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.5, lean: 0.10 },
-    mobile: { width: 0.24, stagger: 0.26, depth: 0.87, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.5, lean: 0.05 },
+    guard: { width: 0.26, stagger: 0.32, depth: 0.84, rearWeight: 0.42, leadToe: 0.1, rearToe: 0.55, lean: 0.08 },
+    braced: { width: 0.32, stagger: 0.32, depth: 0.82, rearWeight: 0.4, leadToe: 0.15, rearToe: 0.5, lean: 0.10 },
+    mobile: { width: 0.24, stagger: 0.28, depth: 0.86, rearWeight: 0.4, leadToe: 0.1, rearToe: 0.5, lean: 0.07 },
   },
   // flanged mace: power comes from hip rotation, so the off-hand foot leads (like a boxer) and the
   // stance is squarer, wider and lower — rooted, sumo-like, built to take and deliver impacts
   mace: {
     lead: 'L',
-    guard: { width: 0.32, stagger: 0.22, depth: 0.84, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.45, lean: 0.10 },
-    braced: { width: 0.38, stagger: 0.20, depth: 0.82, rearWeight: 0.5, leadToe: 0.35, rearToe: 0.5, lean: 0.14 },
-    mobile: { width: 0.28, stagger: 0.22, depth: 0.86, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.08 },
+    guard: { width: 0.30, stagger: 0.28, depth: 0.82, rearWeight: 0.45, leadToe: 0.25, rearToe: 0.45, lean: 0.12 },
+    braced: { width: 0.36, stagger: 0.26, depth: 0.80, rearWeight: 0.5, leadToe: 0.3, rearToe: 0.5, lean: 0.14 },
+    mobile: { width: 0.28, stagger: 0.26, depth: 0.85, rearWeight: 0.45, leadToe: 0.2, rearToe: 0.4, lean: 0.10 },
   },
   // unarmed (tests, or after losing the weapon): balanced boxing-like stance
   none: {
