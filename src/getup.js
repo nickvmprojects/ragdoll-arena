@@ -432,7 +432,9 @@ export class GetUp {
       const cpF = vdot(vsub(cp, fm), hf), lat = vnorm(vsub(footC.L, footC.R)), cpL = vdot(vsub(cp, fm), lat), halfW = vlen(vsub(footC.L, footC.R)) / 2;
       this.dbg.cpF = cpF; this.dbg.cpL = cpL;
       this.okT = r >= 1 && pel > K.riseH * 0.9 && cpF > -0.08 * hs && cpF < 0.08 * hs && Math.abs(cpL) < halfW && vlen(vflat(com.v)) < 0.12 ? this.okT + dt : 0;
-      if (this.okT > 0.25) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
+      // high enough to stand but tipping off the feet: let the standing balance catch it with a step
+      const tipping = pel > K.riseH * 0.85 && (cpF > 0.1 * hs || cpF < -0.1 * hs || Math.abs(cpL) > halfW + 0.03);
+      if (this.okT > 0.25 || tipping) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
       if (this.t > K.riseT + 3 || pel < 0.25 || trunkUp < 0.3) this.fail('squatRise', 'sit');
       return true;
     }
