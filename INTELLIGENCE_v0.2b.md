@@ -211,8 +211,7 @@ Half of the falls happen with no attack at all, during approach footwork.
   shin form a line, laterally there is no base; shifting the hips sideways over one knee needs both
   knees sharing load by COP (implemented) plus a sideways thigh lean (implemented), and the COM must
   be behind that knee with margin, since the swinging leg moves it forward ~0.06 m. Upright on both
-  knees worked well (sit back toward heels → trunk up → hips up). Code kept in git history
-  (commit after 47452b6 on this branch, file state before the bear/lunge switch).
+  knees worked well (sit back toward heels → trunk up → hips up). That version is kept in `attic/getup_halfkneel.js` (not built).
 - **Hands-and-feet route (bear → step → lunge)** gets further (lunge 2/6) but the COM is far ahead of
   the feet; hands must push it back while staying on the floor.
 - **Bundle scope**: every src file shares one scope in index.html. Two files defining the same
