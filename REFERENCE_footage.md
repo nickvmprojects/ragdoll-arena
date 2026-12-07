@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied six clips (the last in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied seven clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -13,6 +13,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 4 | "Arming sword vs war hammer, realistic non-choreographed..." (172 s, 480p; fight is 1:12 to 2:14) | Plate vs plate, **no shields**, one-handed sword vs a short war hammer. Fixed side camera for long stretches, feet visible. | **Closest to the sim's matchup** (§8) |
 | 5 | "Slow Motion Video of Sword Fight 2016" (154 s, 360p; Dimicator) | Unarmored sword and buckler sparring in slow motion, from a side or oblique view with feet visible. The slow-motion factor isn't stated. | **Blade-on-blade contact** (§9) |
 | 6 | `47099_1` to `_5` (about 17 min in total; Virtual Fechtschule) | Unarmored **one-handed sword without a shield** (side sword or arming sword) HEMA sparring, in masks and jackets. Mostly a fixed side camera with feet visible. Part 1 begins with a long static intro. | **Exactly the sim's sword setup** (§10) |
+| 7 | "MACE ANIMATION SET (Unity Asset Store)" (280 s, 720p) | Game motion-capture or keyframed animations of a single character with no opponent: mace attacks (light, charged, running, jumping, dual), locomotion, hit reactions, death. | **Strike intent and hit-reaction shapes only** (§11) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -130,6 +131,14 @@ The slow-motion factor isn't given, so I measured shapes and order of events, no
 
 **What this adds for the sim:** (a) start the raise or chamber *during* the approach step, not after planting. (b) Give the off-hand a role: a balance counterweight when far, and a grab or shove when close. (c) Sparring is the lower bound on intent, so keep the sim's blows at full force.
 
+## 11. Clip 7: game animation set (full-intent strikes, hit reactions)
+
+Nick's idea: since the sparring is pulled, animations can stand in for *full-intent* strikes. Caveats: the motion is authored for a game, so it's exaggerated, there's no physics, and nothing is hit. Use it for **shapes and phases, not numbers**.
+
+- **Full-intent blows are whole-body.** In the charged overhead (`anim_mace_charged_overhead.jpg`, 1:09), the weapon is raised high behind the head and held for the "charge". The delivery is **a single frame at 6.25 fps (≤0.16 s)**. The **trunk then folds forward about 70 to 80° and the knees drop**, and the follow-through carries the mace head to the ground, **past the target**. Recovery to upright takes about 0.5 s. Light attacks show the same shape at smaller amplitude: hips and shoulders rotate into the blow and the weight shifts onto the front foot.
+- **For the sim:** a committed blow should recruit the trunk and legs (hip rotation, trunk flexion, a front-knee drop) and keep driving *through* the contact, not stop at the target. The cost is a 0.3 to 0.5 s recovery in which the striker is open. This pairs with the sticky contact in §4 and §9: energy goes into the target, not back into the striker.
+- **Medium hit reactions** (`anim_hit_reactions.jpg`, around 2:40). Each is directional (front, back, left, right). The trunk jack-knifes or twists away from the blow, there's **one catch-step**, and the character is back in guard in about **0.8 to 1.2 s**. They don't fall. The death animation is a straight collapse. This matches the "stagger, catch-step, recover" behaviour the balance controller should aim for on a non-lethal hit.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -146,4 +155,6 @@ The slow-motion factor isn't given, so I measured shapes and order of events, no
 - `docs/refs/sidesword_measure_exchanges.jpg`: clip 6 part 2, 0 to 16 s at 2 fps. Measure distance, bursts of exchange, separation.
 - `docs/refs/sidesword_cut_timing.jpg`: clip 6 part 2, 5.4 to 7.0 s at 12.5 fps. Approach steps, a raise during the step, the cut, then the counter.
 - `docs/refs/sidesword_grapple_overview.jpg`: clip 6 part 4, overview every 3 s. Close-range grabs of the sword arm.
+- `docs/refs/anim_mace_charged_overhead.jpg`: clip 7, 1:09 to 1:11.4 at 6.25 fps. Held raise, an instant slam, trunk fold and follow-through to the ground.
+- `docs/refs/anim_hit_reactions.jpg`: clip 7, 2:40 to 2:47 at 2.5 fps. A death collapse, then medium hit reactions (trunk fold, catch-step, recover).
 - `docs/refs/longsword_vs_scutum.jpg`: clip 3, t = 31 to 34 s. Longsword waiting distance and point-first attacks on the shield.
