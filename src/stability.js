@@ -63,7 +63,8 @@ export function applyStability(f, dt) {
   if (ga) {
     for (const [name, w] of [['pelvis', 0.5], ['chest', 0.5]]) {
       const b = f.body.parts[name];
-      let e = qtoRotVec(qmul(ga.q, qconj(b.q)));
+      const qT = name === 'chest' && ga.qc ? ga.qc : ga.q; // the stage may aim the chest apart from the pelvis
+      let e = qtoRotVec(qmul(qT, qconj(b.q)));
       e = v3(e.x, 0, e.z); // no help turning about the vertical
       const mag = vlen(e), err = Math.max(0, mag - K.deadband);
       const axis = mag > 1e-6 ? vscale(e, 1 / mag) : v3();

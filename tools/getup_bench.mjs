@@ -3,8 +3,8 @@
 // Each seed: Urist knocked onto his back (shoved from the front) and Domas onto his front (from behind).
 import { SCENARIOS } from '../src/scenarios.js';
 const nSeeds = +(process.argv[2] || 3), imp = +(process.argv[3] || 150), T = +(process.env.SECS || 30);
-const ORDER = ['lie', 'roll', 'hands', 'push', 'quad', 'toes', 'bear', 'step', 'lunge'];
-let stood = 0, runs = 0;
+const ORDER = ['lie', 'roll', 'sit', 'bridge', 'sweep', 'kneel', 'rise'];
+let stood = 0, runs = 0; const failsBy = {};
 const t0 = Date.now();
 for (let seed = 1; seed <= nSeeds; seed++) {
   for (const [who, ang, label] of [[0, 0, 'onto back'], [1, 180, 'onto front']]) {
@@ -17,7 +17,9 @@ for (let seed = 1; seed <= nSeeds; seed++) {
       else if (f.getUps && standT == null) standT = A.time;
     }
     runs++; if (f.getUps) stood++;
+    for (const x of f.ctrl.getUp.failLog || []) failsBy[x] = (failsBy[x] || 0) + 1;
     console.log(`seed ${seed} ${f.name} ${label}: furthest ${ORDER[best] ?? '-'}, ${f.getUps ? `stood up at ${standT.toFixed(1)} s` : 'never stood'}, final ${f.down ? 'down' : 'standing'}, stamina ${f.stamina.toFixed(2)}`);
   }
 }
+console.log('fails by stage', JSON.stringify(failsBy));
 console.log(`stood ${stood}/${runs} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
