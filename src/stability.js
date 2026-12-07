@@ -36,6 +36,8 @@ export function stabilityLevel(f) {
   let s = f.fatigueScale ?? 1;
   if (f.health) for (const [k, w] of Object.entries(WOUND_PARTS)) { const p = f.health.parts[k]; if (p) s *= 1 - w * partSeverity(p); }
   s *= 1 - clamp(f.stagger ?? 0, 0, 1);
+  if (f.injury) { s *= f.injury.global ?? 1; if (f.injury.daze > 0) s *= 0.3; } // pain, blood loss, a dazing blow to the head
+  if (f.out) s = 0;
   return clamp(s, 0, 1);
 }
 

@@ -47,6 +47,9 @@ export class GetUp {
     kr: 500, kw: 60,   // hip moment holding the pelvis orientation (N·m/rad, N·m·s/rad)
     postureShare: 0.7, // share of a supporting muscle's strength left for its pose motor
     rollAssist: 0.6,   // share of the core assist allowed while rolling over
+    rollFree: false,   // armed: the first roll pushes with the free hand
+    tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
+    breathMax: 8,
     restPerTry: 0.6,   // s of extra rest per failed try
     sitBack: 0.45,     // rad the trunk leans back while sitting
     handBack: 0.20,    // post hand: this far behind the hips (× hs) ...
@@ -246,8 +249,12 @@ export class GetUp {
     // ---------------- lie still
     if (this.stage === 'lie' || !can) {
       relaxAll();
-      if (can && this.t > K.lie + this.rest && speed < 0.6) {
+      // winded or exhausted: catch some breath first (trying on empty muscles only thrashes about)
+      const breath = f.stamina >= (K.tryStam ?? 0) || this.t > K.lie + this.rest + (K.breathMax ?? 8);
+      if (can && breath && this.t > K.lie + this.rest && speed < 0.6) {
         this.heading = null; this.anchor = null;
+        // face down: roll over pushing with the free hand (the weapon hand can't push the floor)
+        if (chestFront.y < -0.35 && this.tries === 0 && K.rollFree && f.weapon && !f.weapon.dropped) this.rollDir = -1;
         this.next(chestFront.y < -0.35 ? 'roll' : 'sit');
       }
       return true;
