@@ -730,9 +730,13 @@ const STANCES = {
   },
 };
 
+// bending down to pick a weapon up off the floor: wide, low, leaning over (any weapon set)
+const PICKUP = { width: 0.36, stagger: 0.30, depth: 0.40, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.6 };
 function stanceFor(fighter, variant = 'guard') {
   const set = STANCES[fighter.weapon && !fighter.weapon.dropped ? fighter.weapon.kind : 'none'];
-  return { ...set[variant], lead: set.lead, variant };
+  // a fighter who lost the weapon keeps his usual lead foot (switching it forces steps at once)
+  const lead = fighter.weapon ? STANCES[fighter.weapon.kind].lead : set.lead;
+  return { ...(variant === 'pickup' ? PICKUP : set[variant]), lead, variant };
 }
 
 // ===== balance.js =====
@@ -956,6 +960,7 @@ class GetUp {
     rollFree: false,
     rollPush: 4,       // roll: the pushing hand lifts up to this many chest weights (capped by the arm's strength; 0.5 stalled face down)
     fistPost: false,
+    twoHandUnarmed: false, // no weapon in hand: prop on both hands while sitting up
     twoHand: false,
     carry: true, 
     leanBoost: 1.0,     // rock: extra forward lean (tan) available when the crouch is stuck on the heels
@@ -974,6 +979,7 @@ class GetUp {
     fixShare: 0,
     foldKnee: 2.2,     // knee bend of the folded legs (sitting, feet drawn in)
     feetIn: 0.0,       // sit → rock only with the feet's middle at most this far ahead of the COM (× hs; 0 = off)
+    scoot: false, scootT: 1.6, scootStep: 0.1, scootLift: 0.02, scootMax: 5, scootClear: 1.0, // crab-walk back away from a foe in front of the feet
     route: 'squat',    // 'squat': post hand + both feet, rock forward into a crouch; 'sweep': the leg-sweep version
     rockT: 1.8,        // s to rock forward over the feet
     squatH: 0.48,      // pelvis height in the crouch (× hs)
@@ -1004,6 +1010,17 @@ class GetUp {
   next(stage) { this.k0 = null; this.stage = stage; this.t = 0; this.stageStart = this.f.world.time; this.okT = 0; }
 
   // ---------------------------------------------------------------- helpers
+  // the foe's body is where the crouch and the rise will go: in front of my hips, toward my feet
+  blocked(hf) {
+    const f = this.f, o = f.opponent, hs = f.body.hs;
+    if (!o || !o.body) return false;
+    const hips = vflat(f.body.parts.pelvis.pos), l = v3(-hf.z, 0, hf.x);
+    for (const b of Object.values(o.body.parts)) {
+      const d = vsub(vflat(b.pos), hips), a = vdot(d, hf), c = Math.abs(vdot(d, l));
+      if (a > 0.1 * hs && a < GetUp.K.scootClear * hs && c < 0.4 * hs && b.pos.y < 1.2 * hs) return true;
+    }
+    return false;
+  }
   // the average point where a body part touches the floor (null if it doesn't)
   groundPoint(part) {
     let n = 0, p = v3();
@@ -1289,8 +1306,9 @@ class GetUp {
       postArm(reach, 0.9);
       // both hands (K.twoHand): the weapon hand props on its fist too, behind and beside the other hip,
       // so the push is symmetric and the trunk doesn't tip over onto the weapon side
-      const fistC = K.twoHand && fold < 1 ? this.groundPoint(P[`hand${q}`]) : null;
-      if (K.twoHand && fold < 1) postArm(vadd(hipsXZ, vadd(vscale(hf, -K.handBack * hs), vscale(pl, -K.handSide * hs))), 0.9, q);
+      const twoH = K.twoHand || (!armed && K.twoHandUnarmed);
+      const fistC = twoH && fold < 1 ? this.groundPoint(P[`hand${q}`]) : null;
+      if (twoH && fold < 1) postArm(vadd(hipsXZ, vadd(vscale(hf, -K.handBack * hs), vscale(pl, -K.handSide * hs))), 0.9, q);
       else carry(q);
       // the hand pushes the chest up (it carries part of the upper body)
       if (handC && (rp < 0 || rp > 0.7)) {
@@ -1309,7 +1327,7 @@ class GetUp {
       const feetAhead = footC.L && footC.R ? vdot(vsub(vscale(vadd(footC.L, footC.R), 0.5), vflat(com.p)), hf) : 9;
       this.dbg.feetAhead = feetAhead;
       this.dbg.why = (rp > 1.0 ? '' : 'rp ') + (trunkUp > 0.7 ? '' : 'up ') + (posted ? '' : 'post ') + (footC[q] ? '' : 'fq ') + (footC[p] ? '' : 'fp ') + (speed < 0.5 ? '' : 'spd');
-      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
+      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? (K.scoot && this.blocked(hf) ? 'scoot' : 'rock') : 'bridge'); this.scoots = 0; }
       else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
     }
@@ -1324,6 +1342,50 @@ class GetUp {
         this.poseSide(`knee${s_}`, 0, 0, 0.3); this.poseSide(`ankle${s_}`, 0, 0, 0.3);
       }
     };
+    // ---------------- scoot: the foe stands where the crouch would go (in front of the feet). Hand and
+    // feet lift the hips a little and shift them back toward the hand, the seat goes down, the feet are
+    // drawn in and the hand posts again further back (a crab walk backwards), until there is room
+    if (this.stage === 'scoot') {
+      relaxAll(0.3, 6);
+      const T = K.scootT, ph = this.t;
+      if (ph <= dt + 1e-9) { this.c0 = vflat(com.p); this.h0 = P.pelvis.pos.y; this.anchor = handC || this.anchor; }
+      this.pose('lowerBack', guRv(0.1), 0.8, 8); this.pose('upperBack', guRv(0.1), 0.8, 8); this.pose('neck', guRv(0.2), 0.6, 8);
+      carry(q);
+      const fl = ['L', 'R'].filter((x) => footC[x]);
+      const sitQ = lean(K.sitBack * 0.8, 0.15);
+      this.assist = { q: sitQ, share: 1 };
+      if (ph < 0.75 * T) {
+        // lift and shift: hips up a few cm and back toward the hand
+        const r = guRamp(ph, 0.6 * T);
+        postArm(this.anchor || handC || handSpot(), 1);
+        feetLegs(fl);
+        const goal = vadd(this.c0, vscale(hf, -K.scootStep * hs * r));
+        const sups = fl.map((s_) => ({ c: this.solePoint(P[`foot${s_}`], vflat(com.p)), chain: GU_LEG(s_) }));
+        if (handC) sups.push({ c: handC, chain: GU_ARM(p), min: 0.2 });
+        if (sups.length >= 2) {
+          const F = this.vforce(com.m * 0.85, P.pelvis, this.h0 + K.scootLift * hs * Math.sin(Math.PI * Math.min(1, ph / (0.75 * T))), goal, com);
+          this.share(sups, F, com);
+        }
+      } else {
+        // seat down, feet drawn in (unloaded, they slide), hand lifts and posts again behind the hips
+        const u2 = ph - 0.75 * T;
+        for (const s_ of [p, q]) {
+          const o_ = s_ === p ? 1 : -1;
+          this.pose(`hip${s_}`, guRv(-1.5, 0, K.plantOut * o_ * op), 0.5, 6); this.pose(`knee${s_}`, guRv(K.foldKnee), 0.6, 6); this.pose(`ankle${s_}`, guRv(-0.2), 0.5, 6);
+        }
+        const spot = handSpot();
+        postArm(u2 < 0.3 ? vadd(spot, v3(0, 0.15, 0)) : vadd(spot, v3(0, -0.06, 0)), 0.9);
+        if (u2 > 0.3 && handC) this.anchor = handC;
+      }
+      this.dbg.scoots = this.scoots;
+      if (ph > T) {
+        this.scoots++;
+        if (trunkUp < 0.55) { this.fail('scoot', 'sit'); return true; }
+        if (!this.blocked(hf) || this.scoots >= K.scootMax) { if (handC && footC.L && footC.R) this.next('rock'); else this.next('sit'); }
+        else { this.t = 0; }
+      }
+      return true;
+    }
     if (this.stage === 'rock') {
       relaxAll(0.3, 6);
       if (!footC.L || !footC.R) { this.lostT = (this.lostT ?? 0) + dt; if (this.lostT > 0.3) { this.lostT = 0; this.fail('rock', 'sit'); return true; } } else this.lostT = 0;
@@ -1593,6 +1655,7 @@ if (typeof process !== 'undefined' && process.env && process.env.GETUP) Object.a
 
 
 
+
 const G = 9.81;
 const smooth = (s) => s * s * (3 - 2 * s);
 const yawOf = (q) => { const f = qrot(q, v3(0, 0, 1)); return Math.atan2(f.x, f.z); };
@@ -1700,12 +1763,13 @@ class Controller {
 
     // ---------------------------------------------------------------- fallen?
     this.riseGrace -= dt;
-    const fallen = this.riseGrace > 0 ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
+    const fallen = this.riseGrace > 0 || (f.brain && f.brain.picking) ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
     if (!f.down && (fallen || f.out)) {
       f.down = true; f.downTime = f.world.time; f.falls = (f.falls ?? 0) + 1;
       this.mode = 'stand'; this.swing = null; this.pending = null; this.requestKick = null; this.queue = []; this.unweight = null; this.wpS = null;
       this.getUp.reset();
       if (f.brain) f.brain.action = null;
+      if (f.weapon && !f.weapon.dropped && (DROP.chance >= 1 || (f.brain && f.brain.rng() < DROP.chance))) dropWeapon(f);
       f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: f.out ? `${f.name} collapses.` : `${f.name} falls over.`, cls: 'warn' });
     }
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
@@ -2337,13 +2401,49 @@ function makeWeapon(world, fighter, kind) {
   const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);
-  return { kind, def, bodies, grip, weld, holder: fighter };
+  return { kind, def, bodies, grip, weld, holder: fighter, gripLb: grip.lb, gripOpts: { maxTorque: grip.maxTorque, kp: 40, passiveTorque: 4, limits: grip.limits } };
+}
+
+// ------------------------------------------------------------------ dropping and picking up
+// Nick (Dec 7): a fighter who falls over loses the weapon and fights on barehanded until he gets it
+// back. DROP.chance: share of falls that make the hand let go (1 = every fall).
+const DROP = { chance: 1, fetchD: 4.0, safeD: 1.4, grabD: 0.12, alignT: 0.6 };
+if (typeof process !== 'undefined' && process.env && process.env.DROP) Object.assign(DROP, JSON.parse(process.env.DROP));
+const gripPoint = (w) => w.bodies[0].worldPoint(w.gripLb);
+function dropWeapon(f) {
+  const w = f.weapon;
+  if (!w || w.dropped) return false;
+  f.world.removeJoint(w.grip);
+  w.dropped = true; w.selfOn = false; w.dropT = f.world.time;
+  for (const b of w.bodies) b.group = 5000 + f.body.parts.handR.group; // a loose object: it collides with everyone
+  f.events.push({ t: f.world.time, type: 'drop', who: f.name, text: `${f.name} loses his grip on the ${w.def.short}.`, cls: 'warn' });
+  return true;
+}
+// the hand closes on the grip: a new grip joint at the weapon's handle; the hand muscles then turn the
+// weapon into line over ~alignT s (no limits until it is inside the usual cone, so nothing snaps)
+function regrip(f) {
+  const w = f.weapon, hand = f.body.parts.handR;
+  const g = new Joint(hand, w.bodies[0], gripPoint(w), { name: 'grip', ...w.gripOpts, limits: undefined });
+  g.la = v3(0, 0, 0); g.lb = w.gripLb; g.qRest = { x: 0, y: 0, z: 0, w: 1 };
+  g.target = { x: 0, y: 0, z: 0, w: 1 }; g.maxTorque = w.gripOpts.maxTorque * 0.5;
+  f.world.addJoint(g);
+  w.grip = g; w.dropped = false; w.regripT = f.world.time;
+  for (const b of w.bodies) b.group = hand.group; // self-collision comes back once clear (weaponSelfCollide)
+  f.events.push({ t: f.world.time, type: 'pickup', who: f.name, text: `${f.name} picks up his ${w.def.short}.`, cls: 'sys' });
+}
+// after a re-grip: limits on once the weapon sits inside the cone, then full strength
+function settleGrip(f) {
+  const w = f.weapon;
+  if (!w || w.dropped || w.regripT == null) return;
+  const rv = qtoRotVec(w.grip.relRot()), ang = vlen(rv), lim = w.gripOpts.limits;
+  if (!w.grip.limits && lim && ang < lim.x[1] * 0.9) { w.grip.limits = lim; w.grip.maxTorque = w.gripOpts.maxTorque; w.regripT = null; }
+  else if (f.world.time - w.regripT > 3) { w.grip.maxTorque = w.gripOpts.maxTorque; }
 }
 
 // ------------------------------------------------------------------ arm IK
 // Places the wrist at W with the elbow bulging toward `bulge`, then orients the hand so the
 // weapon points along `blade` with its true edge facing `edge`. Returns world orientations.
-function armIK(S, W, bulge, blade, edge, L1, L2) {
+function armIK(S, W, bulge, blade, edge, L1, L2, wristLim = null, edgeW = 0, mem = null) {
   const d = vsub(W, S);
   let D = vlen(d);
   const dir = D > 1e-6 ? vscale(d, 1 / D) : v3(0, -1, 0);
@@ -2368,13 +2468,30 @@ function armIK(S, W, bulge, blade, edge, L1, L2) {
   const want = orth(blade, Yf);
   let tw = 0;
   if (want) tw = clamp(Math.atan2(vdot(vcross(Zf0, want), Yf), vdot(Zf0, want)), -1.2, 1.2);
-  const Zf = vadd(vscale(Zf0, Math.cos(tw)), vscale(vcross(Yf, Zf0), Math.sin(tw)));
-  const foreQ = qfromBasis(vcross(Yf, Zf), Yf, Zf);
+  const foreAt = (t) => { const Zf = vadd(vscale(Zf0, Math.cos(t)), vscale(vcross(Yf, Zf0), Math.sin(t))); return qfromBasis(vcross(Yf, Zf), Yf, Zf); };
   const handQ = (() => {
     const Zh = vnorm(blade);
     const Yh = orth(vscale(edge, -1), Zh) || orth(Yf, Zh) || v3(0, 1, 0);
     return qfromBasis(vcross(Yh, Zh), Yh, Zh);
   })();
+  // edge-aware pronation: the wrist can barely roll the blade about its own length (it only flexes
+  // and deviates), so the edge comes from the forearm's twist. Pick the twist whose wrist-limited hand
+  // pose best matches both the blade direction and the edge (Brain.edgeIK; 0 = old blade-only twist).
+  if (wristLim && edgeW > 0) {
+    const Zd = qrot(handQ, v3(0, 0, 1)), Yd = qrot(handQ, v3(0, 1, 0));
+    let best = Infinity, bt = tw;
+    for (let i = 0; i <= 24; i++) {
+      const t = -1.2 + 0.1 * i, fq = foreAt(t);
+      const rv = qtoRotVec(qmul(qconj(fq), handQ)), L = wristLim;
+      const hq = qmul(fq, qfromRotVec(v3(clamp(rv.x, L.x[0] * 0.92, L.x[1] * 0.92), clamp(rv.y, L.y[0] * 0.92, L.y[1] * 0.92), clamp(rv.z, L.z[0] * 0.92, L.z[1] * 0.92))));
+      const eb = 1 - vdot(qrot(hq, v3(0, 0, 1)), Zd), ee = 1 - vdot(qrot(hq, v3(0, 1, 0)), Yd);
+      const cost = eb + edgeW * ee + 0.02 * (t - tw) * (t - tw) + (mem && mem.tw != null ? (Brain.edgeHold ?? 0.1) * (t - mem.tw) * (t - mem.tw) : 0);
+      if (cost < best) { best = cost; bt = t; }
+    }
+    tw = bt;
+    if (mem) mem.tw = tw;
+  }
+  const foreQ = foreAt(tw);
   return { upperQ, foreQ, handQ, E };
 }
 
@@ -2396,9 +2513,9 @@ const ATTACKS = {
   backhand: { label: 'swings back at', kind: 'swing', plane: 'backhand', weapons: ['sword', 'mace'], range: [0.75, 1.25], windup: 0.36, strike: 0.22, follow: 0.2, recover: 0.32, cost: 0.05, aim: ['head', 'chest', 'upperArmR'] },
   legcut: { label: 'cuts low at', kind: 'swing', plane: 'low', weapons: ['sword'], range: [0.75, 1.25], windup: 0.4, strike: 0.24, follow: 0.22, recover: 0.36, cost: 0.06, aim: ['thighL', 'thighR', 'shinL'] },
   thrust: { label: 'thrusts at', kind: 'thrust', weapons: ['sword'], range: [0.7, 1.35], windup: 0.3, strike: 0.2, follow: 0.12, recover: 0.3, cost: 0.05, aim: ['chest', 'abdomen', 'head'] },
-  jab: { label: 'punches at', kind: 'jab', weapons: ['sword', 'mace'], range: [0.5, 0.8], windup: 0.15, strike: 0.15, follow: 0.05, recover: 0.2, cost: 0.03, aim: ['head', 'chest'] },
-  shove: { label: 'shoves', kind: 'shove', weapons: ['sword', 'mace'], range: [0.5, 0.85], windup: 0.22, strike: 0.25, follow: 0.1, recover: 0.3, cost: 0.06, aim: ['chest'] },
-  kick: { label: 'kicks at', kind: 'kick', weapons: ['sword', 'mace'], range: [0.5, 1.0], windup: 0.2, strike: 0.25, follow: 0.1, recover: 0.4, cost: 0.08, aim: ['abdomen', 'thighL'] },
+  jab: { label: 'punches at', kind: 'jab', weapons: ['sword', 'mace', 'none'], range: [0.5, 0.8], windup: 0.15, strike: 0.15, follow: 0.05, recover: 0.2, cost: 0.03, aim: ['head', 'chest'] },
+  shove: { label: 'shoves', kind: 'shove', weapons: ['sword', 'mace', 'none'], range: [0.5, 0.85], windup: 0.22, strike: 0.25, follow: 0.1, recover: 0.3, cost: 0.06, aim: ['chest'] },
+  kick: { label: 'kicks at', kind: 'kick', weapons: ['sword', 'mace', 'none'], range: [0.5, 1.0], windup: 0.2, strike: 0.25, follow: 0.1, recover: 0.4, cost: 0.08, aim: ['abdomen', 'thighL'] },
 };
 const PART_NAMES = {
   pelvis: 'lower body', abdomen: 'belly', chest: 'upper body', head: 'head',
@@ -2410,6 +2527,10 @@ const PART_NAMES = {
 // ------------------------------------------------------------------ the brain
 class Brain {
   static recoverAt = 'recover';
+  // the weapon in hand (null once dropped)
+  get W() { const w = this.f.weapon; return w && !w.dropped ? w : null; }
+  get wk() { const w = this.W; return w ? w.kind : 'none'; }
+  get reach() { const w = this.W; return 0.55 * this.f.body.hs + (w ? w.def.length * 0.75 : 0.2); }
   constructor(fighter, rng) {
     this.f = fighter; this.rng = rng;
     this.action = null;      // current attack/defence being attempted
@@ -2421,7 +2542,6 @@ class Brain {
     this.attacks = 0;
     const hs = fighter.body.hs;
     this.L1 = 0.27 * hs; this.L2 = 0.26 * hs;
-    this.reach = 0.55 * hs + (fighter.weapon ? fighter.weapon.def.length * 0.75 : 0.2);
   }
 
   // ---------------------------------------------------------------- measure (distance)
@@ -2431,7 +2551,7 @@ class Brain {
   // of a mace), not the hilt. The step that starts the attack (a lunge with the front foot) covers
   // the last part of the distance, so attacks are launched from just out of reach.
   strikeD(name, downed = false) {
-    const a = ATTACKS[name], hs = this.f.body.hs, w = this.f.weapon;
+    const a = ATTACKS[name], hs = this.f.body.hs, w = this.W;
     let d;
     if (a.kind === 'swing') d = (Brain.swingR ?? 0.41) * hs + (w ? w.def.sweet : 0.2);
     else if (a.kind === 'thrust') d = 0.6 * hs + (w ? w.def.length * 0.85 : 0.2);
@@ -2444,7 +2564,8 @@ class Brain {
   weaponAttack(a) { return a.kind === 'swing' || a.kind === 'thrust'; }
   // the farthest distance from which I can land a weapon blow (with the lunge)
   threat() {
-    const w = this.f.weapon; if (!w) return 0.9;
+    const w = this.W; if (!w) return 0.9;
+    if (this._threat == null || this._threatW !== w) this._threatW = w, this._threat = null;
     if (this._threat == null) this._threat = Math.max(...Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(w.kind) && this.weaponAttack(a)).map(([n]) => this.strikeD(n))) + this.lungeMax();
     return this._threat;
   }
@@ -2464,13 +2585,22 @@ class Brain {
     const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
     this.dist = dist;
     if (Brain.spacing === false) return this.intentOld(dt, opp, me, dist, dir);
+    if (this.fetch) {
+      // stand beside the weapon, a little behind and to its left, so the right hand reaches it
+      const gp = vflat(gripPoint(f.weapon)), hs = f.body.hs, yaw = ctrl.yaw;
+      const fw = v3(Math.sin(yaw), 0, Math.cos(yaw)), lf = v3(Math.cos(yaw), 0, -Math.sin(yaw));
+      ctrl.goal = vadd(gp, vadd(vscale(fw, -(Brain.fetchBack ?? 0.22) * hs), vscale(lf, (Brain.fetchSide ?? 0.2) * hs)));
+      ctrl.closing = false; ctrl.speedBoost = 1;
+      if (ctrl.riseGrace > -(Brain.fetchSettle ?? 0.5)) ctrl.goal = null; // just up: find the feet first
+      return opp;
+    }
     // everything is decided in shoulder-to-target distance, then turned into a pelvis goal
     const aim = this.plan ? this.plan.aim : 'chest';
     const dAim = this.distToAim(opp, aim);
     let wantD = this.waitD(opp), closing = false;
     // hold ground: a foe walking into my reach is not a reason to back away (that kept the mace out
     // forever); only back off when inside my own shortest blow, or when retreating
-    if ((Brain.holdGround ?? true) && !this.plan && !opp.down && dAim < wantD) wantD = Math.max(dAim, this.strikeD(this.f.weapon && this.f.weapon.kind === 'mace' ? 'overhead' : 'thrust') - 0.1 * f.body.hs);
+    if ((Brain.holdGround ?? true) && !this.plan && !opp.down && dAim < wantD) wantD = Math.max(dAim, this.strikeD(this.wk === 'mace' ? 'overhead' : this.wk === 'none' ? 'jab' : 'thrust') - 0.1 * f.body.hs);
     if (this.plan) {
       const pa = ATTACKS[this.plan.name];
       if (this.weaponAttack(pa)) {
@@ -2480,6 +2610,11 @@ class Brain {
       closing = !this.inRange && dAim > wantD + 0.1;
     }
     if (this.action && this.action.phase !== 'recover') wantD = dAim; // hold position mid-attack
+    // winded (just up off the floor, or worn out): stand and catch breath instead of walking about;
+    // a step on empty muscles is how fighters fell again a second after getting up
+    if (f.stamina < (Brain.windedStam ?? 0.12) && !this.action && !this.fetch) { this.winded = true; }
+    else if (f.stamina > (Brain.windedStam ?? 0.12) + 0.08) this.winded = false;
+    if (this.winded && !this.action) { ctrl.goal = null; ctrl.closing = false; ctrl.speedBoost = 1; return opp; }
     if (this.retreat > 0) { wantD = this.waitD(opp) + 0.2; this.retreat -= dt; }
     let want = dist - dAim + wantD;
     want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
@@ -2523,8 +2658,24 @@ class Brain {
     const threat = oa && ['shove', 'kick'].includes(oa.def.kind) && oa.phase !== 'recover';
     const charging = opp.brain && opp.brain.plan && opp.brain.plan.charge;
     this.stanceVariant = threat || charging ? 'braced' : (this.plan && this.dist > ATTACKS[this.plan.name].range[1] + 0.3) || this.retreat > 0 ? 'mobile' : 'guard';
+    // lost weapon: go and get it back when the foe isn't standing over it
+    this.fetch = false; this.picking = false;
+    if (!this.W && f.weapon && f.weapon.dropped && Brain.fetch === true && !this.action) {
+      const gp = gripPoint(f.weapon), me = vflat(f.body.parts.pelvis.pos), hs = f.body.hs;
+      const dMe = vlen(vsub(vflat(gp), me));
+      const dOpp = opp && !opp.out && !opp.down ? vlen(vsub(vflat(gp), vflat(opp.body.parts.pelvis.pos))) : 9;
+      if (dMe < DROP.fetchD && dOpp > DROP.safeD * (this.fetchOn ? 0.8 : 1)) {
+        this.fetch = this.fetchOn = true; this.plan = null;
+        const c = f.ctrl.debug.support ? vlen(vsub(vflat(gp), f.ctrl.debug.support)) : dMe;
+        this.pickOn = c < (this.pickOn ? 0.8 : 0.55) * hs;
+        this.picking = this.pickOn;
+        this.fetchT = (this.fetchT ?? 0) + dt;
+        if (f.world.time - (f.weapon.dropT ?? 0) > 1 && vlen(vsub(f.body.parts.handR.pos, gp)) < DROP.grabD) { regrip(f); this.fetch = this.fetchOn = this.picking = false; this.fetchT = 0; this._threat = null; }
+      } else this.fetchOn = false;
+    }
+    if (this.fetch) this.stanceVariant = this.picking ? 'pickup' : 'guard';
     this.driveBody();
-    if (this.action || tired) return;
+    if (this.action || tired || this.fetch) return;
     if (f.injury && f.injury.daze > 0) { this.plan = null; return; } // dazed: no attacks for a moment
     if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
     // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
@@ -2540,7 +2691,7 @@ class Brain {
       const open = (oa2 && (oa2.phase === 'follow' || oa2.phase === 'recover')) || (!oa2 && ob.cooldown > 0.35 && ob.sinceAction < 0.6);
       this.waitOpen = (this.waitOpen ?? 0) + dt;
       if (open && this.cooldown < 0.6) {
-        const name = f.weapon.kind === 'mace' ? (this.rng() < 0.6 ? 'overhead' : 'diagonal') : 'thrust';
+        const name = this.wk === 'mace' ? (this.rng() < 0.6 ? 'overhead' : 'diagonal') : this.wk === 'none' ? (this.rng() < 0.5 ? 'shove' : 'kick') : 'thrust';
         this.plan = { name, charge: false, rush: true, aim: this.rng.pick(ATTACKS[name].aim) };
         this.planTime = 0; this.inRange = false; this.waitOpen = 0; this.cooldown = 0;
       } else if (this.waitOpen < (Brain.openWait ?? 4)) return;
@@ -2549,10 +2700,10 @@ class Brain {
       this.waitOpen = 0;
       // pick an attack: weighted by what suits the weapon and the distance
       // a downed foe: blows that can reach the floor (overhead, a downward hack, a stab)
-      const opts = Object.entries(ATTACKS).filter(([n, a]) => a.weapons.includes(f.weapon.kind) && (!opp.down || Brain.spacing === false || ['overhead', 'diagonal', 'thrust'].includes(n)));
+      const opts = Object.entries(ATTACKS).filter(([n, a]) => a.weapons.includes(this.wk) && (!opp.down || Brain.spacing === false || ['overhead', 'diagonal', 'thrust'].includes(n) || (this.wk === 'none' && n === 'kick')));
       const w = opts.map(([name, a]) => {
         let k = 1;
-        if (a.kind === 'swing') k = 3; if (name === 'overhead' && f.weapon.kind === 'mace') k = 4;
+        if (a.kind === 'swing') k = 3; if (name === 'overhead' && this.wk === 'mace') k = 4;
         if (name === 'thrust') k = 3;
         if (a.kind === 'kick') k = 0.6; if (a.kind === 'jab') k = 0.7;
         if (a.kind === 'shove') k = opp.ctrl.debug.cpOut > 0 || opp.ctrl.mode === 'step' ? 2 : 0.5;
@@ -2575,10 +2726,13 @@ class Brain {
     if (this.plan && Brain.spacing !== false) {
       this.planTime += dt;
       const a = ATTACKS[this.plan.name];
-      const d = this.distToAim(opp, this.plan.aim);
+      // a stomp/kick at a foe on the floor: measured along the floor from my hips
+      const lowKick = opp.down && !this.weaponAttack(a);
+      const d = lowKick ? vlen(vsub(vflat(opp.body.parts[this.plan.aim].pos), vflat(f.body.parts.pelvis.pos))) : this.distToAim(opp, this.plan.aim);
       let lo, hi;
       // too close for the sweet spot: a shortened blow (hand nearer the body, elbow bent) still lands it, down to rMin of the arm's reach
       if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.lungeMax()); }
+      else if (lowKick) { lo = 0.3 * f.body.hs; hi = 0.95 * f.body.hs; }
       else { lo = a.range[0] - 0.15; hi = a.range[1]; }
       if (this.plan.charge) hi += 0.35;
       if (this.planTime > (this.plan.rush ? (Brain.rushTimeout ?? 3) : (Brain.planTimeout ?? 6))) this.plan = null;
@@ -2678,7 +2832,12 @@ class Brain {
     leftHand = { W: vadd(SL, vadd(vadd(vscale(fwd, 0.28 * hs), vscale(up, -0.08 * hs)), vscale(left, -0.06 * hs))), blade: vnorm(vadd(fwd, vscale(up, 0.3))), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.5)) };
     // mace: held chambered over the shoulder, head behind the neck (reference footage, Dec 7): the guard
     // is the wind-up, so the blow comes from there in ~0.2 s instead of a telegraphed swing
-    if (f.weapon && !f.weapon.dropped && f.weapon.kind === 'mace' && (Brain.maceChamber ?? true)) right = this.chamberPose(SR, tgt, up, left, hs);
+    if (this.wk === 'mace' && (Brain.maceChamber ?? true)) right = this.chamberPose(SR, tgt, up, left, hs);
+    if (this.picking && f.weapon && f.weapon.dropped) {
+      const gp = gripPoint(f.weapon);
+      right = { W: vadd(gp, vscale(up, 0.02)), blade: vnorm(vsub(gp, SR)), edge: fwd, bulge: vadd(vscale(left, -1), vscale(up, -0.3)) };
+      bend = Brain.pickBend ?? 1.3;
+    }
 
     if (act) {
       const d = act.def, ag = act.ag;
@@ -2693,7 +2852,7 @@ class Brain {
       const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
       const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
       // from the mace's chamber the overhead and diagonal blows need almost no wind-up
-      const ch = f.weapon && f.weapon.kind === 'mace' && (Brain.maceChamber ?? true) && d.kind === 'swing' ? (['overhead', 'diagonal'].includes(d.plane) ? (Brain.chamberWindup ?? 0.25) : (Brain.chamberWindupOther ?? 0.7)) : 1;
+      const ch = this.wk === 'mace' && (Brain.maceChamber ?? true) && d.kind === 'swing' ? (['overhead', 'diagonal'].includes(d.plane) ? (Brain.chamberWindup ?? 0.25) : (Brain.chamberWindupOther ?? 0.7)) : 1;
       const durs = { windup: d.windup * wu * ch / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
@@ -2751,7 +2910,7 @@ class Brain {
 
   setArm(side, S, t, kp) {
     const J = this.f.body.joints, P = this.f.body.parts;
-    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2);
+    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2, J[`wrist${side}`].limits, side === 'R' && (!Brain.edgeStrikeOnly || (this.action && this.action.phase !== 'windup')) ? (Brain.edgeIK ?? 0.7) : 0, (this.ikMem ??= {})[side] ??= {});
     // trim each joint's target to what that joint can actually do (no muscle fighting a limit)
     const reach = (j, parentQ, childQ) => {
       const rv = qtoRotVec(qmul(qconj(parentQ), childQ)), L = j.limits;
@@ -3469,7 +3628,7 @@ class Arena {
   // Each side gets an arrow at the contact point, pointing the way it is pushed, coloured by the
   // fighter who applied the push. Kept for a moment after the contact so it can be seen.
   recordForce(c, h) {
-    const ownerOf = (b) => b.userData && (b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
+    const ownerOf = (b) => b.userData && (b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
     const fa = ownerOf(c.a), fb = ownerOf(c.b);
     if (!fa || !fb || fa === fb) return;
     const J = vadd(vscale(c.n, c.ln), vadd(vscale(c.t1, c.lt1 || 0), vscale(c.t2, c.lt2 || 0)));
@@ -3487,7 +3646,7 @@ class Arena {
   // every contact between one fighter (body or weapon) and another fighter's body is logged
   onImpact(c) {
     let A = c.a, B = c.b;
-    const ownerOf = (b) => b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
     let fa = ownerOf(A), fb = ownerOf(B);
     if (!fa || !fb || fa === fb) return;
     // B should be the struck body part (not a weapon), A the striker
@@ -3552,7 +3711,7 @@ class Arena {
     const F = new Map();
     for (const c of this.world.contacts) {
       const ua = c.a.userData, ub = c.b.userData;
-      if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner) continue;
+      if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner || ua.owner.weapon.dropped || ub.owner.weapon.dropped) continue;
       const n = c.ln / DT;
       F.set(ua.owner, (F.get(ua.owner) ?? 0) + n); F.set(ub.owner, (F.get(ub.owner) ?? 0) + n);
     }
@@ -3565,7 +3724,7 @@ class Arena {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     for (const f of this.fighters) applyStability(f, DT);
-    for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); }
+    for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); settleGrip(f); }
     this.world.step(DT);
     this.measureBind();
     this.settleHits();
@@ -3662,6 +3821,17 @@ const SCENARIOS = {
 // with ground grid and soft shadows. Works the same on phones and in headless test browsers.
 
 
+
+// Damage tint: each body part blends from the fighter's colour toward its worst wound's colour
+// (same scale as the body tab: yellow bruised, orange torn/cut, red broken, grey missing).
+const SEV_TINT = [null, ['#e8d050', 0.45], ['#f07020', 0.65], ['#ff2a1a', 0.85], ['#6a6a6a', 0.9]];
+function mix(h1, h2, t) {
+  const a = parseInt(h1.slice(1), 16), b = parseInt(h2.slice(1), 16);
+  const c = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
+  return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
+}
+const RENDER = { damageTint: true };
+
 class Camera {
   constructor() {
     this.target = v3(0, 0.9, 0);
@@ -3729,7 +3899,12 @@ class Renderer {
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
-      for (const b of Object.values(fighter.body.parts)) items.push({ b, color: fighter.color, f: fighter });
+      for (const [k, b] of Object.entries(fighter.body.parts)) {
+        let color = fighter.color;
+        const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
+        if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
+        items.push({ b, color, f: fighter });
+      }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon) items.push({ b, color: b.userData.color || '#aaa' });
     // shadows

@@ -50,6 +50,7 @@ export class GetUp {
     rollFree: false,
     rollPush: 4,       // roll: the pushing hand lifts up to this many chest weights (capped by the arm's strength; 0.5 stalled face down)
     fistPost: false,
+    twoHandUnarmed: false, // no weapon in hand: prop on both hands while sitting up
     twoHand: false,
     carry: true, 
     leanBoost: 1.0,     // rock: extra forward lean (tan) available when the crouch is stuck on the heels
@@ -68,6 +69,7 @@ export class GetUp {
     fixShare: 0,
     foldKnee: 2.2,     // knee bend of the folded legs (sitting, feet drawn in)
     feetIn: 0.0,       // sit → rock only with the feet's middle at most this far ahead of the COM (× hs; 0 = off)
+    scoot: false, scootT: 1.6, scootStep: 0.1, scootLift: 0.02, scootMax: 5, scootClear: 1.0, // crab-walk back away from a foe in front of the feet
     route: 'squat',    // 'squat': post hand + both feet, rock forward into a crouch; 'sweep': the leg-sweep version
     rockT: 1.8,        // s to rock forward over the feet
     squatH: 0.48,      // pelvis height in the crouch (× hs)
@@ -98,6 +100,17 @@ export class GetUp {
   next(stage) { this.k0 = null; this.stage = stage; this.t = 0; this.stageStart = this.f.world.time; this.okT = 0; }
 
   // ---------------------------------------------------------------- helpers
+  // the foe's body is where the crouch and the rise will go: in front of my hips, toward my feet
+  blocked(hf) {
+    const f = this.f, o = f.opponent, hs = f.body.hs;
+    if (!o || !o.body) return false;
+    const hips = vflat(f.body.parts.pelvis.pos), l = v3(-hf.z, 0, hf.x);
+    for (const b of Object.values(o.body.parts)) {
+      const d = vsub(vflat(b.pos), hips), a = vdot(d, hf), c = Math.abs(vdot(d, l));
+      if (a > 0.1 * hs && a < GetUp.K.scootClear * hs && c < 0.4 * hs && b.pos.y < 1.2 * hs) return true;
+    }
+    return false;
+  }
   // the average point where a body part touches the floor (null if it doesn't)
   groundPoint(part) {
     let n = 0, p = v3();
@@ -383,8 +396,9 @@ export class GetUp {
       postArm(reach, 0.9);
       // both hands (K.twoHand): the weapon hand props on its fist too, behind and beside the other hip,
       // so the push is symmetric and the trunk doesn't tip over onto the weapon side
-      const fistC = K.twoHand && fold < 1 ? this.groundPoint(P[`hand${q}`]) : null;
-      if (K.twoHand && fold < 1) postArm(vadd(hipsXZ, vadd(vscale(hf, -K.handBack * hs), vscale(pl, -K.handSide * hs))), 0.9, q);
+      const twoH = K.twoHand || (!armed && K.twoHandUnarmed);
+      const fistC = twoH && fold < 1 ? this.groundPoint(P[`hand${q}`]) : null;
+      if (twoH && fold < 1) postArm(vadd(hipsXZ, vadd(vscale(hf, -K.handBack * hs), vscale(pl, -K.handSide * hs))), 0.9, q);
       else carry(q);
       // the hand pushes the chest up (it carries part of the upper body)
       if (handC && (rp < 0 || rp > 0.7)) {
@@ -403,7 +417,7 @@ export class GetUp {
       const feetAhead = footC.L && footC.R ? vdot(vsub(vscale(vadd(footC.L, footC.R), 0.5), vflat(com.p)), hf) : 9;
       this.dbg.feetAhead = feetAhead;
       this.dbg.why = (rp > 1.0 ? '' : 'rp ') + (trunkUp > 0.7 ? '' : 'up ') + (posted ? '' : 'post ') + (footC[q] ? '' : 'fq ') + (footC[p] ? '' : 'fp ') + (speed < 0.5 ? '' : 'spd');
-      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
+      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? (K.scoot && this.blocked(hf) ? 'scoot' : 'rock') : 'bridge'); this.scoots = 0; }
       else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
     }
@@ -418,6 +432,50 @@ export class GetUp {
         this.poseSide(`knee${s_}`, 0, 0, 0.3); this.poseSide(`ankle${s_}`, 0, 0, 0.3);
       }
     };
+    // ---------------- scoot: the foe stands where the crouch would go (in front of the feet). Hand and
+    // feet lift the hips a little and shift them back toward the hand, the seat goes down, the feet are
+    // drawn in and the hand posts again further back (a crab walk backwards), until there is room
+    if (this.stage === 'scoot') {
+      relaxAll(0.3, 6);
+      const T = K.scootT, ph = this.t;
+      if (ph <= dt + 1e-9) { this.c0 = vflat(com.p); this.h0 = P.pelvis.pos.y; this.anchor = handC || this.anchor; }
+      this.pose('lowerBack', guRv(0.1), 0.8, 8); this.pose('upperBack', guRv(0.1), 0.8, 8); this.pose('neck', guRv(0.2), 0.6, 8);
+      carry(q);
+      const fl = ['L', 'R'].filter((x) => footC[x]);
+      const sitQ = lean(K.sitBack * 0.8, 0.15);
+      this.assist = { q: sitQ, share: 1 };
+      if (ph < 0.75 * T) {
+        // lift and shift: hips up a few cm and back toward the hand
+        const r = guRamp(ph, 0.6 * T);
+        postArm(this.anchor || handC || handSpot(), 1);
+        feetLegs(fl);
+        const goal = vadd(this.c0, vscale(hf, -K.scootStep * hs * r));
+        const sups = fl.map((s_) => ({ c: this.solePoint(P[`foot${s_}`], vflat(com.p)), chain: GU_LEG(s_) }));
+        if (handC) sups.push({ c: handC, chain: GU_ARM(p), min: 0.2 });
+        if (sups.length >= 2) {
+          const F = this.vforce(com.m * 0.85, P.pelvis, this.h0 + K.scootLift * hs * Math.sin(Math.PI * Math.min(1, ph / (0.75 * T))), goal, com);
+          this.share(sups, F, com);
+        }
+      } else {
+        // seat down, feet drawn in (unloaded, they slide), hand lifts and posts again behind the hips
+        const u2 = ph - 0.75 * T;
+        for (const s_ of [p, q]) {
+          const o_ = s_ === p ? 1 : -1;
+          this.pose(`hip${s_}`, guRv(-1.5, 0, K.plantOut * o_ * op), 0.5, 6); this.pose(`knee${s_}`, guRv(K.foldKnee), 0.6, 6); this.pose(`ankle${s_}`, guRv(-0.2), 0.5, 6);
+        }
+        const spot = handSpot();
+        postArm(u2 < 0.3 ? vadd(spot, v3(0, 0.15, 0)) : vadd(spot, v3(0, -0.06, 0)), 0.9);
+        if (u2 > 0.3 && handC) this.anchor = handC;
+      }
+      this.dbg.scoots = this.scoots;
+      if (ph > T) {
+        this.scoots++;
+        if (trunkUp < 0.55) { this.fail('scoot', 'sit'); return true; }
+        if (!this.blocked(hf) || this.scoots >= K.scootMax) { if (handC && footC.L && footC.R) this.next('rock'); else this.next('sit'); }
+        else { this.t = 0; }
+      }
+      return true;
+    }
     if (this.stage === 'rock') {
       relaxAll(0.3, 6);
       if (!footC.L || !footC.R) { this.lostT = (this.lostT ?? 0) + dt; if (this.lostT > 0.3) { this.lostT = 0; this.fail('rock', 'sit'); return true; } } else this.lostT = 0;
