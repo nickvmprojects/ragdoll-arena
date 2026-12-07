@@ -27,6 +27,7 @@ function setCam(name) {
 function start(newSeed) {
   seed = newSeed ?? seed;
   arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  window.__arena = arena; // for automated checks
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
@@ -57,6 +58,14 @@ function sheet(times) {
       renderer.cam.target = { x: fp.x, y: 0.8, z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
     }
     if (params.get('cam')) setCam(params.get('cam'));
+    // hside / hfront: camera relative to the focused fighter's heading (get-up checks)
+    const fc = params.get('focus') ? arena.fighters[+params.get('focus')] : null;
+    const hc = params.get('hcam');
+    if (fc && hc) {
+      const g = fc.ctrl.getUp, h = g && g.heading ? g.heading : (() => { const q = fc.body.parts.pelvis.q; return { x: 2 * (q.x * q.z + q.w * q.y), z: 1 - 2 * (q.x * q.x + q.y * q.y) }; })();
+      const a = Math.atan2(h.x, h.z);
+      renderer.cam.yaw = hc === 'side' ? a + Math.PI / 2 : a; renderer.cam.pitch = 0.15;
+    }
     renderer.draw(arena, { x: (i % cols) * 320, y: Math.floor(i / cols) * 240, w: 318, h: 238 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
     i++;
   }

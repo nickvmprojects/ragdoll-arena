@@ -189,6 +189,71 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Context: this thread's conversation was summarized once before v0.3b; the docs above are
   the source of truth for a fresh thread.
 
+### 4d. Get-up rebuild lessons (Dec 7; HANDOFF_v0.4-getup.md)
+- **Pose targets for weight-bearing limbs fight each other; contact forces don't.** Supporting limbs
+  now push the floor with Jacobian-transpose torques (`(c − p_j) × F`), and pose motors only shape
+  limbs. That alone took every knockdown to hands and knees (was 0/12 past the press).
+- **Never scale `strengthScale` to soften a pose.** It caps the J^T support torque too (physics.js:
+  tau cap = maxTorque × strengthScale). Use `motorScale` for pose softness.
+- **The assist's target must match the stage.** The old get-up asked the trunk to be vertical while
+  on hands and knees. Now each stage sets the orientation it wants.
+- **Kneeling legs can hold hips that are over the shins, but cannot pull back hips that drifted
+  ahead of the knees** (the centre of pressure would have to be in front of the knee, where there is
+  no shin). Same for feet: legs can't move the COM toward a point outside their support. Only the
+  hands (pushing back) or a step can. Rock back first, then rise.
+- **A knee pose on a shin lying flat controls the thigh's angle only in the flexion direction that
+  presses the shin into the floor.** The other direction just lifts the foot (seen: knee 1.6 → 2.6,
+  feet rising 0.1 → 0.5 m).
+- **Watch the reference point.** "Pelvis over the knees" measured against the shin's contact centroid
+  read 0.1 m wrong; whole-body COM (arms and a sword held forward) can sit 0.1–0.3 m ahead of the
+  pelvis. Steer the COM, not the pelvis, before lifting a support.
+- **Half-kneel route (tall kneel → one foot forward) failed** at the single-knee moment: a knee and
+  shin form a line, laterally there is no base; shifting the hips sideways over one knee needs both
+  knees sharing load by COP (implemented) plus a sideways thigh lean (implemented), and the COM must
+  be behind that knee with margin, since the swinging leg moves it forward ~0.06 m. Upright on both
+  knees worked well (sit back toward heels → trunk up → hips up). That version is kept in `attic/getup_halfkneel.js` (not built).
+- **Hands-and-feet route (bear → step → lunge)** gets further (lunge 2/6) but deadlocks: with the trunk
+  flat the COM is 0.3–0.4 m ahead of the stepped foot (the foot can't land far enough forward under
+  the hip limit), and raising the trunk lifts the shoulders beyond arm reach before the COM is over the
+  foot. Next try the martial-arts "technical stand-up" (hand posted behind, trunk upright throughout);
+  see HANDOFF_v0.4-getup.md.
+- **Before building a stage, check the geometry on paper**: segment lengths (thigh 0.43, shin 0.425,
+  arm ~0.6 m), joint limits (hip flex 2.2, knee 2.6, ankle dorsiflex 0.7 rad) and where the whole-body
+  COM is. Three of today's stage designs were impossible for geometric reasons that a 5-minute sketch
+  shows (foot under a flat trunk, hands on the floor with the trunk at 45°, squat with the COM over the toes).
+- **Bundle scope**: every src file shares one scope in index.html. Two files defining the same
+  top-level name don't error in the browser; the later one silently wins. That is how the browser
+  balance ran without the sole margin. Check with:
+  `grep -ho "^\(export \)\?\(const\|function\|class\|let\) [A-Za-z_0-9]*" src/*.js | awk '{print $2}' | sort | uniq -d`
+  (only names prefixed `gu`/`GU_` are used in getup.js for this reason).
+- Process: the thread's work was checkpointed here because the conversation got long; these notes
+  and HANDOFF_v0.4-getup.md are the source of truth for the next thread.
+
+### 4e. Get-up v0.4b lessons (Dec 7; HANDOFF_v0.4b-getup.md)
+- **Keep three supports until the COM is over the next base.** The route that works (sit, post hand,
+  both feet, rock forward into a crouch, rise) never stands on fewer than three supports until the
+  weight is over the feet. Every route that lifted a support with the COM off the remaining line
+  (half-kneel, step-to-lunge, the technical stand-up's leg sweep) failed. Rate: 0/6 → 25/32.
+- **Sitting up needs counterweight, not strength.** Hip flexors at full strength lift the legs, not
+  the trunk. Hip pull set *below* the legs' weight moment (18 %) plus the assist sits the trunk up.
+- **J^T support has a blind spot: the knee swivel.** Rotating a leg about its hip–foot line doesn't move
+  the foot, so support torques never resist it; planted knees fell sideways until a swivel hold was
+  added. Fade it out as the leg straightens or it oscillates.
+- **World-space motor targets are not world-space holds.** The motor converts a world target into a
+  desired *relative* joint velocity, so it also fights the parent moving.
+- **Watch friction caps.** Horizontal ground force capped at 0.6·Fy equalled hand friction (0.6): the
+  post hand slid inward. 0.35 fixed it.
+- **The first frame of a stage matters.** A pose target that jumps from the current angle (knee 0.4 →
+  0.9 on a loaded leg) kicked the body off the floor (pelvis +0.3 m/s, all contacts lost). Start new
+  targets from the current angle.
+- **After a get-up, re-sync the standing controller's state** (yaw from before the fall twisted the
+  body). Look for other stale state when handing control between systems.
+- **Benchmark on fresh seeds.** Tuned on seeds 1–8 it read 15/16; seeds 9–16 gave 7/16 at first. Use 16
+  seeds (`tools/getup_pbench.sh 16`), and check the browser build too: Node and Chromium differ by
+  ~1e-16 from the start and chaos does the rest.
+- **Check the wall clock.** This whole rebuild took about an hour of session time; long debugging
+  loops felt longer than they were.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

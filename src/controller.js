@@ -15,7 +15,7 @@ import {
 import { LEG } from './body.js';
 import { GetUp } from './getup.js';
 import { stanceFor } from './stances.js';
-import { balanceStep, releaseLegs, wholeCom } from './balance.js';
+import { balanceStep, releaseLegs, wholeCom, soleCorners, hull } from './balance.js';
 
 const G = 9.81;
 const smooth = (s) => s * s * (3 - 2 * s);
@@ -48,28 +48,11 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
+const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
-// Ground footprint of a foot (4 sole corners, xz)
-function soleCorners(foot) {
-  const he = foot.shape.he, out = [];
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const p = foot.worldPoint(v3(x * he.x, -he.y, z * he.z));
-    out.push(v3(p.x, 0, p.z));
-  }
-  return out;
-}
-function hull(pts) {
-  const P = pts.slice().sort((a, b) => a.x - b.x || a.z - b.z);
-  const cross = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
-  const lo = [], up = [];
-  for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
-  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-  up.pop(); lo.pop();
-  return lo.concat(up);
-}
+// sole corners and convex hull come from balance.js (one copy: the bundle puts every file in one scope)
 function outside(p, poly) { // distance of p outside polygon (0 if inside)
   let inside = true, best = Infinity;
   for (let i = 0; i < poly.length; i++) {
@@ -243,7 +226,11 @@ export class Controller {
     if (this.mode === 'stand') {
       // just after a planned step lands the base is long and thin: let the weight shift settle it unless clearly falling
       const grace = this.tune.landGrace && this.sinceDelib !== undefined && this.sinceDelib < this.tune.landGrace;
-      const mustStep = cpOut > (grace ? (this.tune.graceThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03)) * hs && !this.noStep;
+      // just stood up from the ground: the base is the two feet where the get-up left them; small drifts
+      // are left to the balance (a hasty catch step from a crouch tends to end in a fall)
+      this.upGrace = Math.max(0, (this.upGrace ?? 0) - dt);
+      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03);
+      const mustStep = cpOut > thresh * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
@@ -470,7 +457,10 @@ export class Controller {
         const ankleY = (LEG.footHalfH + LEG.ankleUp) * hs;
         reachH = Math.min(reachH, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs);
       }
-      { const want = Math.max(reachH, 0.6 * stanceH), cur = this.standHNow ?? stanceH, r = (this.tune.sinkRate ?? 100) * dt; this.standHNow = clamp(want, cur - r, cur + r); }
+      { const want = Math.max(reachH, 0.6 * stanceH), cur = this.standHNow ?? stanceH, r = (this.tune.sinkRate ?? 100) * dt;
+        // rising from a crouch after a fall: slowly, so the balance can follow (Controller.defaults.riseRate)
+        const up = this.rising ? (this.tune.riseRate ?? 0.3) * dt : r;
+        this.standHNow = clamp(want, cur - r, cur + up); if (this.rising && this.standHNow >= want - 1e-3) this.rising = false; }
       const pelvisP = v3(target.x, this.standHNow, target.z);
       const err = vsub(pelvisP, P.pelvis.pos), eL = vlen(err), maxShift = 0.05 * hs;
       const pStep = eL > maxShift ? vadd(P.pelvis.pos, vscale(err, maxShift / eL)) : pelvisP;
@@ -592,11 +582,16 @@ export class Controller {
   }
 
   // the get-up hands over from a kneel: the stand controller pushes the hips up over the feet
-  beginStandFromKneel() {
+  // opts.crouch: rising from a deep crouch over both feet; the hips come up slowly (riseRate m/s)
+  beginStandFromKneel(opts = {}) {
     const f = this.f;
     f.down = false; this.mode = 'stand'; this.swing = null; this.pending = null;
     this.riseGrace = 1.5; this.settle = 0.6; this.pelvisDesS = null;
-    for (const j of Object.values(f.body.joints)) j.kp = 22;
+    // face the way the body faces now (the yaw from before the fall is stale): turning toward the foe
+    // then happens at the usual turning rate, with steps
+    { const z = qrot(f.body.parts.pelvis.q, v3(0, 0, 1)); if (Math.hypot(z.x, z.z) > 0.3) this.yaw = Math.atan2(z.x, z.z); }
+    if (opts.crouch) { this.upGrace = this.tune.upGrace ?? 1.5; this.standHNow = f.body.parts.pelvis.pos.y; this.rising = true; this.riseGrace = 3; this.settle = 2.5; this.comGoalS = null; this.footYawHold = {}; }
+    for (const j of Object.values(f.body.joints)) { j.kp = 22; j.tau = null; j.motorScale = 1; }
     f.getUps = (f.getUps ?? 0) + 1;
     f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} stands up.`, cls: 'good' });
   }
