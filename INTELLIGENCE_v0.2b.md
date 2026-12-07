@@ -402,6 +402,13 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Check assumed body geometry against the real one.** The downward reach assumed a 0.35 hs shoulder drop;
   blows passed half a metre above the body until the number was honest.
 
+### 4o. v0.5j lessons (Dec 7; HANDOFF_v0.5j.md)
+- **Compare damage sources on one scale.** Weapon wounds had a ~13 J median and falls ~85 J: the sim's own
+  numbers said falls hurt more than blows, exactly what Nick saw. Cap impact speed at what a fall can reach
+  and check the median per source after any damage change.
+- **Pace is footwork-bound.** Halving pauses and waits moved attacks +40% but time in measure stayed 75%:
+  the approach (70% of standing time) is the limit, not the brain's timers.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

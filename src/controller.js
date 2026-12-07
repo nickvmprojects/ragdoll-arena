@@ -49,7 +49,7 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
+const TUNE_DEFAULTS = { closeWalk: true, atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
   // v0.5f footwork (HANDOFF_v0.5f.md): bladed stance kept and recovered after every step
   landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];

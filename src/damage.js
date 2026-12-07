@@ -51,7 +51,7 @@ export function resolveHit(hit, opts = {}) {
   const F = FEATURES[feature] || FEATURES.limb;
   const partKey = struck.userData.part, part = victim.health.parts[partKey];
   if (!part || part.severed) return null;
-  const ms = opts.strikerMass ?? strikerMass(hit.striker), mt = struck.mass * 2.5;
+  const ms = opts.strikerMass ?? strikerMass(hit.striker), mt = struck.mass * (opts.targetK ?? 2.5);
   const mEff = 1 / (1 / ms + 1 / mt);
   // kinetic energy of the closing motion, or (better, when the contact's impulse was gathered) the
   // energy a perfectly inelastic impact with that momentum transfer dissipates: E = ½·J·v

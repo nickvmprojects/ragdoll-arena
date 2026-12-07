@@ -1034,6 +1034,11 @@ Object.assign(Brain, { maceRadial: 1, beatInLine: 0.1 });
 //   spot 0.85 hs from his hips: out of reach); downWalk = walk there instead of careful fighting steps;
 //   downHi = launch window beyond striking distance (hs); downCool = shorter pause between blows;
 //   downDrop/downBend = the shoulder really drops ~0.15 hs (the reach was planned for 0.35), so bend more.
+// v0.5j (Nick: "still hesitating too much ... fights should be much shorter and filled with trading blows"):
+//   shorter pause after a blow (cooldownScale 2 -> 0.8), stay in to trade (exitP 0.6 -> 0.3), the mace stops
+//   waiting for an opening after 1.5 s (openWait 4), entries from a little further (entryMax 0.18 -> 0.22),
+//   wait just inside reach rather than outside it (waitMargin 0.2 -> -0.35 m).
+Object.assign(Brain, { cooldownScale: 0.8, exitP: 0.3, openWait: 1.5, entryMax: 0.22, waitMargin: -0.35 });
 Object.assign(Brain, { downAim: 0.9, downWalk: true, downHi: 0.2, downCool: 0.4, downDrop: 0.15, downBend: 0.8 });
 Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
 

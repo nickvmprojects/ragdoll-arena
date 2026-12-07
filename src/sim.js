@@ -65,7 +65,10 @@ if (typeof process !== 'undefined' && process.env && process.env.BIND) Object.as
 // harder than a hand flopping down), the part's layers and armour decide the wound. Feet and shins are
 // left out (they meet the floor on every step; a stamped step is not a fall), shins count above `vSoft`
 // (kneeling down is not a fall). Contact speeds above `vMax` are solver glitches, not falls.
-export const FallDmg = { on: true, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
+// vCap: impact speed counted at most this (a fall from standing height is ~6 m/s; faster is thrashing);
+// massK: share of the body behind the part (x part mass). v0.5j: falls hurt more than blows (median 85 J
+// vs 13 J); with 6 / 1.5 fall wounds are bruises and dents, real wounds come from blows.
+export const FallDmg = { on: true, vCap: 6, massK: 1.5, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
 if (typeof process !== 'undefined' && process.env && process.env.FALLDMG) Object.assign(FallDmg, JSON.parse(process.env.FALLDMG));
 
 export class Arena {
@@ -185,14 +188,14 @@ export class Arena {
       const vMin = FallDmg.skip.includes(part) ? FallDmg.vFoot : FallDmg.soft.includes(part) ? FallDmg.vSoft : FallDmg.vMin;
       if (speed < vMin || speed > FallDmg.vMax || this.time - (this.lastHit.get(key) ?? -9) < FallDmg.cool) continue;
       this.lastHit.set(key, this.time);
-      this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed, slide: c.vt0, point: c.point, impulse: c.ln });
+      this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed: Math.min(speed, FallDmg.vCap ?? 99), slide: c.vt0, point: c.point, impulse: c.ln });
     }
   }
   settleHits(force = false) {
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6 } : {});
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
       if (r && !h.ground) staggerHit(h.victim, r.energy, (e) => this.emit(e));
       if (r && h.ground) (this.fallHits ??= []).push({ t: h.t0, who: h.victim.name, part: h.struck.userData.part, speed: h.speed, energy: r.energy, effects: r.effects.length });
       if (r && r.text) {

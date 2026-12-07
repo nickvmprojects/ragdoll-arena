@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.5i</title>
+<title>Ragdoll Arena v0.5j</title>
 <meta name="claude:search" content="A physics sandbox where two articulated ragdoll fighters, one with a sword and one with a flanged mace, duel under muscle-driven balance. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -30,7 +30,7 @@
 <canvas id="view"></canvas>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.5i</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.5j</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -1737,7 +1737,7 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
+const TUNE_DEFAULTS = { closeWalk: true, atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
   // v0.5f footwork (HANDOFF_v0.5f.md): bladed stance kept and recovered after every step
   landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
@@ -3431,6 +3431,11 @@ Object.assign(Brain, { maceRadial: 1, beatInLine: 0.1 });
 //   spot 0.85 hs from his hips: out of reach); downWalk = walk there instead of careful fighting steps;
 //   downHi = launch window beyond striking distance (hs); downCool = shorter pause between blows;
 //   downDrop/downBend = the shoulder really drops ~0.15 hs (the reach was planned for 0.35), so bend more.
+// v0.5j (Nick: "still hesitating too much ... fights should be much shorter and filled with trading blows"):
+//   shorter pause after a blow (cooldownScale 2 -> 0.8), stay in to trade (exitP 0.6 -> 0.3), the mace stops
+//   waiting for an opening after 1.5 s (openWait 4), entries from a little further (entryMax 0.18 -> 0.22),
+//   wait just inside reach rather than outside it (waitMargin 0.2 -> -0.35 m).
+Object.assign(Brain, { cooldownScale: 0.8, exitP: 0.3, openWait: 1.5, entryMax: 0.22, waitMargin: -0.35 });
 Object.assign(Brain, { downAim: 0.9, downWalk: true, downHi: 0.2, downCool: 0.4, downDrop: 0.15, downBend: 0.8 });
 Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
 
@@ -3608,7 +3613,7 @@ function resolveHit(hit, opts = {}) {
   const F = FEATURES[feature] || FEATURES.limb;
   const partKey = struck.userData.part, part = victim.health.parts[partKey];
   if (!part || part.severed) return null;
-  const ms = opts.strikerMass ?? strikerMass(hit.striker), mt = struck.mass * 2.5;
+  const ms = opts.strikerMass ?? strikerMass(hit.striker), mt = struck.mass * (opts.targetK ?? 2.5);
   const mEff = 1 / (1 / ms + 1 / mt);
   // kinetic energy of the closing motion, or (better, when the contact's impulse was gathered) the
   // energy a perfectly inelastic impact with that momentum transfer dissipates: E = ½·J·v
@@ -4042,7 +4047,10 @@ if (typeof process !== 'undefined' && process.env && process.env.BIND) Object.as
 // harder than a hand flopping down), the part's layers and armour decide the wound. Feet and shins are
 // left out (they meet the floor on every step; a stamped step is not a fall), shins count above `vSoft`
 // (kneeling down is not a fall). Contact speeds above `vMax` are solver glitches, not falls.
-const FallDmg = { on: true, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
+// vCap: impact speed counted at most this (a fall from standing height is ~6 m/s; faster is thrashing);
+// massK: share of the body behind the part (x part mass). v0.5j: falls hurt more than blows (median 85 J
+// vs 13 J); with 6 / 1.5 fall wounds are bruises and dents, real wounds come from blows.
+const FallDmg = { on: true, vCap: 6, massK: 1.5, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
 if (typeof process !== 'undefined' && process.env && process.env.FALLDMG) Object.assign(FallDmg, JSON.parse(process.env.FALLDMG));
 
 class Arena {
@@ -4162,14 +4170,14 @@ class Arena {
       const vMin = FallDmg.skip.includes(part) ? FallDmg.vFoot : FallDmg.soft.includes(part) ? FallDmg.vSoft : FallDmg.vMin;
       if (speed < vMin || speed > FallDmg.vMax || this.time - (this.lastHit.get(key) ?? -9) < FallDmg.cool) continue;
       this.lastHit.set(key, this.time);
-      this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed, slide: c.vt0, point: c.point, impulse: c.ln });
+      this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed: Math.min(speed, FallDmg.vCap ?? 99), slide: c.vt0, point: c.point, impulse: c.ln });
     }
   }
   settleHits(force = false) {
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6 } : {});
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
       if (r && !h.ground) staggerHit(h.victim, r.energy, (e) => this.emit(e));
       if (r && h.ground) (this.fallHits ??= []).push({ t: h.t0, who: h.victim.name, part: h.struck.userData.part, speed: h.speed, energy: r.energy, effects: r.effects.length });
       if (r && r.text) {
