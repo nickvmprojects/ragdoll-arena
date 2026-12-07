@@ -33,10 +33,10 @@ export const SCENARIOS = {
     return A;
   },
   // shove: both fighters stand guard; at 1.5 s fighter 0's chest gets an impulse (N*s) from direction angle (deg, 0 = from front)
-  shove: (seed, impulse = 30, angleDeg = 0) => {
+  shove: (seed, impulse = 30, angleDeg = 0, who = 0) => {
     const A = new Arena(seed, { fighters: 2 });
     for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; }
-    const f = A.fighters[0];
+    const f = A.fighters[who];
     let done = false;
     A.onStep = () => {
       if (!done && A.time >= 1.5) {

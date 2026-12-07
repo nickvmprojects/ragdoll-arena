@@ -10,7 +10,7 @@
 //  - being hit: each blow staggers it in proportion to its energy; it recovers over about a second
 //  - leaning too far: past `lost` radians it fades, so a real fall still happens
 // Everything is tunable through Stability.K, and every stagger strong enough to matter is logged.
-import { v3, vadd, vscale, vcross, vdot, vlen, qrot, clamp } from './math.js';
+import { v3, vadd, vscale, vcross, vdot, vlen, qrot, qmul, qconj, qtoRotVec, clamp } from './math.js';
 import { partSeverity } from './anatomy.js';
 
 export const Stability = {
@@ -24,7 +24,7 @@ export const Stability = {
     gone: 0.95,       // ... and is gone here (the fighter is falling)
     staggerPerJ: 1 / 70, // stagger added per joule of a blow received
     recover: 1.0,     // stagger recovered per second
-    getUp: 0.8,       // share of the assist available while getting up
+    getUp: 0.8,       // share of the assist available while getting up (times the stage's own share)
     followLean: true, // hold the trunk at the lean the controller wants (not bolt upright)
   },
 };
@@ -51,15 +51,30 @@ export function applyStability(f, dt) {
   const K = Stability.K;
   f.stagger = Math.max(0, (f.stagger ?? 0) - K.recover * dt);
   if (!K.on || f.out) { f.stability = 0; return; }
-  let share = 1;
-  if (f.down) {
-    const st = f.ctrl.getUp && f.ctrl.getUp.stage;
-    share = ['knees', 'tallkneel', 'kneel', 'rise'].includes(st) ? K.getUp : 0;
-  }
+  // while down, the get-up says what the trunk should do (flat on all fours, upright in the kneel,
+  // turning over in a roll) and how much of the assist it may use
+  const ga = f.down ? f.ctrl.getUp && f.ctrl.getUp.assist : null;
+  if (f.down && !ga) { f.stability = 0; return; }
+  const share = ga ? ga.share * K.getUp : 1;
   const level = stabilityLevel(f) * share;
   f.stability = level;
   if (level <= 0) return;
   const mScale = (f.stats.mass ?? 78) / 78;
+  if (ga) {
+    for (const [name, w] of [['pelvis', 0.5], ['chest', 0.5]]) {
+      const b = f.body.parts[name];
+      let e = qtoRotVec(qmul(ga.q, qconj(b.q)));
+      e = v3(e.x, 0, e.z); // no help turning about the vertical
+      const mag = vlen(e), err = Math.max(0, mag - K.deadband);
+      const axis = mag > 1e-6 ? vscale(e, 1 / mag) : v3();
+      const w0 = b.angVel;
+      let tau = vadd(vscale(axis, K.kp * err), vscale(v3(w0.x, 0, w0.z), -K.kd));
+      const cap = K.torque * w * mScale * level, L = vlen(tau);
+      if (L > cap) tau = vscale(tau, cap / L);
+      b.torque = vadd(b.torque, tau);
+    }
+    return;
+  }
   for (const [name, w] of [['pelvis', 0.5], ['chest', 0.5]]) {
     const b = f.body.parts[name];
     const up = qrot(b.q, v3(0, 1, 0));

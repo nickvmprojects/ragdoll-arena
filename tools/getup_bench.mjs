@@ -1,0 +1,23 @@
+// Get-up benchmark: knock a fighter down (big chest shove), give it SECS seconds, and report the
+// furthest get-up stage it reached and whether it stood. Usage: node tools/getup_bench.mjs [seeds=3] [impulse=150]
+// Each seed: Urist knocked onto his back (shoved from the front) and Domas onto his front (from behind).
+import { SCENARIOS } from '../src/scenarios.js';
+const nSeeds = +(process.argv[2] || 3), imp = +(process.argv[3] || 150), T = +(process.env.SECS || 30);
+const ORDER = ['lie', 'roll', 'hands', 'push', 'quad', 'toes', 'bear', 'step', 'lunge'];
+let stood = 0, runs = 0;
+const t0 = Date.now();
+for (let seed = 1; seed <= nSeeds; seed++) {
+  for (const [who, ang, label] of [[0, 0, 'onto back'], [1, 180, 'onto front']]) {
+    const A = SCENARIOS.shove(seed, imp, ang, who), f = A.fighters[who];
+    let best = -1, standT = null, fails = 0, last = '';
+    for (let i = 0; i < 240 * T; i++) {
+      A.step();
+      const g = f.ctrl.getUp;
+      if (f.down) { best = Math.max(best, ORDER.indexOf(g.stage)); if (g.stage === 'lie' && last !== 'lie' && last) fails++; last = g.stage; }
+      else if (f.getUps && standT == null) standT = A.time;
+    }
+    runs++; if (f.getUps) stood++;
+    console.log(`seed ${seed} ${f.name} ${label}: furthest ${ORDER[best] ?? '-'}, ${f.getUps ? `stood up at ${standT.toFixed(1)} s` : 'never stood'}, final ${f.down ? 'down' : 'standing'}, stamina ${f.stamina.toFixed(2)}`);
+  }
+}
+console.log(`stood ${stood}/${runs} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
