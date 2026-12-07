@@ -57,6 +57,8 @@ export class GetUp {
     bridgeLean: 0.7,   // chest lean toward the post hand in the bridge (tan of the angle)
     legPose: 0.2,
     fixShare: 0,
+    foldKnee: 2.2,     // knee bend of the folded legs (sitting, feet drawn in)
+    feetIn: 0.0,       // sit → rock only with the feet's middle at most this far ahead of the COM (× hs; 0 = off)
     route: 'squat',    // 'squat': post hand + both feet, rock forward into a crouch; 'sweep': the leg-sweep version
     rockT: 1.8,        // s to rock forward over the feet
     squatH: 0.48,      // pelvis height in the crouch (× hs)
@@ -339,7 +341,7 @@ export class GetUp {
       }
       if (fold > 0) for (const s_ of K.route === 'squat' ? [q, p] : [q]) {
         const o_ = s_ === p ? 1 : -1; // +1 on the post side
-        this.pose(`hip${s_}`, guRv(-1.2 - 0.3 * fold, 0, K.plantOut * o_ * op), K.foldThigh, 4); this.swivel(s_, vadd(u, vscale(pl, K.kneeOut * o_))); this.pose(`knee${s_}`, guRv(0.3 + 1.9 * fold), 0.6); this.pose(`ankle${s_}`, guRv(-0.2), 0.6, 6);
+        this.pose(`hip${s_}`, guRv(-1.2 - 0.3 * fold, 0, K.plantOut * o_ * op), K.foldThigh, 4); this.swivel(s_, vadd(u, vscale(pl, K.kneeOut * o_))); this.pose(`knee${s_}`, guRv(0.3 + (K.foldKnee - 0.3) * fold), 0.6); this.pose(`ankle${s_}`, guRv(-0.2), 0.6, 6);
       }
       // the post hand: first it props the trunk up wherever it lands; once the trunk is up it lifts and
       // posts behind and beside the hips (where the bridge needs it). The weapon arm comes to a low guard.
@@ -365,7 +367,9 @@ export class GetUp {
       const sitQ = lean(rp >= 0 && rp < 0.8 ? K.sitBack * 0.6 : K.sitBack, 0.2);
       this.assist = { q: qslerp(guBasisQ(vscale(hf, -1), u), sitQ, guSmooth(0.15 + r)), share: 1 };
       this.dbg.hand = !!handC; this.dbg.footQ = !!footC[q];
-      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || footC[p]) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
+      const feetAhead = footC.L && footC.R ? vdot(vsub(vscale(vadd(footC.L, footC.R), 0.5), vflat(com.p)), hf) : 9;
+      this.dbg.feetAhead = feetAhead;
+      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
       else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
     }
