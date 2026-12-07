@@ -33,6 +33,47 @@ export const WEAPONS = {
   },
 };
 
+export const WEAPON_SELF = { on: true, skip: ['handR', 'forearmR'] };
+if (typeof process !== 'undefined' && process.env && process.env.WSELF) Object.assign(WEAPON_SELF, JSON.parse(process.env.WSELF));
+
+// Self-collision is on while the fighter stands. On the floor it is off (a sword pinned under the back
+// or a mace under the hip made the get-up fail 2 times in 3). When the fighter is up again it comes
+// back on only once the weapon is clear of the body, so nothing is pushed out with a jolt.
+const wsSeg = (b) => { const s = b.shape, a = qrot(b.q, s.axis ?? AXIS_Z), hl = s.hl ?? 0; return [vsub(b.pos, vscale(a, hl)), vadd(b.pos, vscale(a, hl)), s.r ?? 0.06]; };
+function wsDist(p1, q1, p2, q2) {
+  const d1 = vsub(q1, p1), d2 = vsub(q2, p2), r = vsub(p1, p2), a = vdot(d1, d1), e = vdot(d2, d2), f = vdot(d2, r);
+  let s = 0, t = 0;
+  if (a < 1e-9 && e < 1e-9) return vlen(r);
+  if (a < 1e-9) t = clamp(f / e, 0, 1);
+  else {
+    const c = vdot(d1, r);
+    if (e < 1e-9) s = clamp(-c / a, 0, 1);
+    else {
+      const b = vdot(d1, d2), den = a * e - b * b;
+      s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0; t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    }
+  }
+  return vlen(vsub(vadd(p1, vscale(d1, s)), vadd(p2, vscale(d2, t))));
+}
+export function weaponSelfCollide(f) {
+  const w = f.weapon;
+  if (!w || w.dropped) return;
+  const hand = f.body.parts.handR, want = WEAPON_SELF.on && !f.down;
+  if (!want) { if (w.selfOn) { for (const b of w.bodies) b.group = hand.group; w.selfOn = false; } return; }
+  if (w.selfOn) return;
+  for (const b of w.bodies) {
+    const [a1, b1, r1] = wsSeg(b);
+    for (const [nm, pb] of Object.entries(f.body.parts)) {
+      if (WEAPON_SELF.skip.includes(nm)) continue;
+      const [a2, b2, r2] = wsSeg(pb);
+      if (wsDist(a1, b1, a2, b2) < r1 + r2 + 0.01) return; // still overlapping: wait
+    }
+  }
+  for (const b of w.bodies) b.group = 1000 + hand.group;
+  w.selfOn = true;
+}
+
 export function makeWeapon(world, fighter, kind) {
   const def = WEAPONS[kind];
   const hand = fighter.body.parts.handR;
@@ -48,6 +89,13 @@ export function makeWeapon(world, fighter, kind) {
       angDamp: 0.02,
     });
     bodies.push(world.addBody(b));
+  }
+  // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the
+  // armpit), except the gripping hand and forearm, which hold it
+  // (see weaponSelfCollide: only while standing)
+  for (const b of bodies) {
+    for (const nm of WEAPON_SELF.skip) { const pb = fighter.body.parts[nm]; if (pb) { b.noCollide.add(pb); pb.noCollide.add(b); } }
+    for (const o of bodies) if (o !== b) b.noCollide.add(o);
   }
   // weld the parts together
   const weld = new Joint(bodies[0], bodies[1], vadd(hand.pos, vscale(axis, def.weld)), {

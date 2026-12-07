@@ -47,7 +47,12 @@ export class GetUp {
     kr: 500, kw: 60,   // hip moment holding the pelvis orientation (N·m/rad, N·m·s/rad)
     postureShare: 0.7, // share of a supporting muscle's strength left for its pose motor
     rollAssist: 0.6,   // share of the core assist allowed while rolling over
-    rollFree: false,   // armed: the first roll pushes with the free hand
+    rollFree: false,
+    rollPush: 4,       // roll: the pushing hand lifts up to this many chest weights (capped by the arm's strength; 0.5 stalled face down)
+    fistPost: false,
+    twoHand: false,
+    carry: false,
+    sideReach: 0,      // sit: a hand still in the air while the trunk is low goes down this far to the side of its shoulder (× hs)      // armed: hold the weapon forward and up (world-aimed) while sitting and crouching    // sit-up: prop on both hands (weapon hand on its fist) until the legs fold   // armed: may post on the weapon hand's fist (hilt in hand) when the body leans that way
     tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
     breathMax: 8,
     restPerTry: 0.6,   // s of extra rest per failed try
@@ -276,7 +281,7 @@ export class GetUp {
       this.pose(`hip${oth}`, guRv(-1.0, 0, 0.2 * -sd)); this.pose(`knee${oth}`, guRv(1.4));
       this.pose('lowerBack', guRv(0, 0.3 * -d, 0)); this.pose('upperBack', guRv(0, 0.3 * -d, 0)); this.pose('neck', guRv(0.2, 0.6 * -d, 0), 0.6);
       const hand = this.groundPoint(P[`hand${side}`]);
-      if (hand) this.push(GU_ARM(side), hand, v3(0, 0.25 * P.chest.mass * GU_G * 2, 0));
+      if (hand) this.push(GU_ARM(side), hand, v3(0, (K.rollPush ?? 0.5) * P.chest.mass * GU_G, 0));
       // the core turns the trunk over: first onto the side, then onto the back
       const sideways = vnorm(vcross(headDir, u)); // horizontal, perpendicular to the body
       const rollTo = vscale(sideways, -d * sd * sd); // the chest turns away from the pushing arm
@@ -291,7 +296,7 @@ export class GetUp {
     // from here on: the fighter faces hf (toward the feet) and posts on the free hand's side p
     if (!this.heading) {
       this.heading = vscale(headDir, -1);
-      this.p = armed ? 'L' : (vdot(chestFront, vcross(u, this.heading)) > 0 ? 'L' : 'R');
+      this.p = armed && !K.fistPost ? 'L' : (vdot(chestFront, vcross(u, this.heading)) > 0 ? 'L' : 'R');
     }
     const hf = this.heading, l = vnorm(vcross(u, hf));
     const p = this.p, q = p === 'L' ? 'R' : 'L', op = p === 'L' ? 1 : -1; // op: +1 when p is the left (+l) side
@@ -305,9 +310,19 @@ export class GetUp {
     const upright = guBasisQ(u, hf);
     const guard = (s, str = 0.5) => { const o = s === 'L' ? 1 : -1; this.pose(`shoulder${s}`, guRv(-0.6, 0, 0.25 * o), str); this.pose(`elbow${s}`, guRv(-1.4), str); };
     for (const jn of ['wristL', 'wristR']) this.pose(jn, guRv(0), 0.4, 6);
+    // the weapon arm while sitting/crouching: aimed in world space, elbow low and in front, the weapon
+    // pointing forward and up over the legs (a chest-relative guard pointed the blade back into the
+    // floor as the trunk leaned back, and the propped blade tipped the fighter over)
+    const carry = (s, str = 0.6) => {
+      if (!K.carry || !armed || s !== 'R') return guard(s, str);
+      this.aim(`shoulder${s}`, vnorm(vadd(vscale(u, 0.8), vscale(hf, -0.6))), hf, str);
+      this.pose(`elbow${s}`, guRv(-1.3), str);
+      this.pose(`wrist${s}`, guRv(0.3), 0.5, 6);
+    };
     // the post arm reaches to (or stays on) its spot on the floor
-    const postArm = (goal, str = 1) => {
+    const postArm = (goal, str = 1, p = this.p) => {
       // two-link reach: the elbow points back and out, the hand goes to `goal`
+      const pl = vscale(l, p === 'L' ? 1 : -1);
       const S = J[`shoulder${p}`].a.worldPoint(J[`shoulder${p}`].la);
       const L1 = 0.27 * hs, L2 = 0.31 * hs;
       const D = vsub(goal, S), d = clamp(vlen(D), 0.1, L1 + L2 - 0.005), dh = vnorm(D);
@@ -358,14 +373,24 @@ export class GetUp {
       if (fold < 1) this.repT = undefined;
       if (fold <= 0) { if (handC && this.t > 0.5) { if (!this.anchor) this.anchor = handC; } else if (!handC) this.anchor = null; }
       else this.anchor = null;
-      const reach = rp < 0 ? (this.anchor || spot) : rp < 0.4 ? vadd(spot, v3(0, 0.15, 0)) : vadd(spot, v3(0, -0.06, 0));
+      // trunk still low and the hand in the air: put it down out to the side of the shoulder first
+      // (behind the hips is unreachable from there: the elbow would have to go through the floor)
+      const Sh = J[`shoulder${p}`].a.worldPoint(J[`shoulder${p}`].la);
+      const side0 = vadd(vflat(Sh), vadd(vscale(pl, K.sideReach * hs), vscale(hf, 0.05 * hs)));
+      const low = K.sideReach > 0 && !handC && !this.anchor && trunkUp < 0.6 && rp < 0;
+      const reach = low ? side0 : rp < 0 ? (this.anchor || spot) : rp < 0.4 ? vadd(spot, v3(0, 0.15, 0)) : vadd(spot, v3(0, -0.06, 0));
       postArm(reach, 0.9);
-      guard(q);
+      // both hands (K.twoHand): the weapon hand props on its fist too, behind and beside the other hip,
+      // so the push is symmetric and the trunk doesn't tip over onto the weapon side
+      const fistC = K.twoHand && fold < 1 ? this.groundPoint(P[`hand${q}`]) : null;
+      if (K.twoHand && fold < 1) postArm(vadd(hipsXZ, vadd(vscale(hf, -K.handBack * hs), vscale(pl, -K.handSide * hs))), 0.9, q);
+      else carry(q);
       // the hand pushes the chest up (it carries part of the upper body)
       if (handC && (rp < 0 || rp > 0.7)) {
         const mUp = P.chest.mass + P.head.mass + 0.5 * P.abdomen.mass;
         const F = this.vforce(mUp * 0.6, P.chest, K.sitChestH * hs * (0.5 + 0.5 * r), null, null);
-        this.push(GU_ARM(p), handC, F);
+        if (fistC) { this.push(GU_ARM(p), handC, vscale(F, 0.5)); this.push(GU_ARM(q), fistC, vscale(F, 0.5)); }
+        else this.push(GU_ARM(p), handC, F);
         this.dbg.armF = F.y;
       }
       const hRel = handC ? vsub(handC, hipsXZ) : null;
@@ -376,6 +401,7 @@ export class GetUp {
       this.dbg.hand = !!handC; this.dbg.footQ = !!footC[q];
       const feetAhead = footC.L && footC.R ? vdot(vsub(vscale(vadd(footC.L, footC.R), 0.5), vflat(com.p)), hf) : 9;
       this.dbg.feetAhead = feetAhead;
+      this.dbg.why = (rp > 1.0 ? '' : 'rp ') + (trunkUp > 0.7 ? '' : 'up ') + (posted ? '' : 'post ') + (footC[q] ? '' : 'fq ') + (footC[p] ? '' : 'fp ') + (speed < 0.5 ? '' : 'spd');
       if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
       else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
@@ -400,7 +426,7 @@ export class GetUp {
       const fm = footC.L && footC.R ? vscale(vadd(footC.L, footC.R), 0.5) : (footC.L || footC.R || hipsXZ);
       const goal = vadd(vscale(this.c0, 1 - r), vscale(vadd(fm, vscale(hf, K.squatAhead * hs)), r));
       if (!this.handOff) postArm(hand, 1); else guard(p);
-      guard(q);
+      carry(q);
       this.pose('lowerBack', guRv(0.15 * r), 0.9, 8); this.pose('upperBack', guRv(0.1 * r), 0.9, 8); this.pose('neck', guRv(-0.1 * r), 0.6, 8);
       feetLegs(['L', 'R'].filter((x) => footC[x]));
       const qPel = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatPel * r - 0.3 * (1 - r)))), hf);
@@ -428,7 +454,7 @@ export class GetUp {
       relaxAll(0.3, 6);
       if (!footC.L || !footC.R) { this.fail('squatRise', 'sit'); return true; }
       const r = guRamp(this.t, K.riseT);
-      guard(p, 0.5); guard(q);
+      guard(p, 0.5); carry(q);
       this.pose('lowerBack', guRv(0.15 * (1 - r)), 0.9, 8); this.pose('upperBack', guRv(0.1 * (1 - r)), 0.9, 8); this.pose('neck', guRv(0), 0.6, 8);
       feetLegs(['L', 'R']);
       const fm = vscale(vadd(footC.L, footC.R), 0.5);
@@ -621,6 +647,7 @@ export class GetUp {
     f.stamina = Math.max(0, f.stamina - 0.02);
     this.lastFail = from;
     (this.failLog ??= []).push(from);
+    (this.whyLog ??= []).push(from + ':' + (this.dbg.why ?? '').trim());
     f.events.push({ t: f.world.time, type: 'getupFail', who: f.name, text: `${f.name} struggles to rise.`, hidden: this.tries > 1 });
     const P = f.body.parts, hs = f.body.hs;
     if (P.chest.pos.y < 0.2 * hs && P.pelvis.pos.y < 0.2 * hs) back = 'lie';
