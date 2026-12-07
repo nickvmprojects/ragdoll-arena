@@ -68,7 +68,8 @@ if (typeof process !== 'undefined' && process.env && process.env.BIND) Object.as
 // vCap: impact speed counted at most this (a fall from standing height is ~6 m/s; faster is thrashing);
 // massK: share of the body behind the part (x part mass). v0.5j: falls hurt more than blows (median 85 J
 // vs 13 J); with 6 / 1.5 fall wounds are bruises and dents, real wounds come from blows.
-export const FallDmg = { on: true, vCap: 6, massK: 1.5, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
+// v0.5k: massK 1.5 -> 1.0, perCool = one hurt per fall per fighter within this many s (was one per limb touching down)
+export const FallDmg = { on: true, vCap: 6, massK: 1.0, perCool: 2, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
 if (typeof process !== 'undefined' && process.env && process.env.FALLDMG) Object.assign(FallDmg, JSON.parse(process.env.FALLDMG));
 
 export class Arena {
@@ -187,6 +188,8 @@ export class Arena {
       const speed = -(c.vn0 ?? 0);
       const vMin = FallDmg.skip.includes(part) ? FallDmg.vFoot : FallDmg.soft.includes(part) ? FallDmg.vSoft : FallDmg.vMin;
       if (speed < vMin || speed > FallDmg.vMax || this.time - (this.lastHit.get(key) ?? -9) < FallDmg.cool) continue;
+      // v0.5k (FallDmg.perCool): one hurt per fall, not one per limb that touches down while thrashing
+      if (FallDmg.perCool && this.time - (this.lastHit.get('gf:' + f.name) ?? -99) < FallDmg.perCool) continue;
       this.lastHit.set(key, this.time);
       this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed: Math.min(speed, FallDmg.vCap ?? 99), slide: c.vt0, point: c.point, impulse: c.ln });
     }
@@ -195,12 +198,15 @@ export class Arena {
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
+      // v0.5k (FallDmg.perCool): one hurt per fall (the first that does harm), not one per limb that touches down
+      if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       if (r && !h.ground) staggerHit(h.victim, r.energy, (e) => this.emit(e));
       if (r && h.ground) (this.fallHits ??= []).push({ t: h.t0, who: h.victim.name, part: h.struck.userData.part, speed: h.speed, energy: r.energy, effects: r.effects.length });
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
-        this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
       if (r && r.effects.length && !(h.ground && FallDmg.noInjury)) refreshInjury(h.victim);
     }

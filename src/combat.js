@@ -374,9 +374,9 @@ export class Brain {
       const pa = ATTACKS[this.plan.name];
       if (this.weaponAttack(pa)) {
         const sd = this.strikeD(this.plan.name, opp.down);
-        wantD = this.inRange ? dAim : sd + (opp.down ? 0 : this.plan.name === 'beat' ? -0.08 * f.body.hs : this.lungeMax() * (Brain.approachFrac ?? 0.6));
+        wantD = this.inRange ? dAim : sd + (opp.down ? 0 : this.plan.name === 'beat' ? -0.08 * f.body.hs : (Brain.approachWin != null ? Brain.approachWin * f.body.hs : this.lungeMax() * (Brain.approachFrac ?? 0.6)));
       } else wantD = this.inRange ? dAim : this.strikeD(this.plan.name);
-      closing = !this.inRange && dAim > wantD + 0.1;
+      closing = !this.inRange && dAim > wantD + (Brain.closeTol ?? 0.1);
     }
     if (this.action && this.action.phase !== 'recover') wantD = dAim; // hold position mid-attack
     // winded (just up off the floor, or worn out): stand and catch breath instead of walking about;
@@ -1038,9 +1038,16 @@ Object.assign(Brain, { maceRadial: 1, beatInLine: 0.1 });
 //   shorter pause after a blow (cooldownScale 2 -> 0.8), stay in to trade (exitP 0.6 -> 0.3), the mace stops
 //   waiting for an opening after 1.5 s (openWait 4), entries from a little further (entryMax 0.18 -> 0.22),
 //   wait just inside reach rather than outside it (waitMargin 0.2 -> -0.35 m).
-Object.assign(Brain, { cooldownScale: 0.8, exitP: 0.3, openWait: 1.5, entryMax: 0.22, waitMargin: -0.35 });
 Object.assign(Brain, { downAim: 0.9, downWalk: true, downHi: 0.2, downCool: 0.4, downDrop: 0.15, downBend: 0.8 });
 Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
+// v0.5k: the v0.5j line above used to sit before this v0.5g line, which overwrote its cooldownScale, exitP and
+//   entryMax: the v0.5j build shipped with only openWait and waitMargin. Order matters: newest last.
+Object.assign(Brain, { cooldownScale: 0.8, exitP: 0.3, openWait: 1.5, entryMax: 0.22, waitMargin: -0.35 });
+// v0.5k (Nick: "fights should be much shorter and filled with trading blows, not just staredowns"):
+//   approachWin = closing in with a blow planned, aim for this far beyond striking distance (hs), inside the
+//   entry window (entryMax). Before, the goal was sd + 0.6 x lunge = 0.21 hs, outside the 0.18 hs window, so a
+//   fighter could stop short and wait for the foe to come to him. closeTol = stop closing within this (m; was 0.1).
+Object.assign(Brain, { approachWin: 0.1, closeTol: 0.03 });
 
 // ------------------------------------------------------------------ stamina
 // Muscle work drains stamina; resting restores it. Low stamina weakens every muscle.

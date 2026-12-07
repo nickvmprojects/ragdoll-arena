@@ -409,6 +409,23 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Pace is footwork-bound.** Halving pauses and waits moved attacks +40% but time in measure stayed 75%:
   the approach (70% of standing time) is the limit, not the brain's timers.
 
+### 4p. v0.5k lessons (Dec 7; HANDOFF_v0.5k.md)
+- **Check the defaults that actually ship.** Two `Object.assign(Brain, ...)` lines set the same keys; the older
+  one came last and silently undid v0.5j. A/B runs with `BRAIN=` overrides never saw it. After changing
+  defaults, print the live values (`node -e "import('./src/combat.js').then(m=>console.log(m.Brain.exitP))"`).
+- **Balance damping has a reference speed.** Damping COM velocity toward zero on the stance foot is right for
+  standing and wrong for walking: it braked every step to ~0.14 m/s. Damp toward the wanted velocity.
+- **Goal and gate in the same numbers.** The approach goal (0.21 hs past striking distance) sat outside the
+  launch window (0.18 hs): the brain walked to a spot from which it could never launch.
+- **One hurt per fall.** Damage per ground contact turned one fall into several wounds (each limb touching down
+  while thrashing). Count events per source, not just energy.
+- **Quick stepping without a weight shift still falls** (third thread to find it): +50-100% falls in every variant.
+- **A push for speed needs a loaded foot** (v0.5l, seed 116): asking the stance leg for forward force through a foot
+  that had barely touched down swung the foot forward instead, and the body fell back. Gate force requests on load.
+- **Crossover rules must know which way the body falls.** "Cross only in front" sent a backward-falling body's
+  catch foot forward. One rule fix cut falls by about a third.
+- Process: ~1 h. Fall counts on 32 duels spread ±8 between seed blocks; check 2-3 blocks before believing a change.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
