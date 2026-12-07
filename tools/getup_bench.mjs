@@ -10,6 +10,7 @@ const seed0 = +(process.env.SEED0 || 1);
 for (let seed = seed0; seed < seed0 + nSeeds; seed++) {
   for (const [who, ang, label] of [[0, 0, 'onto back'], [1, 180, 'onto front']]) {
     const A = SCENARIOS.shove(seed, imp, ang, who), f = A.fighters[who];
+    if (process.env.STAM) { const st = +process.env.STAM, o = A.onStep; A.onStep = () => { o(); if (A.time < 1.6) f.stamina = st; }; }
     let best = -1, standT = null, fails = 0, last = '', refall = null;
     for (let i = 0; i < 240 * T; i++) {
       A.step();

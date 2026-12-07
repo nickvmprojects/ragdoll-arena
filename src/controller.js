@@ -48,7 +48,7 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
+const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -102,9 +102,10 @@ export class Controller {
   // distances (travelDist, metres); close-range adjustments stay deliberate
   dynTravel(wantMove, goalDist, toGoal, yaw) {
     if (this.tune.dynamicFootwork) return true;
-    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar); // walk only while the foe is far off
+    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar) || (this.closing && this.tune.closeWalk); // walk while the foe is far off, or to close in / back off with purpose
     // sideways walking steps cross the legs and trip: walk only roughly forward or back
-    const along = toGoal && goalDist > 1e-6 ? Math.abs(vdot(toGoal, fwdOf(yaw))) / goalDist : 1;
+    const fw = toGoal && goalDist > 1e-6 ? vdot(toGoal, fwdOf(yaw)) / goalDist : 1;
+    const along = this.tune.walkBack === false ? fw : Math.abs(fw); // walkBack false: backing off is deliberate footwork, never walking steps
     return !!(this.tune.travelDist && wantMove && goalDist > this.tune.travelDist && !this.unweight && far && along > (this.tune.travelCone ?? 0.7));
   }
 
@@ -124,12 +125,12 @@ export class Controller {
     // ---------------------------------------------------------------- fallen?
     this.riseGrace -= dt;
     const fallen = this.riseGrace > 0 ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
-    if (!f.down && fallen) {
+    if (!f.down && (fallen || f.out)) {
       f.down = true; f.downTime = f.world.time; f.falls = (f.falls ?? 0) + 1;
       this.mode = 'stand'; this.swing = null; this.pending = null; this.requestKick = null; this.queue = []; this.unweight = null; this.wpS = null;
       this.getUp.reset();
       if (f.brain) f.brain.action = null;
-      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} falls over.`, cls: 'warn' });
+      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: f.out ? `${f.name} collapses.` : `${f.name} falls over.`, cls: 'warn' });
     }
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
     // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
@@ -218,7 +219,10 @@ export class Controller {
     const maxSpeed = (this.tune.maxSpeed ?? 0.4) * Math.sqrt(f.stats.agility ?? 1) * (this.speedBoost ?? 1);
     // while catching balance, forget about travelling: recover first
     const recovering = cpOut > 0.04 * hs || (this.swing && this.swing.catch);
-    const vDes = goalDist > 0.1 && !recovering ? vscale(toGoal, Math.min(maxSpeed, goalDist * 1.0) / goalDist) : v3();
+    // backing away is slower than advancing (people give ground carefully: falling backwards is the worst fall)
+    const backing = goalDist > 1e-6 && vdot(toGoal, fwdOf(this.yaw)) < -0.5 * goalDist;
+    const vMax = backing && this.tune.backSpeed ? Math.min(maxSpeed, this.tune.backSpeed) : maxSpeed;
+    const vDes = goalDist > 0.1 && !recovering ? vscale(toGoal, Math.min(vMax, goalDist * 1.0) / goalDist) : v3();
 
     // ---------------------------------------------------------------- mode switching
     // Stepping is momentum-based (each foot lands relative to the capture point), and each foot
@@ -229,7 +233,10 @@ export class Controller {
       // just stood up from the ground: the base is the two feet where the get-up left them; small drifts
       // are left to the balance (a hasty catch step from a crouch tends to end in a fall)
       this.upGrace = Math.max(0, (this.upGrace ?? 0) - dt);
-      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03);
+      // mid-attack the body is meant to be committed over the front foot (the strike drives the
+      // weight forward): small capture-point excursions are left to the balance instead of a hasty step
+      const act = f.brain && f.brain.action, committed = act && act.def.kind !== 'block' && act.phase !== 'recover' && this.tune.atkThresh;
+      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : committed ? this.tune.atkThresh : (this.tune.catchThresh ?? 0.03);
       const mustStep = cpOut > thresh * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
@@ -244,6 +251,12 @@ export class Controller {
         this.startStep(ks, fp, feet);
         Object.assign(this.swing, { kick: k, T: k.T, kickStart: fp[ks] });
         this.mode = 'step';
+      } else if (this.requestDelib && !mustStep && !this.unweight) {
+        // a deliberate step the fighting AI asked for (stepping in before a blow): shift the weight
+        // off the foot first, like any deliberate footwork
+        const r = this.requestDelib; this.requestDelib = null;
+        this.unweight = { side: r.side, target: this.legalStep(r.side, fp[other(r.side)], vadd(fp[r.side], r.delta), yaw, 0.7), t: 0 };
+        this.nextDelib = { side: r.side, lead: false };
       } else if (this.requestStep && !mustStep) {
         // a step the fighting AI asked for (a lunge with the front foot)
         const r = this.requestStep; this.requestStep = null;

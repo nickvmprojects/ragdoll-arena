@@ -7,6 +7,7 @@ import { makeWeapon, Brain, updateStamina, PART_NAMES } from './combat.js';
 import { makeHealth } from './anatomy.js';
 import { resolveHit } from './damage.js';
 import { applyStability, staggerHit } from './stability.js';
+import { refreshInjury, updateInjury, legsCanStand } from './injury.js';
 
 export const DT = 1 / 240; // physics step (s)
 const HIT_WINDOW = 0.03; // s over which an impact's impulse is gathered
@@ -32,6 +33,7 @@ export class Fighter {
     this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
     if (opts.rng) this.brain = new Brain(this, opts.rng);
+    this.cannotStand = () => !legsCanStand(this);
   }
 }
 
@@ -156,6 +158,7 @@ export class Arena {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
+      if (r && r.effects.length) refreshInjury(h.victim);
     }
   }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
@@ -167,7 +170,7 @@ export class Arena {
     this.world.step(DT);
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) updateStamina(f, DT);
+    for (const f of this.fighters) { updateStamina(f, DT); updateInjury(f, DT, (e) => this.emit(e)); }
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
   }

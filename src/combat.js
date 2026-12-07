@@ -21,7 +21,7 @@ export const WEAPONS = {
       { part: 'hilt', c: 0.0, hl: 0.07, r: 0.022, mass: 0.55, color: '#6b5a44' },
       { part: 'blade', c: 0.47, hl: 0.37, r: 0.016, mass: 0.65, color: '#c8ccd2' },
     ],
-    weld: 0.08, length: 0.92,
+    weld: 0.08, length: 0.92, sweet: 0.72, // sweet: the striking zone, metres from the hand (the last third of the blade)
   },
   mace: {
     name: 'steel flanged mace', short: 'mace',
@@ -29,7 +29,7 @@ export const WEAPONS = {
       { part: 'handle', c: 0.15, hl: 0.21, r: 0.018, mass: 0.6, color: '#5d4a36' },
       { part: 'head', c: 0.45, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
     ],
-    weld: 0.40, length: 0.52,
+    weld: 0.40, length: 0.52, sweet: 0.45, // the flanged head
   },
 };
 
@@ -131,6 +131,7 @@ export const PART_NAMES = {
 
 // ------------------------------------------------------------------ the brain
 export class Brain {
+  static recoverAt = 'recover';
   constructor(fighter, rng) {
     this.f = fighter; this.rng = rng;
     this.action = null;      // current attack/defence being attempted
@@ -145,15 +146,70 @@ export class Brain {
     this.reach = 0.55 * hs + (fighter.weapon ? fighter.weapon.def.length * 0.75 : 0.2);
   }
 
+  // ---------------------------------------------------------------- measure (distance)
+  // Distances are shoulder-to-target. A swing's blade sweeps through the line to the target lying
+  // almost along it (hand ~0.41 hs out), so the point of the blade that lands is the one at the
+  // target's distance: aim for the weapon's sweet spot (`sweet`, the last third of a sword, the head
+  // of a mace), not the hilt. The step that starts the attack (a lunge with the front foot) covers
+  // the last part of the distance, so attacks are launched from just out of reach.
+  strikeD(name, downed = false) {
+    const a = ATTACKS[name], hs = this.f.body.hs, w = this.f.weapon;
+    let d;
+    if (a.kind === 'swing') d = (Brain.swingR ?? 0.41) * hs + (w ? w.def.sweet : 0.2);
+    else if (a.kind === 'thrust') d = 0.6 * hs + (w ? w.def.length * 0.85 : 0.2);
+    else return (a.range[0] + a.range[1]) / 2 * (a.kind === 'kick' ? 1 : 0.9);
+    // a target on the floor: the trunk bends down into the blow; reach for it with the tip
+    if (downed) d += (Brain.downReach ?? 0.05) * hs;
+    return d;
+  }
+  lungeMax() { return (Brain.lunge ?? 0.35) * this.f.body.hs; }
+  weaponAttack(a) { return a.kind === 'swing' || a.kind === 'thrust'; }
+  // the farthest distance from which I can land a weapon blow (with the lunge)
+  threat() {
+    const w = this.f.weapon; if (!w) return 0.9;
+    if (this._threat == null) this._threat = Math.max(...Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(w.kind) && this.weaponAttack(a)).map(([n]) => this.strikeD(n))) + this.lungeMax();
+    return this._threat;
+  }
+  // distance to wait at: just outside the reach of both weapons
+  waitD(opp) {
+    const ot = opp.brain && opp.brain.threat ? opp.brain.threat() : 1.3;
+    return Math.max(this.threat(), ot) + (Brain.waitMargin ?? 0.2);
+  }
+
   // where to stand and where to face (called by the motor controller each tick)
   intent(dt) {
     const f = this.f, ctrl = f.ctrl, P = f.body.parts;
     if (!f.opponent) return null; // no foe assigned (test scenarios set goals themselves)
     const opp = !f.opponent.out ? f.opponent : null;
-    if (!opp) { ctrl.goal = null; ctrl.speedBoost = 1; return null; }
+    if (!opp) { ctrl.goal = null; ctrl.speedBoost = 1; ctrl.closing = false; return null; }
     const me = vflat(P.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
     const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
     this.dist = dist;
+    if (Brain.spacing === false) return this.intentOld(dt, opp, me, dist, dir);
+    // everything is decided in shoulder-to-target distance, then turned into a pelvis goal
+    const aim = this.plan ? this.plan.aim : 'chest';
+    const dAim = this.distToAim(opp, aim);
+    let wantD = this.waitD(opp), closing = false;
+    if (this.plan) {
+      const pa = ATTACKS[this.plan.name];
+      if (this.weaponAttack(pa)) {
+        const sd = this.strikeD(this.plan.name, opp.down);
+        wantD = this.inRange ? dAim : sd + (opp.down ? 0 : this.lungeMax() * (Brain.approachFrac ?? 0.6));
+      } else wantD = this.inRange ? dAim : this.strikeD(this.plan.name);
+      closing = !this.inRange && dAim > wantD + 0.1;
+    }
+    if (this.action && this.action.phase !== 'recover') wantD = dAim; // hold position mid-attack
+    if (this.retreat > 0) { wantD = this.waitD(opp) + 0.2; this.retreat -= dt; }
+    let want = dist - dAim + wantD;
+    want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
+    const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
+    ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action || opp.down ? v3() : circle));
+    ctrl.closing = closing || (this.retreat > 0 && Brain.retreatWalk);
+    ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
+    return opp;
+  }
+  intentOld(dt, opp, me, dist, dir) {
+    const f = this.f, ctrl = f.ctrl;
     // preferred distance: just outside my reach while waiting, in range when attacking
     let want = this.reach + (Brain.waitGap ?? 0.45);
     if (this.plan) { const pa = ATTACKS[this.plan.name], rs = pa.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; want = this.inRange ? dist : (pa.range[0] + pa.range[1]) * rs / 2 + 0.15; }
@@ -163,6 +219,7 @@ export class Brain {
     want = Math.max(want, (Brain.minGap ?? 1.0) * f.body.hs); // no grappling yet: don't stand chest to chest
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
     ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action ? v3() : circle));
+    ctrl.closing = false;
     ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
     return opp;
   }
@@ -187,13 +244,15 @@ export class Brain {
     this.stanceVariant = threat || charging ? 'braced' : (this.plan && this.dist > ATTACKS[this.plan.name].range[1] + 0.3) || this.retreat > 0 ? 'mobile' : 'guard';
     this.driveBody();
     if (this.action || tired) return;
+    if (f.injury && f.injury.daze > 0) { this.plan = null; return; } // dazed: no attacks for a moment
     if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
     // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
     // the air above them
-    if (opp.down && !Brain.attackDowned) { this.plan = null; return; }
+    if (opp.down && (Brain.attackDowned === false || (Brain.spacing === false && !Brain.attackDowned))) { this.plan = null; return; }
     if (!this.plan && this.cooldown <= 0) {
       // pick an attack: weighted by what suits the weapon and the distance
-      const opts = Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(f.weapon.kind));
+      // a downed foe: blows that can reach the floor (overhead, a downward hack, a stab)
+      const opts = Object.entries(ATTACKS).filter(([n, a]) => a.weapons.includes(f.weapon.kind) && (!opp.down || Brain.spacing === false || ['overhead', 'diagonal', 'thrust'].includes(n)));
       const w = opts.map(([name, a]) => {
         let k = 1;
         if (a.kind === 'swing') k = 3; if (name === 'overhead' && f.weapon.kind === 'mace') k = 4;
@@ -201,16 +260,61 @@ export class Brain {
         if (a.kind === 'kick') k = 0.6; if (a.kind === 'jab') k = 0.7;
         if (a.kind === 'shove') k = opp.ctrl.debug.cpOut > 0 || opp.ctrl.mode === 'step' ? 2 : 0.5;
         if (this.dist < a.range[0]) k *= 2; // already close: favour close attacks
+        if (Brain.spacing !== false && !this.weaponAttack(a) && this.dist > a.range[1] + 0.15) k = 0; // out at weapon range: kicks, punches and shoves only when already close
         return k;
       });
       let r = this.rng() * w.reduce((s, x) => s + x, 0), i = 0;
       while (r > w[i]) { r -= w[i]; i++; }
       const name = opts[i][0];
       const canCharge = ['shove', 'overhead', 'horizontal'].includes(name) && this.dist > this.reach + 0.8;
-      this.plan = { name, charge: canCharge && this.rng() < 0.25, aim: this.rng.pick(ATTACKS[name].aim) };
+      let aimAt = this.rng.pick(ATTACKS[name].aim);
+      if (opp.down && Brain.spacing !== false) { // on the floor: the nearest of the big targets
+        const S = f.body.parts.chest.pos;
+        aimAt = ['head', 'chest', 'abdomen', 'thighL', 'thighR'].map((k) => [k, vlen(vsub(opp.body.parts[k].pos, S)) + this.rng() * 0.15]).sort((x, y) => x[1] - y[1])[0][0];
+      }
+      this.plan = { name, charge: canCharge && this.rng() < 0.25, aim: aimAt };
       this.planTime = 0; this.inRange = false;
     }
-    if (this.plan) {
+    if (this.plan && Brain.spacing !== false) {
+      this.planTime += dt;
+      const a = ATTACKS[this.plan.name];
+      const d = this.distToAim(opp, this.plan.aim);
+      let lo, hi;
+      // too close for the sweet spot: a shortened blow (hand nearer the body, elbow bent) still lands it, down to rMin of the arm's reach
+      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.lungeMax()); }
+      else { lo = a.range[0] - 0.15; hi = a.range[1]; }
+      if (this.plan.charge) hi += 0.35;
+      if (this.planTime > (Brain.planTimeout ?? 6)) this.plan = null;
+      else if (d >= lo && d <= hi) {
+        const c = f.ctrl, toO = vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos));
+        const facing = Math.abs(wrapAngle(Math.atan2(toO.x, toO.z) - c.yaw)) < (Brain.faceTol ?? 0.35);
+        const sd0 = this.weaponAttack(a) ? this.strikeD(this.plan.name, opp.down) : 0;
+        const gapLeft = this.weaponAttack(a) && !opp.down ? d - sd0 : 0;
+        this.plan.inT = (this.plan.inT ?? 0) + dt;
+        const patient = this.plan.inT < (Brain.stepPatience ?? 1.5); // the careful step-in didn't happen: commit with a lunge instead
+        if ((Brain.stepFirst ?? true) && patient && gapLeft > (Brain.stepGap ?? 0.1) * f.body.hs) {
+          // out of measure: a deliberate step in first (weight onto the rear foot, the front foot
+          // goes forward), then the blow from where it lands. Slower than a lunge, but the body stays
+          // balanced over its feet.
+          this.inRange = true;
+          if (c.mode === 'stand' && !c.unweight && !c.requestDelib && facing && (c.debug.cpOut ?? 0) === 0 && c.settle <= 0) {
+            c.requestDelib = { side: c.stance.lead, delta: vscale(v3(Math.sin(c.yaw), 0, Math.cos(c.yaw)), Math.min(gapLeft, this.lungeMax())) };
+          }
+        } else if (c.mode === 'stand' && c.bothPlanted && facing && (c.debug.cpOut ?? 0) < 0.01 * f.body.hs) {
+          const plan = this.plan;
+          c.unweight = null; // a weight shift for footwork gives way to the blow
+          this.startAction(plan.name, opp, plan.aim);
+          if (a.kind === 'swing' && gapLeft < 0) this.action.rScale = clamp(1 + gapLeft / ((Brain.swingR ?? 0.41) * f.body.hs), Brain.rMin ?? 0.55, 1);
+          // the lunge: the front foot steps in as the blow starts, covering what's left of the distance
+          if (this.weaponAttack(a)) {
+            const sd = this.strikeD(plan.name, opp.down), len = clamp(d - sd, 0, this.lungeMax());
+            // (a lunge step during the swing tips the body over too often: off unless Brain.stepFirst is false)
+            this.action.lunge = len > 0.04 * f.body.hs && !opp.down && Brain.stepFirst === false ? len : 0; // no lunging over a body on the floor (it trips)
+          }
+          this.plan = null;
+        } else this.inRange = true; // in range: stop moving and let the feet settle before striking
+      } else this.inRange = false;
+    } else if (this.plan) {
       this.planTime += dt;
       const a = ATTACKS[this.plan.name];
       const d = this.distToAim(opp, this.plan.aim);
@@ -239,6 +343,8 @@ export class Brain {
 
   distToAim(opp, aim) {
     const S = this.f.body.parts.chest.worldPoint(this.f.body.joints.shoulderR.la);
+    // a foe on the floor: the attacker bends over to strike, bringing the shoulder down
+    if (opp.down && Brain.spacing !== false) S.y -= (Brain.downDrop ?? 0.35) * this.f.body.hs;
     return vlen(vsub(opp.body.parts[aim].pos, S));
   }
 
@@ -273,6 +379,13 @@ export class Brain {
 
     if (act) {
       const d = act.def, ag = act.ag;
+      if (act.lunge && !act.lunged && f.ctrl.mode === 'stand' && (d.kind === 'swing' ? act.phase === 'windup' : act.phase === 'strike')) {
+        // step in with the front foot: the foot lands as the blade comes round (swings) or as the point goes out (thrusts)
+        act.lunged = true;
+        const lead = f.ctrl.stance.lead;
+        f.ctrl.unweight = null;
+        f.ctrl.requestStep = { side: lead, delta: vscale(fwd, act.lunge), T: Math.max(0.22, d.windup * 0.75) / act.ag };
+      }
       act.t += dt;
       const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
       const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
@@ -289,10 +402,18 @@ export class Brain {
             f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), len), T: 0.24 / act.ag };
           }
         }
-        if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand') {
+        if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand' && act.lunge == null) {
           // the lunge: the front foot shoots forward as the point goes out
           const lead = f.ctrl.stance.lead, yaw = f.ctrl.yaw;
           f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), 0.22 * hs), T: 0.22 / act.ag };
+        }
+        if (act.phase === Brain.recoverAt && act.lunged && f.ctrl.mode === 'stand' && Brain.lungeRecover !== 0) {
+          // recover from the lunge: the front foot comes back (or the rear foot follows up), so the
+          // stance is whole again instead of left long and narrow
+          const lead = f.ctrl.stance.lead, rear = lead === 'L' ? 'R' : 'L';
+          const back = (Brain.lungeRecover ?? 1) > 0;
+          f.ctrl.unweight = null;
+          f.ctrl.requestStep = { side: back ? lead : rear, delta: vscale(fwd, (back ? -1 : 1) * act.lunge * Math.abs(Brain.lungeRecover ?? 1)), T: 0.3 / act.ag };
         }
         if (act.phase === 'done') {
           this.action = null;
@@ -360,7 +481,7 @@ export class Brain {
       const to = { windup: SWING_KEYS.windup, strike: SWING_KEYS.follow, follow: SWING_KEYS.follow }[phase];
       // during the strike the hand sweeps windup -> follow-through, passing the strike key mid-way
       const lerp = (x, y) => x + (y - x) * (phase === 'windup' ? 1 : u);
-      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs;
+      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs * (act.rScale ?? 1);
       const back = d.plane === 'backhand' ? -1 : 1;
       const W = vadd(SR, vadd(vscale(a, r * Math.cos(phi)), vscale(b, r * Math.sin(phi))));
       const blade = vnorm(vadd(vscale(a, Math.cos(theta)), vscale(b, Math.sin(theta))));
@@ -368,7 +489,7 @@ export class Brain {
       const twistAmt = { windup: -0.6, strike: -0.6 + 1.1 * u, follow: 0.5, recover: 0.5 * (1 - u) }[phase] * back;
       return {
         right: { W, blade, edge, bulge: vadd(vscale(up, -1), vscale(b, -0.5)) },
-        twist: twistAmt, bend: d.plane === 'low' ? 0.35 : 0.04, kp: phase === 'recover' ? 22 : k,
+        twist: twistAmt, bend: act.opp.down && Brain.spacing !== false ? (Brain.downBend ?? 0.45) : d.plane === 'low' ? 0.35 : 0.04, kp: phase === 'recover' ? 22 : k,
       };
     }
     if (d.kind === 'thrust') {

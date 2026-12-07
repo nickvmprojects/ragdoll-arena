@@ -254,6 +254,27 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Check the wall clock.** This whole rebuild took about an hour of session time; long debugging
   loops felt longer than they were.
 
+### 4f. Combat spacing and wounds lessons (Dec 7; HANDOFF_v0.5-combat.md)
+- **Measure the fight, not just the fall.** A duel probe with gap, idle-close time, hit position along
+  the blade and attack count showed the real problem in minutes: fighters stalled at 1.7 m for ~35 s
+  because forward footwork never progressed. Nick's "too close, then flailing" was that stall seen
+  from outside.
+- **Swing geometry decides which part of the blade lands.** With the swing keys the blade crosses the
+  target line lying almost along it (θ≈5° at the crossing), so the contact point is simply the one at
+  the target's distance: D ≈ 0.41·hs + s. Aim spacing at that, and shorten the hand radius when closer.
+- **A step during the swing tips the body; a step before it doesn't.** The lunge (front foot steps as
+  the wind-up starts) doubled falls: the step became a catch step and then a runaway chain. Stepping
+  in deliberately first (weight shifted, then the foot) and striking from where it lands kept falls at
+  the old level. Same for walking steps to close in at sword range (`closeWalk`): more falls.
+- **Don't step onto a body.** Attacking a downed foe with a lunge/approach to point-blank tripped the
+  attacker. Keep a gap and bend over instead.
+- **Wire existing hooks before adding new ones.** `injuryScale`, `f.out` and `cannotStand` existed and
+  were read everywhere, but nothing set them, so wounds were cosmetic.
+- **"Flailing on the floor" was exhaustion.** Late-fight falls happen at stamina ~0.06; each get-up
+  retry on empty muscles thrashes. Resting until stamina recovers looks better and wastes nothing.
+- **Single-block A/B is noise for falls.** 16 duels × 40 s gave 16 and 26 falls for the same code on
+  two seed blocks. Use both blocks; compare idle/tip/attacks (stabler) more than falls.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

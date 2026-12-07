@@ -953,6 +953,9 @@ class GetUp {
     kr: 500, kw: 60,   // hip moment holding the pelvis orientation (N·m/rad, N·m·s/rad)
     postureShare: 0.7, // share of a supporting muscle's strength left for its pose motor
     rollAssist: 0.6,   // share of the core assist allowed while rolling over
+    rollFree: false,   // armed: the first roll pushes with the free hand
+    tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
+    breathMax: 8,
     restPerTry: 0.6,   // s of extra rest per failed try
     sitBack: 0.45,     // rad the trunk leans back while sitting
     handBack: 0.20,    // post hand: this far behind the hips (× hs) ...
@@ -1152,8 +1155,12 @@ class GetUp {
     // ---------------- lie still
     if (this.stage === 'lie' || !can) {
       relaxAll();
-      if (can && this.t > K.lie + this.rest && speed < 0.6) {
+      // winded or exhausted: catch some breath first (trying on empty muscles only thrashes about)
+      const breath = f.stamina >= (K.tryStam ?? 0) || this.t > K.lie + this.rest + (K.breathMax ?? 8);
+      if (can && breath && this.t > K.lie + this.rest && speed < 0.6) {
         this.heading = null; this.anchor = null;
+        // face down: roll over pushing with the free hand (the weapon hand can't push the floor)
+        if (chestFront.y < -0.35 && this.tries === 0 && K.rollFree && f.weapon && !f.weapon.dropped) this.rollDir = -1;
         this.next(chestFront.y < -0.35 ? 'roll' : 'sit');
       }
       return true;
@@ -1578,7 +1585,7 @@ function legIK(H, A, fwd, L1, L2) {
 // Tuning that won its A/B tests and is now on by default (TUNE '{"balanceCatch":0,"singleKd":0,"landKp":0}'
 // restores v0.2b): catch steps on the whole-body balance controller with a little COM damping on the
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
-const TUNE_DEFAULTS = { balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
+const TUNE_DEFAULTS = { atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -1632,9 +1639,10 @@ class Controller {
   // distances (travelDist, metres); close-range adjustments stay deliberate
   dynTravel(wantMove, goalDist, toGoal, yaw) {
     if (this.tune.dynamicFootwork) return true;
-    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar); // walk only while the foe is far off
+    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar) || (this.closing && this.tune.closeWalk); // walk while the foe is far off, or to close in / back off with purpose
     // sideways walking steps cross the legs and trip: walk only roughly forward or back
-    const along = toGoal && goalDist > 1e-6 ? Math.abs(vdot(toGoal, fwdOf(yaw))) / goalDist : 1;
+    const fw = toGoal && goalDist > 1e-6 ? vdot(toGoal, fwdOf(yaw)) / goalDist : 1;
+    const along = this.tune.walkBack === false ? fw : Math.abs(fw); // walkBack false: backing off is deliberate footwork, never walking steps
     return !!(this.tune.travelDist && wantMove && goalDist > this.tune.travelDist && !this.unweight && far && along > (this.tune.travelCone ?? 0.7));
   }
 
@@ -1654,12 +1662,12 @@ class Controller {
     // ---------------------------------------------------------------- fallen?
     this.riseGrace -= dt;
     const fallen = this.riseGrace > 0 ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
-    if (!f.down && fallen) {
+    if (!f.down && (fallen || f.out)) {
       f.down = true; f.downTime = f.world.time; f.falls = (f.falls ?? 0) + 1;
       this.mode = 'stand'; this.swing = null; this.pending = null; this.requestKick = null; this.queue = []; this.unweight = null; this.wpS = null;
       this.getUp.reset();
       if (f.brain) f.brain.action = null;
-      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: `${f.name} falls over.`, cls: 'warn' });
+      f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: f.out ? `${f.name} collapses.` : `${f.name} falls over.`, cls: 'warn' });
     }
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
     // tired muscles are weaker (stamina), injured ones too (v0.3 multiplies in here)
@@ -1748,7 +1756,10 @@ class Controller {
     const maxSpeed = (this.tune.maxSpeed ?? 0.4) * Math.sqrt(f.stats.agility ?? 1) * (this.speedBoost ?? 1);
     // while catching balance, forget about travelling: recover first
     const recovering = cpOut > 0.04 * hs || (this.swing && this.swing.catch);
-    const vDes = goalDist > 0.1 && !recovering ? vscale(toGoal, Math.min(maxSpeed, goalDist * 1.0) / goalDist) : v3();
+    // backing away is slower than advancing (people give ground carefully: falling backwards is the worst fall)
+    const backing = goalDist > 1e-6 && vdot(toGoal, fwdOf(this.yaw)) < -0.5 * goalDist;
+    const vMax = backing && this.tune.backSpeed ? Math.min(maxSpeed, this.tune.backSpeed) : maxSpeed;
+    const vDes = goalDist > 0.1 && !recovering ? vscale(toGoal, Math.min(vMax, goalDist * 1.0) / goalDist) : v3();
 
     // ---------------------------------------------------------------- mode switching
     // Stepping is momentum-based (each foot lands relative to the capture point), and each foot
@@ -1759,7 +1770,10 @@ class Controller {
       // just stood up from the ground: the base is the two feet where the get-up left them; small drifts
       // are left to the balance (a hasty catch step from a crouch tends to end in a fall)
       this.upGrace = Math.max(0, (this.upGrace ?? 0) - dt);
-      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03);
+      // mid-attack the body is meant to be committed over the front foot (the strike drives the
+      // weight forward): small capture-point excursions are left to the balance instead of a hasty step
+      const act = f.brain && f.brain.action, committed = act && act.def.kind !== 'block' && act.phase !== 'recover' && this.tune.atkThresh;
+      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : committed ? this.tune.atkThresh : (this.tune.catchThresh ?? 0.03);
       const mustStep = cpOut > thresh * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
@@ -1774,6 +1788,12 @@ class Controller {
         this.startStep(ks, fp, feet);
         Object.assign(this.swing, { kick: k, T: k.T, kickStart: fp[ks] });
         this.mode = 'step';
+      } else if (this.requestDelib && !mustStep && !this.unweight) {
+        // a deliberate step the fighting AI asked for (stepping in before a blow): shift the weight
+        // off the foot first, like any deliberate footwork
+        const r = this.requestDelib; this.requestDelib = null;
+        this.unweight = { side: r.side, target: this.legalStep(r.side, fp[other(r.side)], vadd(fp[r.side], r.delta), yaw, 0.7), t: 0 };
+        this.nextDelib = { side: r.side, lead: false };
       } else if (this.requestStep && !mustStep) {
         // a step the fighting AI asked for (a lunge with the front foot)
         const r = this.requestStep; this.requestStep = null;
@@ -2189,7 +2209,7 @@ const WEAPONS = {
       { part: 'hilt', c: 0.0, hl: 0.07, r: 0.022, mass: 0.55, color: '#6b5a44' },
       { part: 'blade', c: 0.47, hl: 0.37, r: 0.016, mass: 0.65, color: '#c8ccd2' },
     ],
-    weld: 0.08, length: 0.92,
+    weld: 0.08, length: 0.92, sweet: 0.72, // sweet: the striking zone, metres from the hand (the last third of the blade)
   },
   mace: {
     name: 'steel flanged mace', short: 'mace',
@@ -2197,7 +2217,7 @@ const WEAPONS = {
       { part: 'handle', c: 0.15, hl: 0.21, r: 0.018, mass: 0.6, color: '#5d4a36' },
       { part: 'head', c: 0.45, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
     ],
-    weld: 0.40, length: 0.52,
+    weld: 0.40, length: 0.52, sweet: 0.45, // the flanged head
   },
 };
 
@@ -2299,6 +2319,7 @@ const PART_NAMES = {
 
 // ------------------------------------------------------------------ the brain
 class Brain {
+  static recoverAt = 'recover';
   constructor(fighter, rng) {
     this.f = fighter; this.rng = rng;
     this.action = null;      // current attack/defence being attempted
@@ -2313,15 +2334,70 @@ class Brain {
     this.reach = 0.55 * hs + (fighter.weapon ? fighter.weapon.def.length * 0.75 : 0.2);
   }
 
+  // ---------------------------------------------------------------- measure (distance)
+  // Distances are shoulder-to-target. A swing's blade sweeps through the line to the target lying
+  // almost along it (hand ~0.41 hs out), so the point of the blade that lands is the one at the
+  // target's distance: aim for the weapon's sweet spot (`sweet`, the last third of a sword, the head
+  // of a mace), not the hilt. The step that starts the attack (a lunge with the front foot) covers
+  // the last part of the distance, so attacks are launched from just out of reach.
+  strikeD(name, downed = false) {
+    const a = ATTACKS[name], hs = this.f.body.hs, w = this.f.weapon;
+    let d;
+    if (a.kind === 'swing') d = (Brain.swingR ?? 0.41) * hs + (w ? w.def.sweet : 0.2);
+    else if (a.kind === 'thrust') d = 0.6 * hs + (w ? w.def.length * 0.85 : 0.2);
+    else return (a.range[0] + a.range[1]) / 2 * (a.kind === 'kick' ? 1 : 0.9);
+    // a target on the floor: the trunk bends down into the blow; reach for it with the tip
+    if (downed) d += (Brain.downReach ?? 0.05) * hs;
+    return d;
+  }
+  lungeMax() { return (Brain.lunge ?? 0.35) * this.f.body.hs; }
+  weaponAttack(a) { return a.kind === 'swing' || a.kind === 'thrust'; }
+  // the farthest distance from which I can land a weapon blow (with the lunge)
+  threat() {
+    const w = this.f.weapon; if (!w) return 0.9;
+    if (this._threat == null) this._threat = Math.max(...Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(w.kind) && this.weaponAttack(a)).map(([n]) => this.strikeD(n))) + this.lungeMax();
+    return this._threat;
+  }
+  // distance to wait at: just outside the reach of both weapons
+  waitD(opp) {
+    const ot = opp.brain && opp.brain.threat ? opp.brain.threat() : 1.3;
+    return Math.max(this.threat(), ot) + (Brain.waitMargin ?? 0.2);
+  }
+
   // where to stand and where to face (called by the motor controller each tick)
   intent(dt) {
     const f = this.f, ctrl = f.ctrl, P = f.body.parts;
     if (!f.opponent) return null; // no foe assigned (test scenarios set goals themselves)
     const opp = !f.opponent.out ? f.opponent : null;
-    if (!opp) { ctrl.goal = null; ctrl.speedBoost = 1; return null; }
+    if (!opp) { ctrl.goal = null; ctrl.speedBoost = 1; ctrl.closing = false; return null; }
     const me = vflat(P.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
     const to = vsub(them, me), dist = vlen(to), dir = vnorm(to);
     this.dist = dist;
+    if (Brain.spacing === false) return this.intentOld(dt, opp, me, dist, dir);
+    // everything is decided in shoulder-to-target distance, then turned into a pelvis goal
+    const aim = this.plan ? this.plan.aim : 'chest';
+    const dAim = this.distToAim(opp, aim);
+    let wantD = this.waitD(opp), closing = false;
+    if (this.plan) {
+      const pa = ATTACKS[this.plan.name];
+      if (this.weaponAttack(pa)) {
+        const sd = this.strikeD(this.plan.name, opp.down);
+        wantD = this.inRange ? dAim : sd + (opp.down ? 0 : this.lungeMax() * (Brain.approachFrac ?? 0.6));
+      } else wantD = this.inRange ? dAim : this.strikeD(this.plan.name);
+      closing = !this.inRange && dAim > wantD + 0.1;
+    }
+    if (this.action && this.action.phase !== 'recover') wantD = dAim; // hold position mid-attack
+    if (this.retreat > 0) { wantD = this.waitD(opp) + 0.2; this.retreat -= dt; }
+    let want = dist - dAim + wantD;
+    want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
+    const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
+    ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action || opp.down ? v3() : circle));
+    ctrl.closing = closing || (this.retreat > 0 && Brain.retreatWalk);
+    ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
+    return opp;
+  }
+  intentOld(dt, opp, me, dist, dir) {
+    const f = this.f, ctrl = f.ctrl;
     // preferred distance: just outside my reach while waiting, in range when attacking
     let want = this.reach + (Brain.waitGap ?? 0.45);
     if (this.plan) { const pa = ATTACKS[this.plan.name], rs = pa.kind === 'swing' ? (Brain.swingRange ?? 0.85) : 1; want = this.inRange ? dist : (pa.range[0] + pa.range[1]) * rs / 2 + 0.15; }
@@ -2331,6 +2407,7 @@ class Brain {
     want = Math.max(want, (Brain.minGap ?? 1.0) * f.body.hs); // no grappling yet: don't stand chest to chest
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
     ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action ? v3() : circle));
+    ctrl.closing = false;
     ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
     return opp;
   }
@@ -2355,13 +2432,15 @@ class Brain {
     this.stanceVariant = threat || charging ? 'braced' : (this.plan && this.dist > ATTACKS[this.plan.name].range[1] + 0.3) || this.retreat > 0 ? 'mobile' : 'guard';
     this.driveBody();
     if (this.action || tired) return;
+    if (f.injury && f.injury.daze > 0) { this.plan = null; return; } // dazed: no attacks for a moment
     if (Brain.noAttack || (Brain.onlyFirst && this.f !== this.f.world.__first)) return;
     // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
     // the air above them
-    if (opp.down && !Brain.attackDowned) { this.plan = null; return; }
+    if (opp.down && (Brain.attackDowned === false || (Brain.spacing === false && !Brain.attackDowned))) { this.plan = null; return; }
     if (!this.plan && this.cooldown <= 0) {
       // pick an attack: weighted by what suits the weapon and the distance
-      const opts = Object.entries(ATTACKS).filter(([, a]) => a.weapons.includes(f.weapon.kind));
+      // a downed foe: blows that can reach the floor (overhead, a downward hack, a stab)
+      const opts = Object.entries(ATTACKS).filter(([n, a]) => a.weapons.includes(f.weapon.kind) && (!opp.down || Brain.spacing === false || ['overhead', 'diagonal', 'thrust'].includes(n)));
       const w = opts.map(([name, a]) => {
         let k = 1;
         if (a.kind === 'swing') k = 3; if (name === 'overhead' && f.weapon.kind === 'mace') k = 4;
@@ -2369,16 +2448,61 @@ class Brain {
         if (a.kind === 'kick') k = 0.6; if (a.kind === 'jab') k = 0.7;
         if (a.kind === 'shove') k = opp.ctrl.debug.cpOut > 0 || opp.ctrl.mode === 'step' ? 2 : 0.5;
         if (this.dist < a.range[0]) k *= 2; // already close: favour close attacks
+        if (Brain.spacing !== false && !this.weaponAttack(a) && this.dist > a.range[1] + 0.15) k = 0; // out at weapon range: kicks, punches and shoves only when already close
         return k;
       });
       let r = this.rng() * w.reduce((s, x) => s + x, 0), i = 0;
       while (r > w[i]) { r -= w[i]; i++; }
       const name = opts[i][0];
       const canCharge = ['shove', 'overhead', 'horizontal'].includes(name) && this.dist > this.reach + 0.8;
-      this.plan = { name, charge: canCharge && this.rng() < 0.25, aim: this.rng.pick(ATTACKS[name].aim) };
+      let aimAt = this.rng.pick(ATTACKS[name].aim);
+      if (opp.down && Brain.spacing !== false) { // on the floor: the nearest of the big targets
+        const S = f.body.parts.chest.pos;
+        aimAt = ['head', 'chest', 'abdomen', 'thighL', 'thighR'].map((k) => [k, vlen(vsub(opp.body.parts[k].pos, S)) + this.rng() * 0.15]).sort((x, y) => x[1] - y[1])[0][0];
+      }
+      this.plan = { name, charge: canCharge && this.rng() < 0.25, aim: aimAt };
       this.planTime = 0; this.inRange = false;
     }
-    if (this.plan) {
+    if (this.plan && Brain.spacing !== false) {
+      this.planTime += dt;
+      const a = ATTACKS[this.plan.name];
+      const d = this.distToAim(opp, this.plan.aim);
+      let lo, hi;
+      // too close for the sweet spot: a shortened blow (hand nearer the body, elbow bent) still lands it, down to rMin of the arm's reach
+      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.lungeMax()); }
+      else { lo = a.range[0] - 0.15; hi = a.range[1]; }
+      if (this.plan.charge) hi += 0.35;
+      if (this.planTime > (Brain.planTimeout ?? 6)) this.plan = null;
+      else if (d >= lo && d <= hi) {
+        const c = f.ctrl, toO = vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos));
+        const facing = Math.abs(wrapAngle(Math.atan2(toO.x, toO.z) - c.yaw)) < (Brain.faceTol ?? 0.35);
+        const sd0 = this.weaponAttack(a) ? this.strikeD(this.plan.name, opp.down) : 0;
+        const gapLeft = this.weaponAttack(a) && !opp.down ? d - sd0 : 0;
+        this.plan.inT = (this.plan.inT ?? 0) + dt;
+        const patient = this.plan.inT < (Brain.stepPatience ?? 1.5); // the careful step-in didn't happen: commit with a lunge instead
+        if ((Brain.stepFirst ?? true) && patient && gapLeft > (Brain.stepGap ?? 0.1) * f.body.hs) {
+          // out of measure: a deliberate step in first (weight onto the rear foot, the front foot
+          // goes forward), then the blow from where it lands. Slower than a lunge, but the body stays
+          // balanced over its feet.
+          this.inRange = true;
+          if (c.mode === 'stand' && !c.unweight && !c.requestDelib && facing && (c.debug.cpOut ?? 0) === 0 && c.settle <= 0) {
+            c.requestDelib = { side: c.stance.lead, delta: vscale(v3(Math.sin(c.yaw), 0, Math.cos(c.yaw)), Math.min(gapLeft, this.lungeMax())) };
+          }
+        } else if (c.mode === 'stand' && c.bothPlanted && facing && (c.debug.cpOut ?? 0) < 0.01 * f.body.hs) {
+          const plan = this.plan;
+          c.unweight = null; // a weight shift for footwork gives way to the blow
+          this.startAction(plan.name, opp, plan.aim);
+          if (a.kind === 'swing' && gapLeft < 0) this.action.rScale = clamp(1 + gapLeft / ((Brain.swingR ?? 0.41) * f.body.hs), Brain.rMin ?? 0.55, 1);
+          // the lunge: the front foot steps in as the blow starts, covering what's left of the distance
+          if (this.weaponAttack(a)) {
+            const sd = this.strikeD(plan.name, opp.down), len = clamp(d - sd, 0, this.lungeMax());
+            // (a lunge step during the swing tips the body over too often: off unless Brain.stepFirst is false)
+            this.action.lunge = len > 0.04 * f.body.hs && !opp.down && Brain.stepFirst === false ? len : 0; // no lunging over a body on the floor (it trips)
+          }
+          this.plan = null;
+        } else this.inRange = true; // in range: stop moving and let the feet settle before striking
+      } else this.inRange = false;
+    } else if (this.plan) {
       this.planTime += dt;
       const a = ATTACKS[this.plan.name];
       const d = this.distToAim(opp, this.plan.aim);
@@ -2407,6 +2531,8 @@ class Brain {
 
   distToAim(opp, aim) {
     const S = this.f.body.parts.chest.worldPoint(this.f.body.joints.shoulderR.la);
+    // a foe on the floor: the attacker bends over to strike, bringing the shoulder down
+    if (opp.down && Brain.spacing !== false) S.y -= (Brain.downDrop ?? 0.35) * this.f.body.hs;
     return vlen(vsub(opp.body.parts[aim].pos, S));
   }
 
@@ -2441,6 +2567,13 @@ class Brain {
 
     if (act) {
       const d = act.def, ag = act.ag;
+      if (act.lunge && !act.lunged && f.ctrl.mode === 'stand' && (d.kind === 'swing' ? act.phase === 'windup' : act.phase === 'strike')) {
+        // step in with the front foot: the foot lands as the blade comes round (swings) or as the point goes out (thrusts)
+        act.lunged = true;
+        const lead = f.ctrl.stance.lead;
+        f.ctrl.unweight = null;
+        f.ctrl.requestStep = { side: lead, delta: vscale(fwd, act.lunge), T: Math.max(0.22, d.windup * 0.75) / act.ag };
+      }
       act.t += dt;
       const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
       const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
@@ -2457,10 +2590,18 @@ class Brain {
             f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), len), T: 0.24 / act.ag };
           }
         }
-        if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand') {
+        if (act.phase === 'strike' && act.def.kind === 'thrust' && f.ctrl.mode === 'stand' && act.lunge == null) {
           // the lunge: the front foot shoots forward as the point goes out
           const lead = f.ctrl.stance.lead, yaw = f.ctrl.yaw;
           f.ctrl.requestStep = { side: lead, delta: vscale(v3(Math.sin(yaw), 0, Math.cos(yaw)), 0.22 * hs), T: 0.22 / act.ag };
+        }
+        if (act.phase === Brain.recoverAt && act.lunged && f.ctrl.mode === 'stand' && Brain.lungeRecover !== 0) {
+          // recover from the lunge: the front foot comes back (or the rear foot follows up), so the
+          // stance is whole again instead of left long and narrow
+          const lead = f.ctrl.stance.lead, rear = lead === 'L' ? 'R' : 'L';
+          const back = (Brain.lungeRecover ?? 1) > 0;
+          f.ctrl.unweight = null;
+          f.ctrl.requestStep = { side: back ? lead : rear, delta: vscale(fwd, (back ? -1 : 1) * act.lunge * Math.abs(Brain.lungeRecover ?? 1)), T: 0.3 / act.ag };
         }
         if (act.phase === 'done') {
           this.action = null;
@@ -2528,7 +2669,7 @@ class Brain {
       const to = { windup: SWING_KEYS.windup, strike: SWING_KEYS.follow, follow: SWING_KEYS.follow }[phase];
       // during the strike the hand sweeps windup -> follow-through, passing the strike key mid-way
       const lerp = (x, y) => x + (y - x) * (phase === 'windup' ? 1 : u);
-      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs;
+      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs * (act.rScale ?? 1);
       const back = d.plane === 'backhand' ? -1 : 1;
       const W = vadd(SR, vadd(vscale(a, r * Math.cos(phi)), vscale(b, r * Math.sin(phi))));
       const blade = vnorm(vadd(vscale(a, Math.cos(theta)), vscale(b, Math.sin(theta))));
@@ -2536,7 +2677,7 @@ class Brain {
       const twistAmt = { windup: -0.6, strike: -0.6 + 1.1 * u, follow: 0.5, recover: 0.5 * (1 - u) }[phase] * back;
       return {
         right: { W, blade, edge, bulge: vadd(vscale(up, -1), vscale(b, -0.5)) },
-        twist: twistAmt, bend: d.plane === 'low' ? 0.35 : 0.04, kp: phase === 'recover' ? 22 : k,
+        twist: twistAmt, bend: act.opp.down && Brain.spacing !== false ? (Brain.downBend ?? 0.45) : d.plane === 'low' ? 0.35 : 0.04, kp: phase === 'recover' ? 22 : k,
       };
     }
     if (d.kind === 'thrust') {
@@ -2884,6 +3025,8 @@ function stabilityLevel(f) {
   let s = f.fatigueScale ?? 1;
   if (f.health) for (const [k, w] of Object.entries(WOUND_PARTS)) { const p = f.health.parts[k]; if (p) s *= 1 - w * partSeverity(p); }
   s *= 1 - clamp(f.stagger ?? 0, 0, 1);
+  if (f.injury) { s *= f.injury.global ?? 1; if (f.injury.daze > 0) s *= 0.3; } // pain, blood loss, a dazing blow to the head
+  if (f.out) s = 0;
   return clamp(s, 0, 1);
 }
 
@@ -2950,8 +3093,150 @@ function applyStability(f, dt) {
 // headless tools: STAB='{"torque":150}' node tools/... overrides the tuning
 if (typeof process !== 'undefined' && process.env && process.env.STAB) Object.assign(Stability.K, JSON.parse(process.env.STAB));
 
+// ===== injury.js =====
+// Injury effects (v0.5): wounds change what the body can do.
+//
+//  - Local: a wounded part weakens the muscles that work through it. A joint's strength is scaled by
+//    every part whose muscles move it (a cut thigh weakens the hip and knee; a broken shin leaves the
+//    ankle almost limp). Severed parts do nothing.
+//  - Pain and shock: the total of all wounds weakens everything a little (adrenaline keeps a
+//    fighter going, so this is capped).
+//  - Bleeding: cuts and torn organs bleed. Small cuts clot; torn organs and deep cuts keep bleeding.
+//    Blood loss weakens the whole body, then makes the fighter pass out, then kills.
+//  - Head: a bruised brain dazes (balance gone for a moment, no attacks), a fractured skull with a
+//    bruised brain knocks out, a torn brain kills.
+// Everything is read by the motor code through joint.injuryScale (local × global) and f.out.
+// The numbers are estimates for Nick to tune (Injury.K).
+
+
+const Injury = {
+  K: {
+    on: true,
+    // muscle strength left in a part, by the worst state of its muscle / bone
+    muscle: { ok: 1, bruised: 0.85, torn: 0.55, cut: 0.3 },
+    bone: { ok: 1, bruised: 0.9, broken: 0.12 },
+    ribs: 0.7,          // broken ribs: it hurts to twist and breathe, but the arms still work
+    painPer: 0.025,     // global strength lost per point of pain ...
+    painCap: 0.3,       // ... at most
+    // bleeding, fraction of blood volume per second, by layer and state
+    bleed: { skin: { cut: 0.0004, torn: 0.0001 }, fat: { cut: 0.0004 }, muscle: { cut: 0.0025, torn: 0.0008 } },
+    organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01 },
+    severedBleed: 0.02,
+    bigLimb: 2.0,       // thighs and upper arms bleed this much more (big vessels)
+    clot: 1 / 90,       // small wounds' bleeding fades over ~1.5 minutes (organs don't clot)
+    weakBlood: 0.85,    // below this blood fraction the body weakens ...
+    faintBlood: 0.62,   // ... below this the fighter passes out ...
+    deadBlood: 0.5,     // ... and below this dies
+    daze: 3.0,          // s dazed after a bruised brain
+  },
+};
+
+// which joints each part's muscles drive, and how much of the joint's strength they supply
+const DRIVES = {
+  thighL: { hipL: 0.8, kneeL: 1 }, thighR: { hipR: 0.8, kneeR: 1 },
+  shinL: { kneeL: 0.3, ankleL: 1 }, shinR: { kneeR: 0.3, ankleR: 1 },
+  footL: { ankleL: 0.4 }, footR: { ankleR: 0.4 },
+  upperArmL: { shoulderL: 0.6, elbowL: 1 }, upperArmR: { shoulderR: 0.6, elbowR: 1 },
+  forearmL: { elbowL: 0.3, wristL: 1 }, forearmR: { elbowR: 0.3, wristR: 1 },
+  handL: { wristL: 0.4 }, handR: { wristR: 0.4, grip: 1 },
+  pelvis: { hipL: 0.5, hipR: 0.5, lowerBack: 0.5 },
+  abdomen: { lowerBack: 1, upperBack: 0.4 },
+  chest: { upperBack: 0.8, shoulderL: 0.4, shoulderR: 0.4, neck: 0.3 },
+  head: { neck: 0.5 },
+};
+const PAIN = { ok: 0, dented: 0, bruised: 0.3, torn: 1, cut: 1.3, broken: 2.5, ruptured: 3 };
+
+// strength left in a part's muscles (0..1)
+function partFactor(key, p) {
+  const K = Injury.K;
+  if (p.severed) return 0;
+  let f = 1;
+  for (const l of p.layers) {
+    if (l.armor) continue;
+    if (l.mat === 'muscle') f = Math.min(f, K.muscle[l.state] ?? 1);
+    else if (l.mat === 'bone') f = Math.min(f, l.name === 'ribs' && l.state === 'broken' ? K.ribs : (K.bone[l.state] ?? 1));
+  }
+  return f;
+}
+
+// recompute the lasting effects of a fighter's wounds (call when a wound lands)
+function refreshInjury(f) {
+  const K = Injury.K, inj = f.injury || (f.injury = { blood: 1, bleeds: [], daze: 0, joint: {}, pain: 0 });
+  const joint = {};
+  let pain = 0;
+  for (const [key, p] of Object.entries(f.health.parts)) {
+    const pf = partFactor(key, p);
+    for (const [jn, w] of Object.entries(DRIVES[key] || {})) joint[jn] = (joint[jn] ?? 1) * (1 - w * (1 - pf));
+    for (const l of p.layers) if (!l.armor) pain += PAIN[l.state] ?? 0;
+    if (p.severed) pain += 4;
+  }
+  inj.joint = joint; inj.pain = pain;
+  inj.painScale = 1 - Math.min(K.painCap, pain * K.painPer);
+  // bleeding sources: one per bleeding layer (kept, so clotting has a memory)
+  const seen = new Set(inj.bleeds.map((b) => b.id));
+  for (const [key, p] of Object.entries(f.health.parts)) {
+    const big = /thigh|upperArm/.test(key) ? K.bigLimb : 1;
+    if (p.severed && !seen.has(key + ':severed')) inj.bleeds.push({ id: key + ':severed', rate: K.severedBleed, clots: false });
+    for (const l of p.layers) {
+      if (l.armor) continue;
+      const id = `${key}:${l.name}:${l.state}`;
+      if (seen.has(id)) continue;
+      let rate = 0, clots = true;
+      if (l.organ && l.state === 'ruptured') { rate = K.organBleed[l.name] ?? 0.005; clots = false; }
+      else if (K.bleed[l.mat]) rate = (K.bleed[l.mat][l.state] ?? 0) * big;
+      if (rate > 0) inj.bleeds.push({ id, rate, clots });
+    }
+  }
+  // the head
+  const head = f.health.parts.head;
+  if (head) {
+    const brain = head.layers.find((l) => l.organ), skull = head.layers.find((l) => l.mat === 'bone');
+    if (brain && brain.state === 'bruised' && !inj.dazed) { inj.dazed = true; inj.daze = K.daze; }
+    if (brain && (brain.state === 'ruptured' || (brain.state === 'bruised' && skull && skull.state === 'broken'))) inj.knockout = true;
+  }
+}
+
+// every physics step: bleeding, consciousness, and the joint strength the motor code uses
+function updateInjury(f, dt, log) {
+  const K = Injury.K;
+  if (!K.on || !f.health) return;
+  const inj = f.injury || (refreshInjury(f), f.injury);
+  let rate = 0;
+  for (const b of inj.bleeds) { rate += b.rate; if (b.clots) b.rate *= 1 - K.clot * dt; }
+  inj.bleedRate = rate;
+  inj.blood = Math.max(0, inj.blood - rate * dt);
+  inj.daze = Math.max(0, inj.daze - dt);
+  const bloodScale = clamp(0.5 + 0.5 * (inj.blood - K.faintBlood) / (K.weakBlood - K.faintBlood), 0.5, 1);
+  inj.global = (inj.painScale ?? 1) * bloodScale;
+  const say = (text, cls = 'bad') => log && log({ type: 'injury', who: f.name, text, cls });
+  if (!f.out && (inj.blood < K.faintBlood || inj.knockout)) {
+    f.out = true;
+    say(inj.knockout ? `${f.name} is knocked unconscious!` : `${f.name} passes out from loss of blood.`);
+  }
+  if (!f.dead && (inj.blood < K.deadBlood || (f.health.parts.head && f.health.parts.head.layers.some((l) => l.organ && l.state === 'ruptured')))) {
+    f.dead = true; f.out = true;
+    say(inj.blood < K.deadBlood ? `${f.name} has bled to death.` : `${f.name} has been struck down.`);
+  }
+  if (inj.daze > 0 && !inj.dazeLogged) { inj.dazeLogged = true; say(`${f.name} is stunned!`, 'warn'); }
+  if (inj.daze <= 0) inj.dazeLogged = false;
+  // joint strength: local damage × pain and blood loss; unconscious muscles go slack
+  const g = f.out ? 0.04 : inj.global;
+  for (const [jn, j] of Object.entries(f.body.joints)) j.injuryScale = (inj.joint[jn] ?? 1) * g;
+  if (f.weapon && f.weapon.grip) f.weapon.grip.strengthScale = (inj.joint.grip ?? 1) * g * (f.fatigueScale ?? 1);
+}
+
+// can this fighter's legs carry him up? (read by the get-up)
+function legsCanStand(f) {
+  const j = f.injury && f.injury.joint;
+  if (!j) return true;
+  const leg = (s) => Math.min(j[`hip${s}`] ?? 1, j[`knee${s}`] ?? 1, j[`ankle${s}`] ?? 1);
+  // one good leg and a weak one can still get up; two crippled legs can't
+  return Math.max(leg('L'), leg('R')) > 0.5 && Math.min(leg('L'), leg('R')) > 0.2 && (f.injury.global ?? 1) > 0.5;
+}
+
 // ===== sim.js =====
 // Arena: owns the physics world, the fighters and the event log. Deterministic per seed.
+
 
 
 
@@ -2985,6 +3270,7 @@ class Fighter {
     this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
     if (opts.rng) this.brain = new Brain(this, opts.rng);
+    this.cannotStand = () => !legsCanStand(this);
   }
 }
 
@@ -3109,6 +3395,7 @@ class Arena {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
+      if (r && r.effects.length) refreshInjury(h.victim);
     }
   }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
@@ -3120,7 +3407,7 @@ class Arena {
     this.world.step(DT);
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) updateStamina(f, DT);
+    for (const f of this.fighters) { updateStamina(f, DT); updateInjury(f, DT, (e) => this.emit(e)); }
     this.frame++;
     for (const f of this.fighters) { while (f.events.length) this.log.push(f.events.shift()); }
   }
@@ -3390,7 +3677,10 @@ function renderBody(arena, open) {
   let h = `<div class="legend">${SEV_COLOR.map((c, i) => `<span style="color:${c}">■ ${['unhurt', 'bruised', 'torn / cut', 'broken / ruptured', 'missing'][i]}</span>`).join('')}</div>`;
   for (const f of arena.fighters) {
     if (!f.health) continue;
-    h += `<div class="who" style="color:${f.color}">${esc(f.name)}${f.down ? ' (down)' : ''}</div>`;
+    const st = f.dead ? ' (dead)' : f.out ? ' (unconscious)' : f.down ? ' (down)' : '';
+    h += `<div class="who" style="color:${f.color}">${esc(f.name)}${st}</div>`;
+    const inj = f.injury;
+    if (inj) h += `<div class="lay">blood ${Math.round(inj.blood * 100)}%${inj.bleedRate > 0.0005 ? ' (bleeding)' : ''} · strength ${Math.round((inj.global ?? 1) * 100)}%</div>`;
     for (const k of ORDER) {
       const p = f.health.parts[k]; if (!p) continue;
       const sev = partSeverity(p), key = `${f.name}:${k}`;
