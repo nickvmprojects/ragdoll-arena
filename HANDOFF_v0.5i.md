@@ -41,3 +41,11 @@ opponents." (So v0.5h's harder get-ups stay.)
    knee drop or a stab down with the point; the swing keys are built for a standing target.
 2. Falls near a downed opponent (walking beside the body) are ~1 in 3 of falls; the "walk only when clear" rule
    didn't help.
+
+## Release checklist (every published build; Nick, Dec 7: the live build still said "v0.3a")
+1. Bump `VERSION` (e.g. `v0.5j`). `node tools/build.mjs` puts it in the page title and at the right of the
+   control bar.
+2. `node tools/live_check.mjs` (no errors).
+3. Republish the artifact with `title` "Ragdoll Arena <version>" and label `<version>` (the artifact title
+   does not follow the page's `<title>` on its own).
+4. Update the handoff + lessons docs and the PR.

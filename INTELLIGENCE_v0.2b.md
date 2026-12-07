@@ -435,6 +435,8 @@ Half of the falls happen with no attack at all, during approach footwork.
   - fed by the same damage events as the log.
 
 ## 7. Process lessons
+- Every published build: bump `VERSION` (shown in the app's bar and title) and republish the artifact with
+  title "Ragdoll Arena <version>" (release checklist in HANDOFF_v0.5i.md).
 - Always A/B on two seed blocks; run-to-run variance is ±2 s on survival.
 - Keep every experiment behind a `Controller.tune` flag defaulting to the old behaviour until it
   wins. Several "fixes" today were reverted this way within minutes.

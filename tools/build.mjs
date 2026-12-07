@@ -8,7 +8,10 @@ for (const name of ORDER) {
   src = src.replace(/^export\s+(const|function|class|let)/gm, '$1');
   code += `\n// ===== ${name}.js =====\n` + src;
 }
+// the version shown in the page (title and the bar): bump VERSION with every published build
+const VERSION = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 const html = readFileSync(new URL('../src/index.template.html', import.meta.url), 'utf8')
+  .replaceAll('__VERSION__', VERSION)
   .replace('/*BUNDLE*/', () => `(() => {\n'use strict';\n${code}\n})();`);
 writeFileSync(new URL('../index.html', import.meta.url), html);
-console.log(`index.html written (${(html.length / 1024).toFixed(0)} KB)`);
+console.log(`index.html ${VERSION} written (${(html.length / 1024).toFixed(0)} KB)`);
