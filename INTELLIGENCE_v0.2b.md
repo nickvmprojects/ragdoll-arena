@@ -212,8 +212,15 @@ Half of the falls happen with no attack at all, during approach footwork.
   knees sharing load by COP (implemented) plus a sideways thigh lean (implemented), and the COM must
   be behind that knee with margin, since the swinging leg moves it forward ~0.06 m. Upright on both
   knees worked well (sit back toward heels → trunk up → hips up). That version is kept in `attic/getup_halfkneel.js` (not built).
-- **Hands-and-feet route (bear → step → lunge)** gets further (lunge 2/6) but the COM is far ahead of
-  the feet; hands must push it back while staying on the floor.
+- **Hands-and-feet route (bear → step → lunge)** gets further (lunge 2/6) but deadlocks: with the trunk
+  flat the COM is 0.3–0.4 m ahead of the stepped foot (the foot can't land far enough forward under
+  the hip limit), and raising the trunk lifts the shoulders beyond arm reach before the COM is over the
+  foot. Next try the martial-arts "technical stand-up" (hand posted behind, trunk upright throughout);
+  see HANDOFF_v0.4-getup.md.
+- **Before building a stage, check the geometry on paper**: segment lengths (thigh 0.43, shin 0.425,
+  arm ~0.6 m), joint limits (hip flex 2.2, knee 2.6, ankle dorsiflex 0.7 rad) and where the whole-body
+  COM is. Three of today's stage designs were impossible for geometric reasons that a 5-minute sketch
+  shows (foot under a flat trunk, hands on the floor with the trunk at 45°, squat with the COM over the toes).
 - **Bundle scope**: every src file shares one scope in index.html. Two files defining the same
   top-level name don't error in the browser; the later one silently wins. That is how the browser
   balance ran without the sole margin. Check with:

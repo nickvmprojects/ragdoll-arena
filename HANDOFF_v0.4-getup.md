@@ -58,6 +58,26 @@ Stages: `lie → roll (if on the back) → hands → push → quad → toes → 
   (`hcam=side|front` follows the fighter's get-up heading). Sheets of 30 s take ~2–4 min.
 - Standing/fighting code untouched; headless duel check: 0 problems.
 
+## Last experiments before the checkpoint (Dec 7, ~00:30 UTC)
+- Lunge split into S (sink hips back behind the front foot, hands pushing back) and R (hands push the
+  chest up, then let go; hips and trunk rise; hand over). It no longer flails: it holds a low lunge
+  and sways (pelvis 0.51–0.65 m, ~1.3 s period) and never reaches R, because the "front" foot is
+  actually 0.1–0.2 m *behind* the hips (hipsBack +0.17). The step stage accepts a foot only 0.05 × hs
+  ahead, and with the trunk flat the COM is 0.3–0.4 m ahead of that foot.
+- Geometry says why: with the trunk flat, the upper body's COM is ~0.3 m ahead of the hips, and the
+  hip joint limit (−2.2 rad) plus knee placement lets the stepping foot land only ~0.1–0.2 m ahead of
+  the hips. Raising the trunk to bring the COM back lifts the shoulders past arm reach (~0.6 m), so
+  the hands come off before the COM is over the foot. Same deadlock killed the squat variant.
+
+## Recommended next attempt: the "technical stand-up" (fighters' get-up)
+Martial arts teach this exact problem away: from sitting, post one hand on the floor *behind* the hips,
+plant the opposite foot near the hips, lift the hips (hand + foot bridge), sweep the free leg back
+under the body to a knee or a foot, and stand from that lunge. The trunk stays upright the whole time,
+so the COM never ends up far in front of the feet, and the hand + foot + foot base stays wide.
+It also suits combat (face the foe, weapon hand free). Stages: `lie → sit (roll to side / sit up) →
+post → bridge → sweep → lunge (trunk already up) → standing controller`. The building blocks exist
+(`push`, `vforce`, `armDown`, `trunkHold`, assist targets, `feetCarry`).
+
 ## Next (suggested order)
 1. Decide whether to keep the hands-and-feet route or go back to the half-kneel route (see §4d):
    both fail at the moment one support leaves the floor while the COM is not over what remains.
