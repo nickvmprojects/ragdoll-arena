@@ -175,6 +175,8 @@ export class Controller {
     const wantVariant = (f.brain && f.brain.stanceVariant) || 'guard';
     if (this.mode === 'stand' || !this.variant) this.variant = wantVariant; // stance changes only with both feet down
     this.stance = { ...stanceFor(f, this.variant), ...(this.tune.stance || {}) };
+    if (this.tune.stagK && this.variant !== 'pickup') this.stance.stagger *= this.tune.stagK;
+    if (this.tune.depthAdd && this.variant !== 'pickup') this.stance.depth += this.tune.depthAdd;
     const STC = this.stance;
     this.standH = STC.depth;
 
@@ -248,7 +250,11 @@ export class Controller {
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
       const yawOff = Math.max(Math.abs(wrapAngle(yawOf(feet.L.q) - this.stanceFootYaw('L', yaw))), Math.abs(wrapAngle(yawOf(feet.R.q) - this.stanceFootYaw('R', yaw))));
-      const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.08) * hs || yawOff > 0.6);
+      // v0.5f: the front-to-back stagger is what makes the stance bladed. Half of it lost was still
+      // inside the reform tolerance (each foot only 0.07 hs off), so a squared-up stance was never fixed.
+      const stagNow = vdot(vsub(fp[STC.lead], fp[other(STC.lead)]), fwd) / hs, stagErr = stagNow - STC.stagger;
+      const stagBad = !!this.tune.stagTol && Math.abs(stagErr) > this.tune.stagTol;
+      const reform = !this.noMove && !this.holdFeet && !this.tune.noReform && (shapeOff > (this.tune.reformDist ?? 0.08) * hs || yawOff > 0.6 || stagBad);
       this.debug.why = { shapeOff, yawOff, goalDist, mustStep };
       this.settle -= dt; if (this.sinceDelib !== undefined) this.sinceDelib += dt; if (this.lastDelib) this.lastDelib.age += dt;
       if (this.requestKick && !mustStep) {
@@ -291,7 +297,29 @@ export class Controller {
         const move = goalDist > 0.1 * hs ? vscale(toGoal, Math.min(1, stepMax / goalDist)) : v3();
         let want = this.idealFeet(vadd(center, move), yaw);
         let side = vlen(vsub(want.L, fp.L)) >= vlen(vsub(want.R, fp.R)) ? 'L' : 'R';
-        if (this.tune.advance && wantMove && goalDist > 0.1 * hs) {
+        // v0.5f (tune.follow): any step that opened the stance up (a deliberate step, a step-in before a
+        // blow, a lunge) is followed by the other foot back to its place in the stance around the foot
+        // that just landed: a gathering step forward, or the front foot drawn back after a retreat.
+        // Before, the reform step chose by "furthest from the ideal around the centre", often the foot
+        // that had just moved, and stepped it straight back (the advance that never got anywhere).
+        const fol = this.tune.follow && this.lastDelib && this.lastDelib.age < (this.tune.followWin ?? 1.5) && !this.lastDelib.follow && shapeOff > (this.tune.reformDist ?? 0.08) * hs;
+        if (stagBad && !fol && !(this.tune.advance && wantMove && goalDist > 0.1 * hs)) {
+          // restore the stagger with one foot, the one whose move also suits where the fighter is going:
+          // too short and not backing off: the front foot steps out; too short and backing off: the rear
+          // foot steps back; too long: the rear foot gathers up (or the front foot comes back if retreating)
+          const back = wantMove && vdot(toGoal, fwd) < 0;
+          side = (stagErr < 0) !== back ? STC.lead : other(STC.lead);
+          const id0 = this.idealFeet(v3(), yaw), st = other(side);
+          want = this.idealFeet(vsub(fp[st], id0[st]), yaw);
+          this.nextDelib = { side, lead: false, follow: true };
+          this.stagFixes = (this.stagFixes ?? 0) + 1;
+        } else if (fol) {
+          side = other(this.lastDelib.side);
+          const id0 = this.idealFeet(v3(), yaw), st = other(side);
+          want = this.idealFeet(vsub(fp[st], id0[st]), yaw);
+          this.nextDelib = { side, lead: false, follow: true };
+          this.follows = (this.follows ?? 0) + 1;
+        } else if (this.tune.advance && wantMove && goalDist > 0.1 * hs) {
           // travelling: step-and-follow. The foot nearer the goal steps out first, then the other
           // foot follows to its place in the stance around the foot that just landed.
           const fresh = this.lastDelib && this.lastDelib.age < 1.5;
@@ -367,7 +395,10 @@ export class Controller {
         const stanceSole = soleCorners(feet[st]);
         const landing = [v3(s.fixedEnd.x + 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x - 0.1, 0, s.fixedEnd.z), v3(s.fixedEnd.x, 0, s.fixedEnd.z + 0.1), v3(s.fixedEnd.x, 0, s.fixedEnd.z - 0.1)];
         const lim = s.deliberate ? 0.03 : 0.05;
-        if (outside(cp, s.deliberate ? hull(stanceSole) : hull([...stanceSole, ...landing])) > lim * hs) { s.fixedEnd = null; s.catch = true; s.deliberate = false; }
+        // v0.5f (tune.delibHull): a deliberate step whose capture point drifts toward where the foot is
+        // going is doing what it should; only a drift outside the stance foot plus the landing spot is a fall
+        const narrow = s.deliberate && !this.tune.delibHull;
+        if (outside(cp, narrow ? hull(stanceSole) : hull([...stanceSole, ...landing])) > lim * hs) { s.fixedEnd = null; s.catch = true; s.deliberate = false; }
         else { s.end = this.legalStep(s.side, fp[st], s.fixedEnd, yaw, 0.7); s.endYaw = this.stanceFootYaw(s.side, yaw); }
       }
       if (u < 0.85 && !s.kick && !s.fixedEnd) {
@@ -377,7 +408,11 @@ export class Controller {
         const idealC = this.idealFeet(v3(), yaw)[s.side];
         const speedFrac = clamp(Math.max(vlen(vDes), vlen(vXZ)) / (this.tune.compactSpeed ?? 0.25), 0, 1);
         const sgnL = s.side === 'L' ? 1 : -1;
-        const lat = lerp(vdot(idealC, left), sgnL * 0.12 * hs, speedFrac), stag = lerp(vdot(idealC, fwd), sgnL * (STC.lead === 'L' ? 1 : -1) * 0.06 * hs, speedFrac);
+        // v0.5f (tune.keepStag): in fighting range catch steps and the steps that follow them keep the
+        // stance's front-to-back stagger; compacting it on every moving step squared the feet up
+        const fight = this.tune.keepStag && f.brain && f.brain.dist < (this.tune.travelFar ?? 2.0);
+        const kS = fight ? this.tune.keepStag : 0, kW = fight ? (this.tune.keepWidth ?? 0) : 0;
+        const lat = lerp(vdot(idealC, left), sgnL * 0.12 * hs, speedFrac * (1 - kW)), stag = lerp(vdot(idealC, fwd), sgnL * (STC.lead === 'L' ? 1 : -1) * 0.06 * hs, speedFrac * (1 - kS));
         let target = vadd(cp, vadd(vscale(left, lat), vscale(fwd, stag)));
         // travelling at the desired speed: land slightly behind the capture point; faster than wanted: further ahead (brakes)
         target = vadd(target, vscale(vsub(vXZ, vDes), this.tune.placeGain ?? 0.03));
@@ -414,6 +449,7 @@ export class Controller {
         const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 * hs || this.noMove) && (shaped || this.noMove || this.tune.noReform);
         if (s.fixedEnd || s.kick) {
           if (s.deliberate) { this.sinceDelib = 0; this.lastDelib = { ...(this.nextDelib || { side: s.side }), age: 0 }; }
+          else if (s.fixedEnd && !s.kick && this.tune.follow) { this.sinceDelib = 0; this.lastDelib = { side: s.side, lead: true, age: 0 }; } // a lunge or step-in: the other foot follows
           this.mode = 'stand'; this.swing = null; this.settle = 0.15;
           footTargets = {};
         } else if (calm || this.noStep || ((this.tune.chainExit || (this.tune.travelDist && !this.dynTravel(true, goalDist, toGoal, yaw))) && vlen(vXZ) < (this.tune.chainExitV ?? 0.3) && outside(cp, polyNew) < 0.01)) {
@@ -482,6 +518,9 @@ export class Controller {
         const ankleY = (LEG.footHalfH + LEG.ankleUp) * hs;
         reachH = Math.min(reachH, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs);
       }
+      // v0.5f (tune.airSink): a foot set down at the end of a long step often hangs 1-2 cm above the floor
+      // (the hips stand a little higher than asked): sink the hips until it is really down and can take weight
+      if (this.airFoot && this.tune.airSink) reachH -= this.tune.airSink * hs;
       { const want = Math.max(reachH, 0.6 * stanceH), cur = this.standHNow ?? stanceH, r = (this.tune.sinkRate ?? 100) * dt;
         // rising from a crouch after a fall: slowly, so the balance can follow (Controller.defaults.riseRate)
         const up = this.rising ? (this.tune.riseRate ?? 0.3) * dt : r;
@@ -499,7 +538,12 @@ export class Controller {
         const footQ = qyaw(fy);
         const fpS = this.airAnchor && this.airAnchor[s] ? this.airAnchor[s] : fp[s];
         const A = vadd(v3(fpS.x, LEG.footHalfH * hs - (this.airFoot === s ? 0.04 : 0.01) * hs, fpS.z), qrot(footQ, v3(0, LEG.ankleUp * hs, LEG.ankleBack * hs)));
-        const H = vadd(pStep, qrot(qStep, v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0)));
+        // v0.5f (tune.ikRealH): a lightly loaded foot's leg is posed from where the hip really is. Posed
+        // from the lower hip the controller wants, the knee bent for a hip 3-4 cm lower than the real
+        // one and lifted the foot off the floor; a foot that never touches can't take the weight, so the
+        // next catch step dragged it back (the step that undid itself).
+        const pH = this.tune.ikRealH && load[s] < (this.tune.ikRealLoad ?? 0.3) * W && P.pelvis.pos.y > pStep.y ? v3(pStep.x, P.pelvis.pos.y, pStep.z) : pStep;
+        const H = vadd(pH, qrot(qStep, v3(LEG.hipX * sx * hs, LEG.hipY * hs, 0)));
         const ik = legIK(H, A, kneeDirFor(fy), LEG.thigh * hs, LEG.shin * hs);
         this.setLeg(s, 'rel', qmul(qconj(qStep), ik.thighQ), qmul(qconj(ik.thighQ), ik.shinQ), qmul(qconj(ik.shinQ), footQ));
       }
