@@ -427,7 +427,12 @@ export class GetUp {
       const F = this.vforce(com.m, P.pelvis, (K.squatH + (K.riseH - K.squatH) * r) * hs, vadd(fm, vscale(hf, K.squatAhead * hs)), com);
       this.share(sups, F, com);
       this.trunkHold(['L', 'R'], qPel, 0.5);
-      if (r >= 1 && pel > K.riseH * 0.9 && speed < 0.6) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
+      // hand over only when balanced: the capture point (where the COM would come to rest) over the feet
+      const cp = vadd(vflat(com.p), vscale(vflat(com.v), Math.sqrt(Math.max(0.3, com.p.y) / GU_G)));
+      const cpF = vdot(vsub(cp, fm), hf), lat = vnorm(vsub(footC.L, footC.R)), cpL = vdot(vsub(cp, fm), lat), halfW = vlen(vsub(footC.L, footC.R)) / 2;
+      this.dbg.cpF = cpF; this.dbg.cpL = cpL;
+      this.okT = r >= 1 && pel > K.riseH * 0.9 && cpF > -0.08 * hs && cpF < 0.08 * hs && Math.abs(cpL) < halfW && vlen(vflat(com.v)) < 0.12 ? this.okT + dt : 0;
+      if (this.okT > 0.25) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
       if (this.t > K.riseT + 3 || pel < 0.25 || trunkUp < 0.3) this.fail('squatRise', 'sit');
       return true;
     }
