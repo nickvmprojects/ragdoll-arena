@@ -70,6 +70,10 @@ from 8 directions, 2 fighters, 4 seeds = 64): 35 → 45–51/64.
    0.92 of limits). Fixing it makes edge hits (cuts) much more common.
 3. Footage §1: enter *with* the blow from 1.05–1.2 m, then exit or clinch. The mace rush is a first
    step; the sword still plants and then swings. No clinch state yet (footage: 60 % of the fight).
+   REFERENCE_footage.md §10 (one-handed sword, no shield, = the sim's setup): the chamber happens
+   during the last approach step (~0.25 s), the cut takes 0.15–0.25 s with the arm straight at contact,
+   and the off hand grabs the sword arm up close. §11: hit reactions are a trunk fold plus one catch
+   step, back in guard in 0.8–1.2 s. The sparring in the clips is pulled; keep the sim's blows at full force.
 4. Mace stance from footage: stagger ~0.30 hs, lean 10–20° (not changed yet; check idle/form after).
 5. Severed limbs still attached; drop the weapon when the grip hand is crippled.
 
