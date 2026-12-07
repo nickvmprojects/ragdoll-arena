@@ -155,10 +155,13 @@ export class GetUp {
     const ph = hip.a.worldPoint(hip.la), pk = knee.a.worldPoint(knee.la), pa = ank.a.worldPoint(ank.la);
     const a = vnorm(vsub(pa, ph));
     const perp = (v) => vnorm(vsub(v, vscale(a, vdot(v, a))));
-    const n = perp(vsub(pk, ph)), nd = perp(kneeDir);
+    const kv = vsub(pk, ph), off = vlen(vsub(kv, vscale(a, vdot(kv, a))));
+    const n = perp(kv), nd = perp(kneeDir);
     const err = Math.atan2(vdot(vcross(n, nd), a), vdot(n, nd));
     const w = vdot(hip.b.angVel, a) - vdot(hip.a.angVel, a);
-    const t = vscale(a, -(k * err - c * w)); // applied to the hip joint: −t turns the thigh
+    // a nearly straight leg has no swivel to speak of (the angle is ill-defined): fade the hold out
+    const fade = clamp((off - 0.03) / 0.08, 0, 1);
+    const t = vscale(a, -(k * err - c * w) * fade); // applied to the hip joint: −t turns the thigh
     hip.tau = hip.tau ? vadd(hip.tau, t) : t;
     this.dbg['sw' + s] = err;
   }
