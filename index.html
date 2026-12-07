@@ -682,7 +682,7 @@ function buildBody(world, { group, pos, yaw, stats }) {
     if (sh.he) sh.he = vscale(sh.he, hs);
     const b = new Body({
       name: d.name, shape: sh, mass: d.m * ms, pos: toWorld(d.c), q: rot, group,
-      friction: d.name.startsWith('foot') ? 1.0 : d.name.startsWith('hand') ? 0.9 : 0.6, // palms grip like soles
+      friction: d.name.startsWith('foot') ? 1.0 : 0.6,
     });
     b.userData.part = d.name;
     parts[d.name] = world.addBody(b);
@@ -963,10 +963,13 @@ class GetUp {
     bridgeLean: 0.7,   // chest lean toward the post hand in the bridge (tan of the angle)
     legPose: 0.2,
     fixShare: 0,
+    foldKnee: 2.2,     // knee bend of the folded legs (sitting, feet drawn in)
+    feetIn: 0.0,       // sit → rock only with the feet's middle at most this far ahead of the COM (× hs; 0 = off)
     route: 'squat',    // 'squat': post hand + both feet, rock forward into a crouch; 'sweep': the leg-sweep version
     rockT: 1.8,        // s to rock forward over the feet
     squatH: 0.48,      // pelvis height in the crouch (× hs)
-    squatAhead: 0.02,  // COM goal ahead of the feet's middle (× hs)
+    squatAhead: 0.02,  // rock: COM goal ahead of the feet's middle (× hs)
+    riseAhead: -0.02,  // rise: COM goal a little behind the feet's middle (falling forward out of a crouch is the usual failure)
     squatPel: 0.35, squatLean: 0.8, // forward lean of pelvis and chest in the crouch (tan)
     riseT: 1.6,        // s to rise from the crouch
     kneeBack: -0.05,    // sweep: the swinging knee lands this far behind the hips (× hs)
@@ -1061,10 +1064,13 @@ class GetUp {
     const ph = hip.a.worldPoint(hip.la), pk = knee.a.worldPoint(knee.la), pa = ank.a.worldPoint(ank.la);
     const a = vnorm(vsub(pa, ph));
     const perp = (v) => vnorm(vsub(v, vscale(a, vdot(v, a))));
-    const n = perp(vsub(pk, ph)), nd = perp(kneeDir);
+    const kv = vsub(pk, ph), off = vlen(vsub(kv, vscale(a, vdot(kv, a))));
+    const n = perp(kv), nd = perp(kneeDir);
     const err = Math.atan2(vdot(vcross(n, nd), a), vdot(n, nd));
     const w = vdot(hip.b.angVel, a) - vdot(hip.a.angVel, a);
-    const t = vscale(a, -(k * err - c * w)); // applied to the hip joint: −t turns the thigh
+    // a nearly straight leg has no swivel to speak of (the angle is ill-defined): fade the hold out
+    const fade = clamp((off - 0.03) / 0.08, 0, 1);
+    const t = vscale(a, -(k * err - c * w) * fade); // applied to the hip joint: −t turns the thigh
     hip.tau = hip.tau ? vadd(hip.tau, t) : t;
     this.dbg['sw' + s] = err;
   }
@@ -1241,7 +1247,7 @@ class GetUp {
       }
       if (fold > 0) for (const s_ of K.route === 'squat' ? [q, p] : [q]) {
         const o_ = s_ === p ? 1 : -1; // +1 on the post side
-        this.pose(`hip${s_}`, guRv(-1.2 - 0.3 * fold, 0, K.plantOut * o_ * op), K.foldThigh, 4); this.swivel(s_, vadd(u, vscale(pl, K.kneeOut * o_))); this.pose(`knee${s_}`, guRv(0.3 + 1.9 * fold), 0.6); this.pose(`ankle${s_}`, guRv(-0.2), 0.6, 6);
+        this.pose(`hip${s_}`, guRv(-1.2 - 0.3 * fold, 0, K.plantOut * o_ * op), K.foldThigh, 4); this.swivel(s_, vadd(u, vscale(pl, K.kneeOut * o_))); this.pose(`knee${s_}`, guRv(0.3 + (K.foldKnee - 0.3) * fold), 0.6); this.pose(`ankle${s_}`, guRv(-0.2), 0.6, 6);
       }
       // the post hand: first it props the trunk up wherever it lands; once the trunk is up it lifts and
       // posts behind and beside the hips (where the bridge needs it). The weapon arm comes to a low guard.
@@ -1267,7 +1273,9 @@ class GetUp {
       const sitQ = lean(rp >= 0 && rp < 0.8 ? K.sitBack * 0.6 : K.sitBack, 0.2);
       this.assist = { q: qslerp(guBasisQ(vscale(hf, -1), u), sitQ, guSmooth(0.15 + r)), share: 1 };
       this.dbg.hand = !!handC; this.dbg.footQ = !!footC[q];
-      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || footC[p]) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
+      const feetAhead = footC.L && footC.R ? vdot(vsub(vscale(vadd(footC.L, footC.R), 0.5), vflat(com.p)), hf) : 9;
+      this.dbg.feetAhead = feetAhead;
+      if (rp > 1.0 && trunkUp > 0.7 && posted && footC[q] && (K.route !== 'squat' || (footC[p] && (!K.feetIn || feetAhead < K.feetIn * hs))) && speed < 0.5) { this.anchor = handC; this.sitUp = false; const pz = qrot(P.pelvis.q, v3(0, 0, 1)); this.heading = vnorm(v3(pz.x, 0, pz.z)); this.next(K.route === 'squat' ? 'rock' : 'bridge'); }
       else if (this.t > 5) { this.sitUp = false; this.fail('sit', 'lie'); }
       return true;
     }
@@ -1327,10 +1335,17 @@ class GetUp {
       this.assist = { q: qPel, qc: qChest, share: 1 };
       const want = vflat(com.p);
       const sups = ['L', 'R'].map((s_) => ({ c: this.solePoint(P[`foot${s_}`], want), chain: GU_LEG(s_) }));
-      const F = this.vforce(com.m, P.pelvis, (K.squatH + (K.riseH - K.squatH) * r) * hs, vadd(fm, vscale(hf, K.squatAhead * hs)), com);
+      const F = this.vforce(com.m, P.pelvis, (K.squatH + (K.riseH - K.squatH) * r) * hs, vadd(fm, vscale(hf, K.riseAhead * hs)), com);
       this.share(sups, F, com);
       this.trunkHold(['L', 'R'], qPel, 0.5);
-      if (r >= 1 && pel > K.riseH * 0.9 && speed < 0.6) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
+      // hand over only when balanced: the capture point (where the COM would come to rest) over the feet
+      const cp = vadd(vflat(com.p), vscale(vflat(com.v), Math.sqrt(Math.max(0.3, com.p.y) / GU_G)));
+      const cpF = vdot(vsub(cp, fm), hf), lat = vnorm(vsub(footC.L, footC.R)), cpL = vdot(vsub(cp, fm), lat), halfW = vlen(vsub(footC.L, footC.R)) / 2;
+      this.dbg.cpF = cpF; this.dbg.cpL = cpL;
+      this.okT = r >= 1 && pel > K.riseH * 0.9 && cpF > -0.08 * hs && cpF < 0.08 * hs && Math.abs(cpL) < halfW && vlen(vflat(com.v)) < 0.12 ? this.okT + dt : 0;
+      // high enough to stand but tipping off the feet: let the standing balance catch it with a step
+      const tipping = pel > K.riseH * 0.85 && (cpF > 0.1 * hs || cpF < -0.1 * hs || Math.abs(cpL) > halfW + 0.03);
+      if (this.okT > 0.25 || tipping) { this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false; }
       if (this.t > K.riseT + 3 || pel < 0.25 || trunkUp < 0.3) this.fail('squatRise', 'sit');
       return true;
     }
@@ -1741,7 +1756,11 @@ class Controller {
     if (this.mode === 'stand') {
       // just after a planned step lands the base is long and thin: let the weight shift settle it unless clearly falling
       const grace = this.tune.landGrace && this.sinceDelib !== undefined && this.sinceDelib < this.tune.landGrace;
-      const mustStep = cpOut > (grace ? (this.tune.graceThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03)) * hs && !this.noStep;
+      // just stood up from the ground: the base is the two feet where the get-up left them; small drifts
+      // are left to the balance (a hasty catch step from a crouch tends to end in a fall)
+      this.upGrace = Math.max(0, (this.upGrace ?? 0) - dt);
+      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03);
+      const mustStep = cpOut > thresh * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
@@ -2098,7 +2117,10 @@ class Controller {
     const f = this.f;
     f.down = false; this.mode = 'stand'; this.swing = null; this.pending = null;
     this.riseGrace = 1.5; this.settle = 0.6; this.pelvisDesS = null;
-    if (opts.crouch) { this.standHNow = f.body.parts.pelvis.pos.y; this.rising = true; this.riseGrace = 3; this.settle = 2.5; this.comGoalS = null; this.footYawHold = {}; }
+    // face the way the body faces now (the yaw from before the fall is stale): turning toward the foe
+    // then happens at the usual turning rate, with steps
+    { const z = qrot(f.body.parts.pelvis.q, v3(0, 0, 1)); if (Math.hypot(z.x, z.z) > 0.3) this.yaw = Math.atan2(z.x, z.z); }
+    if (opts.crouch) { this.upGrace = this.tune.upGrace ?? 1.5; this.standHNow = f.body.parts.pelvis.pos.y; this.rising = true; this.riseGrace = 3; this.settle = 2.5; this.comGoalS = null; this.footYawHold = {}; }
     for (const j of Object.values(f.body.joints)) { j.kp = 22; j.tau = null; j.motorScale = 1; }
     f.getUps = (f.getUps ?? 0) + 1;
     f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} stands up.`, cls: 'good' });
@@ -3409,6 +3431,7 @@ function setCam(name) {
 function start(newSeed) {
   seed = newSeed ?? seed;
   arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  window.__arena = arena; // for automated checks
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');

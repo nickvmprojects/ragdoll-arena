@@ -229,6 +229,31 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Process: the thread's work was checkpointed here because the conversation got long; these notes
   and HANDOFF_v0.4-getup.md are the source of truth for the next thread.
 
+### 4e. Get-up v0.4b lessons (Dec 7; HANDOFF_v0.4b-getup.md)
+- **Keep three supports until the COM is over the next base.** The route that works (sit, post hand,
+  both feet, rock forward into a crouch, rise) never stands on fewer than three supports until the
+  weight is over the feet. Every route that lifted a support with the COM off the remaining line
+  (half-kneel, step-to-lunge, the technical stand-up's leg sweep) failed. Rate: 0/6 → 25/32.
+- **Sitting up needs counterweight, not strength.** Hip flexors at full strength lift the legs, not
+  the trunk. Hip pull set *below* the legs' weight moment (18 %) plus the assist sits the trunk up.
+- **J^T support has a blind spot: the knee swivel.** Rotating a leg about its hip–foot line doesn't move
+  the foot, so support torques never resist it; planted knees fell sideways until a swivel hold was
+  added. Fade it out as the leg straightens or it oscillates.
+- **World-space motor targets are not world-space holds.** The motor converts a world target into a
+  desired *relative* joint velocity, so it also fights the parent moving.
+- **Watch friction caps.** Horizontal ground force capped at 0.6·Fy equalled hand friction (0.6): the
+  post hand slid inward. 0.35 fixed it.
+- **The first frame of a stage matters.** A pose target that jumps from the current angle (knee 0.4 →
+  0.9 on a loaded leg) kicked the body off the floor (pelvis +0.3 m/s, all contacts lost). Start new
+  targets from the current angle.
+- **After a get-up, re-sync the standing controller's state** (yaw from before the fall twisted the
+  body). Look for other stale state when handing control between systems.
+- **Benchmark on fresh seeds.** Tuned on seeds 1–8 it read 15/16; seeds 9–16 gave 7/16 at first. Use 16
+  seeds (`tools/getup_pbench.sh 16`), and check the browser build too: Node and Chromium differ by
+  ~1e-16 from the start and chaos does the rest.
+- **Check the wall clock.** This whole rebuild took about an hour of session time; long debugging
+  loops felt longer than they were.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
