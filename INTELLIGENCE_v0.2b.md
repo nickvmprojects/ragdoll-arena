@@ -189,6 +189,40 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Context: this thread's conversation was summarized once before v0.3b; the docs above are
   the source of truth for a fresh thread.
 
+### 4d. Get-up rebuild lessons (Dec 7; HANDOFF_v0.4-getup.md)
+- **Pose targets for weight-bearing limbs fight each other; contact forces don't.** Supporting limbs
+  now push the floor with Jacobian-transpose torques (`(c − p_j) × F`), and pose motors only shape
+  limbs. That alone took every knockdown to hands and knees (was 0/12 past the press).
+- **Never scale `strengthScale` to soften a pose.** It caps the J^T support torque too (physics.js:
+  tau cap = maxTorque × strengthScale). Use `motorScale` for pose softness.
+- **The assist's target must match the stage.** The old get-up asked the trunk to be vertical while
+  on hands and knees. Now each stage sets the orientation it wants.
+- **Kneeling legs can hold hips that are over the shins, but cannot pull back hips that drifted
+  ahead of the knees** (the centre of pressure would have to be in front of the knee, where there is
+  no shin). Same for feet: legs can't move the COM toward a point outside their support. Only the
+  hands (pushing back) or a step can. Rock back first, then rise.
+- **A knee pose on a shin lying flat controls the thigh's angle only in the flexion direction that
+  presses the shin into the floor.** The other direction just lifts the foot (seen: knee 1.6 → 2.6,
+  feet rising 0.1 → 0.5 m).
+- **Watch the reference point.** "Pelvis over the knees" measured against the shin's contact centroid
+  read 0.1 m wrong; whole-body COM (arms and a sword held forward) can sit 0.1–0.3 m ahead of the
+  pelvis. Steer the COM, not the pelvis, before lifting a support.
+- **Half-kneel route (tall kneel → one foot forward) failed** at the single-knee moment: a knee and
+  shin form a line, laterally there is no base; shifting the hips sideways over one knee needs both
+  knees sharing load by COP (implemented) plus a sideways thigh lean (implemented), and the COM must
+  be behind that knee with margin, since the swinging leg moves it forward ~0.06 m. Upright on both
+  knees worked well (sit back toward heels → trunk up → hips up). Code kept in git history
+  (commit after 47452b6 on this branch, file state before the bear/lunge switch).
+- **Hands-and-feet route (bear → step → lunge)** gets further (lunge 2/6) but the COM is far ahead of
+  the feet; hands must push it back while staying on the floor.
+- **Bundle scope**: every src file shares one scope in index.html. Two files defining the same
+  top-level name don't error in the browser; the later one silently wins. That is how the browser
+  balance ran without the sole margin. Check with:
+  `grep -ho "^\(export \)\?\(const\|function\|class\|let\) [A-Za-z_0-9]*" src/*.js | awk '{print $2}' | sort | uniq -d`
+  (only names prefixed `gu`/`GU_` are used in getup.js for this reason).
+- Process: the thread's work was checkpointed here because the conversation got long; these notes
+  and HANDOFF_v0.4-getup.md are the source of truth for the next thread.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

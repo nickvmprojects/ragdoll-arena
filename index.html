@@ -934,6 +934,7 @@ function releaseLegs(f) {
 const GU_G = 9.81;
 const guBasisQ = (Y, Z) => { const Zo = vnorm(vsub(Z, vscale(Y, vdot(Z, Y)))); return qfromBasis(vcross(Y, Zo), Y, Zo); };
 const guRv = (x, y = 0, z = 0) => qfromRotVec(v3(x, y, z));
+const guClamp01 = (x) => Math.min(1, Math.max(0, x));
 const guRamp = (t, T) => guSmooth(t / T);
 const guSmooth = (s) => { s = clamp(s, 0, 1); return s * s * (3 - 2 * s); };
 
@@ -948,7 +949,7 @@ class GetUp {
     chestH: 0.50,      // chest height on all fours (× height scale)
     pelvisH: 0.50,     // pelvis height on all fours
     bearH: 0.56,       // pelvis height on hands and feet
-    lungeH: 0.62,      // pelvis height at the end of the push out of the lunge
+    lungeH: 0.70,      // pelvis height at the end of the push out of the lunge
     lungeAhead: 0.05,  // the stepping foot must land at least this far ahead of the hips (× hs)
     hkp: 30, hkd: 9,   // vertical PD on chest/pelvis (1/s², 1/s)
     xkp: 14, xkd: 7,   // horizontal PD
@@ -964,7 +965,7 @@ class GetUp {
     this.stage = 'lie'; this.t = 0; this.tries = 0; this.rollDir = 1; this.rest = 0;
     this.assist = null; this.dbg = {};
   }
-  next(stage) { this.stage = stage; this.t = 0; this.waitT = 0; this.stageStart = this.f.world.time; }
+  next(stage) { this.stage = stage; this.t = 0; this.waitT = 0; this.h0 = null; this.stageStart = this.f.world.time; }
 
   // ---------------------------------------------------------------- helpers
   // the average point where a body part touches the floor (null if it doesn't)
@@ -1190,6 +1191,9 @@ class GetUp {
     const trunkUp = qrot(P.chest.q, v3(0, 1, 0)).y;
     this.dbg.trunkUp = trunkUp;
     const guardArms = (str = 0.6) => { for (const s of ['L', 'R']) { const o = s === 'L' ? 1 : -1; this.pose(`shoulder${s}`, guRv(-0.5, 0, 0.2 * o), str); this.pose(`elbow${s}`, guRv(-1.2), str); } };
+    // a supporting arm aimed straight down at the floor (world space), slightly forward: whatever the
+    // trunk's pitch, the hand stays on the ground under the shoulder
+    const armDown = (s, fwd = 0.15) => { const j = J[`shoulder${s}`]; j.target = null; j.targetWorld = guBasisQ(vnorm(vadd(u, vscale(hf, -fwd))), hf); j.kp = GetUp.K.kp; j.strengthScale = f.fatigueScale * (j.injuryScale ?? 1); j.motorScale = 1; this.pose(`elbow${s}`, guRv(0)); };
     const footC = { L: this.groundPoint(P.footL), R: this.groundPoint(P.footR) };
     const feetDown = footC.L && footC.R;
     const feetMid = feetDown ? vscale(vadd(footC.L, footC.R), 0.5) : null;
@@ -1250,7 +1254,7 @@ class GetUp {
       relaxAll(0.3, 6);
       // the back rounds to make room for the knee
       this.pose('lowerBack', guRv(0.2), 0.8, 8); this.pose('upperBack', guRv(0.1), 0.8, 8); this.pose('neck', guRv(-0.3), 0.6, 8);
-      for (const s of ['L', 'R']) { const o = s === 'L' ? 1 : -1; this.pose(`shoulder${s}`, guRv(-1.57, 0, 0.12 * o)); this.pose(`elbow${s}`, guRv(0)); }
+      for (const s of ['L', 'R']) armDown(s);
       // weight onto the hands and the standing foot first, then lift, swing and set the foot down
       const unload = guRamp(this.t, 0.5), lift = guSmooth((this.t - 0.5) / 0.5), place = guSmooth((this.t - 1.0) / 0.6);
       this.pose(`hip${bs}`, guRv(-1.85, 0, 0.1 * -fo), 0.3); this.pose(`knee${bs}`, guRv(1.3), 0.3); this.pose(`ankle${bs}`, guRv(-0.5), 0.6, 6);
@@ -1280,10 +1284,15 @@ class GetUp {
       const fC = footC[fs] || this.lastFront, bC = footC[bs] || this.lastBack;
       if (footC[fs]) this.lastFront = footC[fs];
       if (footC[bs]) this.lastBack = footC[bs];
-      const handShare = 1 - guSmooth((this.t - 0.5) / 0.8);
+      // the hands stay down (pushing the body back) until the COM is over the feet, then lift off
+      const goal = fC && bC ? vadd(vscale(fC, 0.85), vscale(bC, 0.15)) : fC;
+      const comAhead = goal ? vdot(vsub(vflat(com.p), goal), hf) : 1;
+      this.dbg.comAhead = comAhead;
+      this.handOff = guClamp01((this.handOff ?? 0) + dt * (Math.abs(comAhead) < 0.07 * hs && trunkUp > 0.35 ? 1 / 0.8 : -1 / 0.4));
+      const handShare = 1 - guSmooth(this.handOff);
       for (const s of ['L', 'R']) {
         const o = s === 'L' ? 1 : -1;
-        if (handShare > 0.05) { this.pose(`shoulder${s}`, guRv(-1.57 + 0.4 * r, 0, 0.12 * o)); this.pose(`elbow${s}`, guRv(0)); }
+        if (handShare > 0.05) armDown(s, 0.15 - 0.3 * r);
       }
       if (handShare <= 0.05) guardArms();
       this.pose(`hip${fs}`, guRv(-2.0 + 0.9 * r, 0, 0.1 * fo), 0.5); this.pose(`knee${fs}`, guRv(0.9 + 0.2 * r), 0.5); this.pose(`ankle${fs}`, guRv(0), 0.6, 6);
@@ -1291,20 +1300,22 @@ class GetUp {
       // trunk from hips-high to a forward lean over the front knee
       const lean = guBasisQ(vnorm(vadd(vscale(u, 0.8), vscale(hf, 0.55))), vnorm(vsub(hf, vscale(u, 0.55))));
       this.assist = { q: qslerp(hipsHigh, lean, r), share: 1 };
-      if (handShare > 0.05) armsCarry(K.chestH + 0.25 * r, null, handShare);
+      if (handShare > 0.05) armsCarry(K.chestH + 0.25 * r, vadd(vflat(P.chest.pos), vscale(hf, -Math.max(0, comAhead))), handShare);
       // the COM moves over a point between the feet, mostly over the front foot
-      const goal = fC && bC ? vadd(vscale(fC, 0.65), vscale(bC, 0.35)) : null;
-      const Fp = this.vforce(mLower + mUpper * (1 - handShare), P.pelvis, (K.bearH - 0.05 + (K.lungeH - K.bearH + 0.05) * r) * hs, goal, 1, com);
-      const wF = 0.6 + 0.15 * r;
+      if (this.t <= dt + 1e-9 || this.h0 == null) this.h0 = P.pelvis.pos.y / hs;
+      const Fp = this.vforce(mLower + mUpper * (1 - handShare), P.pelvis, Math.max(this.h0, K.lungeH) * hs, goal, 1, com);
+      // the hips hold the trunk's lean against the legs (as balance.js does), helped by the core assist
+      this.trunkHold(['L', 'R'].filter((s) => footC[s]), this.assist.q, 0.6);
+      const wF = 0.75;
       if (footC[fs]) this.push(GU_LEG(fs), footC[fs], vscale(Fp, footC[bs] ? wF : 1));
       if (footC[bs]) this.push(GU_LEG(bs), footC[bs], vscale(Fp, footC[fs] ? 1 - wF : 1));
       const comIn = fC && bC ? Math.abs(vdot(vsub(vflat(com.p), vadd(vscale(fC, 0.6), vscale(bC, 0.4))), hf)) : 9;
       this.dbg.comIn = comIn;
       if (handShare <= 0.05 && this.t > 1.6 && feetDown && comIn < 0.12 * hs && trunkUp > 0.6 && speed < 0.6) {
         // standing on both feet, crouched: the standing controller takes over and rises slowly
-        this.release(); f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false;
+        this.release(); this.handOff = 0; f.ctrl.beginStandFromKneel({ crouch: true }); this.reset(); return false;
       }
-      if (this.t > 5 || pel < 0.3 || chestY < 0.3) this.fail('lunge', 'quad');
+      if (this.t > 6 || pel < 0.3 || chestY < 0.3) { this.handOff = 0; this.fail('lunge', 'quad'); }
       return true;
     }
     this.next('lie');
