@@ -3,7 +3,7 @@ import { World } from './physics.js';
 import { buildBody } from './body.js';
 import { Controller } from './controller.js';
 import { v3, vadd, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
-import { makeWeapon, weaponSelfCollide, Brain, updateStamina, PART_NAMES } from './combat.js';
+import { makeWeapon, weaponSelfCollide, settleGrip, Brain, updateStamina, PART_NAMES } from './combat.js';
 import { makeHealth } from './anatomy.js';
 import { resolveHit } from './damage.js';
 import { applyStability, staggerHit } from './stability.js';
@@ -98,7 +98,7 @@ export class Arena {
   // Each side gets an arrow at the contact point, pointing the way it is pushed, coloured by the
   // fighter who applied the push. Kept for a moment after the contact so it can be seen.
   recordForce(c, h) {
-    const ownerOf = (b) => b.userData && (b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
+    const ownerOf = (b) => b.userData && (b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b));
     const fa = ownerOf(c.a), fb = ownerOf(c.b);
     if (!fa || !fb || fa === fb) return;
     const J = vadd(vscale(c.n, c.ln), vadd(vscale(c.t1, c.lt1 || 0), vscale(c.t2, c.lt2 || 0)));
@@ -116,7 +116,7 @@ export class Arena {
   // every contact between one fighter (body or weapon) and another fighter's body is logged
   onImpact(c) {
     let A = c.a, B = c.b;
-    const ownerOf = (b) => b.userData.weapon ? b.userData.owner : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
     let fa = ownerOf(A), fb = ownerOf(B);
     if (!fa || !fb || fa === fb) return;
     // B should be the struck body part (not a weapon), A the striker
@@ -181,7 +181,7 @@ export class Arena {
     const F = new Map();
     for (const c of this.world.contacts) {
       const ua = c.a.userData, ub = c.b.userData;
-      if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner) continue;
+      if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner || ua.owner.weapon.dropped || ub.owner.weapon.dropped) continue;
       const n = c.ln / DT;
       F.set(ua.owner, (F.get(ua.owner) ?? 0) + n); F.set(ub.owner, (F.get(ub.owner) ?? 0) + n);
     }
@@ -194,7 +194,7 @@ export class Arena {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     for (const f of this.fighters) applyStability(f, DT);
-    for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); }
+    for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); settleGrip(f); }
     this.world.step(DT);
     this.measureBind();
     this.settleHits();

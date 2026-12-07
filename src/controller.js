@@ -14,6 +14,7 @@ import {
 } from './math.js';
 import { LEG } from './body.js';
 import { GetUp } from './getup.js';
+import { dropWeapon, DROP } from './combat.js';
 import { stanceFor } from './stances.js';
 import { balanceStep, releaseLegs, wholeCom, soleCorners, hull } from './balance.js';
 
@@ -124,12 +125,13 @@ export class Controller {
 
     // ---------------------------------------------------------------- fallen?
     this.riseGrace -= dt;
-    const fallen = this.riseGrace > 0 ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
+    const fallen = this.riseGrace > 0 || (f.brain && f.brain.picking) ? (P.pelvis.pos.y < 0.28 * hs || P.head.pos.y < 0.45 * hs) : (P.head.pos.y < 0.85 * hs || P.pelvis.pos.y < 0.5 * hs);
     if (!f.down && (fallen || f.out)) {
       f.down = true; f.downTime = f.world.time; f.falls = (f.falls ?? 0) + 1;
       this.mode = 'stand'; this.swing = null; this.pending = null; this.requestKick = null; this.queue = []; this.unweight = null; this.wpS = null;
       this.getUp.reset();
       if (f.brain) f.brain.action = null;
+      if (f.weapon && !f.weapon.dropped && (DROP.chance >= 1 || (f.brain && f.brain.rng() < DROP.chance))) dropWeapon(f);
       f.events.push({ t: f.world.time, type: 'fall', who: f.name, text: f.out ? `${f.name} collapses.` : `${f.name} falls over.`, cls: 'warn' });
     }
     if (f.down) { releaseLegs(f); this.getUp.update(dt); return; }
