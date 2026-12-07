@@ -209,7 +209,11 @@ export class Controller {
     const omega = Math.sqrt(G / comH);
     const comXZ = vflat(com.p), vXZ = vflat(com.v);
     const cp = vadd(comXZ, vscale(vXZ, 1 / omega)); // capture point: where the body would come to rest
-    const gFeet = ['L', 'R'].filter((k) => grounded[k] || this.mode !== 'stand');
+    // v0.5e: a foot just set down by a deliberate step rests on the floor but carries no weight yet
+    // (the weight is still over the other foot). It is part of the base: the weight shift onto it is
+    // what comes next. Counting it out made a catch step drag it straight back (the shuffle).
+    const justSet = (k) => (this.tune.landHold ?? 0) > 0 && this.lastLand && this.lastLand.side === k && this.sinceDelib !== undefined && this.sinceDelib < (this.tune.landHold ?? 0) && feet[k].pos.y < (LEG.footHalfH + 0.015) * hs;
+    const gFeet = ['L', 'R'].filter((k) => grounded[k] || this.mode !== 'stand' || justSet(k));
     const poly = hull((gFeet.length ? gFeet : ['L', 'R']).flatMap((k) => soleCorners(feet[k])));
     const cpOut = outside(cp, poly);
     const center = vscale(vadd(fp.L, fp.R), 0.5);
@@ -322,7 +326,13 @@ export class Controller {
         if (this.unweight && (there || (uw.t > 1.2 && vlen(vXZ) < 0.15))) {
           this.unweight = null;
           this.startStep(uw.side, fp, feet);
-          Object.assign(this.swing, { fixedEnd: uw.target, deliberate: true, T: (STC.variant === 'mobile' ? 0.26 : 0.32) / Math.sqrt(f.stats.agility ?? 1) });
+          // v0.5e: the weight stays over the standing foot during a deliberate step, so the swinging
+          // foot can only reach so far from the hips. A longer target left the foot hanging in the air
+          // until a catch step pulled it back where it started (the "shuffle" that never closed distance).
+          let tgt = uw.target;
+          const rch = (this.tune.stepReach ?? 0.4) * hs, pel = vflat(f.body.parts.pelvis.pos), off = vsub(vflat(tgt), pel);
+          if (rch > 0 && vlen(off) > rch) tgt = vadd(pel, vscale(off, rch / vlen(off)));
+          Object.assign(this.swing, { fixedEnd: tgt, deliberate: true, T: (STC.variant === 'mobile' ? 0.26 : 0.32) / Math.sqrt(f.stats.agility ?? 1) });
           this.mode = 'step';
         }
       }
