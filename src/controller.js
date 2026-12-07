@@ -105,7 +105,7 @@ export class Controller {
   // distances (travelDist, metres); close-range adjustments stay deliberate
   dynTravel(wantMove, goalDist, toGoal, yaw) {
     if (this.tune.dynamicFootwork) return true;
-    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar) || (this.closing && this.tune.closeWalk); // walk while the foe is far off, or to close in / back off with purpose
+    const far = !this.tune.travelFar || !this.f.brain || !(this.f.brain.dist < this.tune.travelFar) || (this.closing && this.tune.closeWalk) || (this.downWalk && true); // walk while the foe is far off, or to close in / back off with purpose
     // sideways walking steps cross the legs and trip: walk only roughly forward or back
     const fw = toGoal && goalDist > 1e-6 ? vdot(toGoal, fwdOf(yaw)) / goalDist : 1;
     const along = this.tune.walkBack === false ? fw : Math.abs(fw); // walkBack false: backing off is deliberate footwork, never walking steps

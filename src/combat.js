@@ -398,11 +398,26 @@ export class Brain {
       if (vlen(axis) > 0.05) {
         const ax = vnorm(axis), side0 = v3(ax.z, 0, -ax.x), rel = vsub(me, them);
         const side = vdot(rel, side0) >= 0 ? side0 : vscale(side0, -1);
-        const spot = vadd(them, vadd(vscale(side, (Brain.downGap ?? 0.85) * f.body.hs), vscale(ax, 0.1 * f.body.hs)));
+        let spot = vadd(them, vadd(vscale(side, (Brain.downGap ?? 0.85) * f.body.hs), vscale(ax, 0.1 * f.body.hs)));
+        // v0.5i (Nick: "the standing opponent should seize the opportunity"; Domas never got a blow in): the
+        // spot beside his hips was 1.5 m from his pelvis, out of reach of every blow (shoulder to target
+        // 1.5-1.9 m against a 1.1 m window), so the fighter stood planning a blow that never came. With a
+        // blow chosen, stand beside the part it's aimed at, at the distance from which it lands.
+        if ((Brain.downAim ?? 0) && this.plan && this.weaponAttack(ATTACKS[this.plan.name]) && opp.body.parts[this.plan.aim]) {
+          const ap = opp.body.parts[this.plan.aim].pos, S = f.body.parts.chest.worldPoint(f.body.joints.shoulderR.la);
+          const v = S.y - (Brain.downDrop ?? 0.35) * f.body.hs - ap.y, sd = this.strikeD(this.plan.name, true);
+          const hd = Math.sqrt(Math.max(0.04, sd * sd - v * v)) * (Brain.downAim ?? 0.9);
+          // the shoulder sits ~0.12 hs to the right of the pelvis: stand so the weapon shoulder is the one at hd
+          spot = vadd(vflat(ap), vadd(vscale(side, Math.max(hd, (Brain.downMin ?? 0.4) * f.body.hs)), vscale(v3(side.z, 0, -side.x), 0.12 * f.body.hs)));
+        }
         ctrl.goal = spot; ctrl.closing = false; ctrl.speedBoost = 1;
+        // v0.5i: walk to him (a downed man can't strike back; careful fighting footwork took 20 s for 1 m)
+        // (only while clear of his body: walking steps beside a body tripped the walker)
+        { let near = 9; for (const pb of Object.values(op)) near = Math.min(near, vlen(vsub(vflat(pb.pos), me))); ctrl.downWalk = !!Brain.downWalk && near > (Brain.downWalkClear ?? 0) * f.body.hs; }
         return opp;
       }
     }
+    ctrl.downWalk = false;
     let want = dist - dAim + wantD;
     want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
@@ -529,7 +544,7 @@ export class Brain {
       const d = lowKick ? vlen(vsub(vflat(opp.body.parts[this.plan.aim].pos), vflat(f.body.parts.pelvis.pos))) : this.distToAim(opp, this.plan.aim);
       let lo, hi;
       // too close for the sweet spot: a shortened blow (hand nearer the body, elbow bent) still lands it, down to rMin of the arm's reach
-      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.plan.name === 'beat' ? 0.03 * f.body.hs : Brain.entryMax != null && (!this.plan.rush || Brain.entryRush) ? Brain.entryMax * f.body.hs : this.lungeMax()); }
+      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? (Brain.downHi ?? 0.1) * f.body.hs : this.plan.name === 'beat' ? 0.03 * f.body.hs : Brain.entryMax != null && (!this.plan.rush || Brain.entryRush) ? Brain.entryMax * f.body.hs : this.lungeMax()); }
       else if (lowKick) { lo = 0.3 * f.body.hs; hi = 0.95 * f.body.hs; }
       else { lo = a.range[0] - 0.15; hi = a.range[1]; }
       if (this.plan.charge && Brain.entryMax == null) hi += 0.35;
@@ -547,7 +562,7 @@ export class Brain {
         const c = f.ctrl, toO = vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos));
         const facing = Math.abs(wrapAngle(Math.atan2(toO.x, toO.z) - c.yaw)) < (Brain.faceTol ?? 0.35);
         const sd0 = this.weaponAttack(a) ? this.strikeD(this.plan.name, opp.down) : 0;
-        const gapLeft = this.weaponAttack(a) && !opp.down ? d - sd0 : 0;
+        const gapLeft = this.weaponAttack(a) && (!opp.down || Brain.downEntry) ? d - sd0 : 0;
         this.plan.inT = (this.plan.inT ?? 0) + dt;
         const patient = this.plan.inT < (Brain.stepPatience ?? 1.5); // the careful step-in didn't happen: commit with a lunge instead
         if ((Brain.stepFirst ?? true) && patient && (!this.plan.rush || Brain.rushStep !== false) && gapLeft > (Brain.stepGap ?? 0.1) * f.body.hs) {
@@ -825,6 +840,7 @@ export class Brain {
         if (act.phase === 'done') {
           this.action = null; this.sinceAction = 0;
           this.cooldown = (0.5 + this.rng() * 1.0) * (Brain.cooldownScale ?? 1) / ag + (f.stamina < 0.4 ? 0.8 : 0);
+          if (act.opp && act.opp.down && !act.opp.out) this.cooldown *= Brain.downCool ?? 1; // v0.5i: press a downed foe
           if (this.clinch) this.cooldown = CLINCH.cool[0] + this.rng() * (CLINCH.cool[1] - CLINCH.cool[0]);
           else this.afterBlow(act);
         }
@@ -1013,6 +1029,12 @@ export class Brain {
 //   time a wait ran out, about 70% of what the mace did). macePerp (elbow placement for a square haft)
 //   and maceSwingR (closer mace launch) were tried and left off.
 Object.assign(Brain, { maceRadial: 1, beatInLine: 0.1 });
+// v0.5i (Nick: "the standing opponent should be able to seize the opportunity to strike at the downed fighter"):
+//   downAim = stand beside the part the blow is aimed at, this fraction of the blow's reach away (was a fixed
+//   spot 0.85 hs from his hips: out of reach); downWalk = walk there instead of careful fighting steps;
+//   downHi = launch window beyond striking distance (hs); downCool = shorter pause between blows;
+//   downDrop/downBend = the shoulder really drops ~0.15 hs (the reach was planned for 0.35), so bend more.
+Object.assign(Brain, { downAim: 0.9, downWalk: true, downHi: 0.2, downCool: 0.4, downDrop: 0.15, downBend: 0.8 });
 Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
 
 // ------------------------------------------------------------------ stamina

@@ -395,6 +395,13 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Contact speeds include solver glitches.** Ground contacts reported 50–130 m/s on a few frames; cap them,
   and leave feet out (every step is a ground contact).
 
+### 4n. v0.5i lessons (Dec 7; HANDOFF_v0.5i.md)
+- **Sample the blocked state, list the vetoes.** Binning every tick of "planning a blow at a downed foe" by
+  the launch conditions showed one cause (always too far); the waiting spot was set in pelvis distance
+  while the window is in shoulder-to-target distance. Put goals in the same frame as the gate that fires.
+- **Check assumed body geometry against the real one.** The downward reach assumed a 0.35 hs shoulder drop;
+  blows passed half a metre above the body until the number was honest.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
