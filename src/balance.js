@@ -75,7 +75,7 @@ export function balanceStep(f, stance, goal, opts = {}) {
 
   // 1. desired COM motion
   const cxz = vflat(com.p), vxz = vflat(com.v);
-  const accXZ = vsub(vscale(vsub(goal.com, cxz), K.kp), vscale(vxz, K.kd));
+  const accXZ = vsub(vscale(vsub(goal.com, cxz), K.kp), vscale(goal.v ? vsub(vxz, goal.v) : vxz, K.kd)); // goal.v: damp toward a wanted velocity (v0.5k walking in)
   let Fy = com.m * (GRAV + K.kpz * (goal.height - P.pelvis.pos.y) - K.kdz * P.pelvis.vel.y);
   Fy = clamp(Fy, (K.fyMin ?? 0.25) * com.m * GRAV, 2.5 * com.m * GRAV);
   let Fxz = vscale(accXZ, com.m);

@@ -51,7 +51,10 @@ function legIK(H, A, fwd, L1, L2) {
 // stance foot, and a firm swing leg while the foot is set down (see INTELLIGENCE_v0.2b.md §4b).
 const TUNE_DEFAULTS = { closeWalk: true, atkThresh: 0.09, balanceCatch: 1, singleKd: 8, landKp: 100, riseRate: 0.3, maxSpeed: 0.6, leadBack: 0.12, placeGain: 0.1, travelDist: 0.5, travelFar: 2.0, chainExitV: 0.5,
   // v0.5f footwork (HANDOFF_v0.5f.md): bladed stance kept and recovered after every step
-  landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1 };
+  landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1,
+  // v0.5k closing gait (HANDOFF_v0.5k.md): walking in to strike, the stance foot's balance damps toward the wanted
+  // speed instead of toward standing still (closeVRef); a catch step that ends balanced ends the step chain (catchStop m/s)
+  closeVRef: 1, catchStop: 0.5 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -109,7 +112,8 @@ export class Controller {
     // sideways walking steps cross the legs and trip: walk only roughly forward or back
     const fw = toGoal && goalDist > 1e-6 ? vdot(toGoal, fwdOf(yaw)) / goalDist : 1;
     const along = this.tune.walkBack === false ? fw : Math.abs(fw); // walkBack false: backing off is deliberate footwork, never walking steps
-    return !!(this.tune.travelDist && wantMove && goalDist > this.tune.travelDist && !this.unweight && far && along > (this.tune.travelCone ?? 0.7));
+    const td = this.closing && this.tune.closeTravel != null ? this.tune.closeTravel : this.tune.travelDist; // v0.5k: walk in closer when closing to strike
+    return !!(this.tune.travelDist && wantMove && goalDist > td && !this.unweight && far && along > (this.tune.travelCone ?? 0.7));
   }
 
   idealFeet(center, yaw) {
@@ -292,6 +296,26 @@ export class Controller {
         this.startStep(cs, fp, feet);
         this.swing.catch = true;
         this.mode = 'step';
+      } else if (this.tune.quickAdv && this.closing && wantMove && !this.unweight && this.settle <= 0 && goalDist > (this.tune.qaMin ?? 0.08) * hs
+        && vdot(toGoal, fwd) > 0.7 * goalDist && f.brain && f.brain.dist < (this.tune.qaFar ?? 9) && cpOut < (this.tune.qaCp ?? 0.02) * hs
+        && (this.lastDelib && this.lastDelib.quick && this.lastDelib.lead && this.lastDelib.age < 0.8
+          ? load[STC.lead] > (this.tune.qaLoad ?? 0) * W // the follow: once the weight has ridden onto the front foot
+          : vlen(vXZ) < (this.tune.qaV ?? 9) && !stagBad && shapeOff < (this.tune.qaShape ?? 9) * hs)) {
+        // v0.5k quick advance (Nick: "fights should be much shorter and filled with trading blows"): closing
+        // in with a blow planned, the fencer's advance: the front foot steps out, the body rides forward
+        // onto it, the rear foot follows straight away to its place in the stance. No weight-shift wait
+        // before each step (that wait was ~40% of all closing time); each step ~0.25 s.
+        const id0 = this.idealFeet(v3(), yaw), lead = STC.lead, rear = other(lead);
+        const fol = this.lastDelib && this.lastDelib.quick && this.lastDelib.lead && this.lastDelib.age < 0.8;
+        const side = fol ? rear : lead, st = other(side);
+        const len = Math.min(goalDist, (this.tune.qaLen ?? 0.22) * hs);
+        const want = fol ? vsub(fp[st], id0[st]) : vadd(vsub(fp[st], id0[st]), vscale(fwd, len));
+        const tgt = this.legalStep(side, fp[st], vadd(want, id0[side]), yaw, 0.7);
+        this.startStep(side, fp, feet);
+        Object.assign(this.swing, { fixedEnd: tgt, quick: true, qLead: !fol, T: (this.tune.qaT ?? 0.26) / Math.sqrt(f.stats.agility ?? 1), deliberate: !!this.tune.qaDelib });
+        this.nextDelib = { side, lead: !fol, quick: true, follow: fol };
+        this.quickSteps = (this.quickSteps ?? 0) + 1;
+        this.mode = 'step';
       } else if ((wantMove || reform) && this.settle <= 0 && !this.unweight && !this.dynTravel(wantMove, goalDist, toGoal, yaw)) {
         // deliberate footwork: the foot that has furthest to go moves; it lands exactly at its
         // place in the stance around the new centre
@@ -419,6 +443,14 @@ export class Controller {
         // travelling at the desired speed: land slightly behind the capture point; faster than wanted: further ahead (brakes)
         target = vadd(target, vscale(vsub(vXZ, vDes), this.tune.placeGain ?? 0.03));
         target = vsub(target, vscale(vDes, this.tune.leadBack ?? 0.05));
+        // v0.5k (tune.closeShift): walking in to strike, the stance's stagger is kept, so the lead foot landed
+        // ahead of the capture point (a brake) and the rear foot behind it (a push): the two cancelled and the
+        // walk crawled at ~0.14 m/s. Land the lead foot no further ahead than the capture point.
+        if (this.tune.closeShift && this.closing && !s.catch && vdot(vDes, fwd) > 0.1) {
+          const ahead = vdot(vsub(target, cp), fwd);
+          if (s.side === STC.lead && ahead > 0) target = vsub(target, vscale(fwd, ahead * this.tune.closeShift));
+          else if (s.side !== STC.lead && this.tune.closeRear) target = vsub(target, vscale(fwd, this.tune.closeRear * hs));
+        }
         s.end = this.legalStep(s.side, fp[st], target, yaw, 0.65, s.catch);
         s.endYaw = this.stanceFootYaw(s.side, yaw);
       }
@@ -450,11 +482,12 @@ export class Controller {
         const shaped = Math.max(vlen(vsub(idealNow.L, fpNew.L)), vlen(vsub(idealNow.R, fpNew.R))) < (this.tune.reformDist ?? 0.08) * hs;
         const calm = vlen(vXZ) < 0.3 && outside(cp, polyNew) < 0.01 && (goalDist < 0.15 * hs || this.noMove) && (shaped || this.noMove || this.tune.noReform);
         if (s.fixedEnd || s.kick) {
-          if (s.deliberate) { this.sinceDelib = 0; this.lastDelib = { ...(this.nextDelib || { side: s.side }), age: 0 }; }
+          if (s.quick) { this.sinceDelib = 0; this.lastDelib = { side: s.side, lead: s.qLead, quick: true, follow: !s.qLead, age: 0 }; }
+          else if (s.deliberate) { this.sinceDelib = 0; this.lastDelib = { ...(this.nextDelib || { side: s.side }), age: 0 }; }
           else if (s.fixedEnd && !s.kick && this.tune.follow) { this.sinceDelib = 0; this.lastDelib = { side: s.side, lead: true, age: 0 }; } // a lunge or step-in: the other foot follows
-          this.mode = 'stand'; this.swing = null; this.settle = 0.15;
+          this.mode = 'stand'; this.settle = s.quick ? (this.tune.qaSettle ?? 0.05) : 0.15; this.swing = null;
           footTargets = {};
-        } else if (calm || this.noStep || ((this.tune.chainExit || (this.tune.travelDist && !this.dynTravel(true, goalDist, toGoal, yaw))) && vlen(vXZ) < (this.tune.chainExitV ?? 0.3) && outside(cp, polyNew) < 0.01)) {
+        } else if (calm || this.noStep || (this.tune.catchStop && s.catch && vlen(vXZ) < this.tune.catchStop && outside(cp, polyNew) < 0.01) || ((this.tune.chainExit || (this.tune.travelDist && !this.dynTravel(true, goalDist, toGoal, yaw))) && vlen(vXZ) < (this.tune.chainExitV ?? 0.3) && outside(cp, polyNew) < 0.01)) {
           // balanced again: stop the momentum chain; deliberate footwork takes over the travelling
           this.queue = [];
           this.mode = 'stand'; this.swing = null; this.settle = 0.25;
@@ -603,7 +636,9 @@ export class Controller {
         // on one foot the body is an inverted pendulum: support the weight and the torso, but leave
         // the horizontal motion to the next foot placement (pulling the COM back fights the step)
         const deliberate = deliberateStep(this);
-        let gains = planted.length === 1 && !deliberate ? { kp: 0, kd: this.tune.singleKd ?? 0, ...(this.tune.bal || {}) } : this.tune.bal;
+        // v0.5k (tune.closeKd): walking in with purpose, the single-foot COM damping (singleKd) braked every step
+        const sKd = this.closing && this.tune.closeKd != null && this.swing && !this.swing.catch && !this.swing.fixedEnd ? this.tune.closeKd : (this.tune.singleKd ?? 0);
+        let gains = planted.length === 1 && !deliberate ? { kp: 0, kd: sKd, ...(this.tune.bal || {}) } : this.tune.bal;
         // shifting the weight onto one foot gently (sideways over a narrow sole is hard to brake)
         if (this.unweight && this.mode === 'stand') gains = { kp: this.tune.uwKp ?? 12, kd: this.tune.uwKd ?? 8, ...(this.tune.bal || {}) };
         let height = this.mode === 'stand' ? (this.standHNow ?? stanceH) : stanceH;
@@ -617,7 +652,8 @@ export class Controller {
           height = Math.max(0.6 * stanceH, Math.min(height, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs));
         }
         if (this.mode === 'step' && this.tune.stepSink) gains = { ...(gains || {}), fyTau: 0 }; // let the stance leg actually sink
-        this.balInfo = balanceStep(f, planted, { com: goalCom, height, q: pelvisQ }, { gains });
+        const walkIn = this.tune.closeVRef && this.closing && this.mode === 'step' && this.swing && !this.swing.catch && !this.swing.fixedEnd && planted.length === 1;
+        this.balInfo = balanceStep(f, planted, { com: goalCom, height, q: pelvisQ, v: walkIn ? vscale(vDes, this.tune.closeVRef) : null }, { gains });
         this.debug.balH = height;
       } else { releaseLegs(f); this.balInfo = null; }
     } else releaseLegs(f);
