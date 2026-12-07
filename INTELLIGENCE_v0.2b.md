@@ -370,6 +370,19 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Process: about 1.3 h. Run-to-run spread on 32 duels is about ±6 falls: compare configs on the same seeds
   and don't read a 5-fall difference as real.
 
+### 4l. v0.5g lessons (Dec 7; HANDOFF_v0.5g.md)
+- **Count outcomes per attack, not hits per duel.** A per-attack probe (launch distance vs striking
+  distance, outcome, phase) showed in one run that entries were launched ~0.5 m short and that a third of
+  all attacks were mace beats that never touched the body. Hits per duel hid both.
+- **A step moves the shoulders half as far as the foot.** The entry window used the full lunge length; the
+  front foot travelled it, the body only half. Size launch windows by what the body travels.
+- **Measure the gate before setting it.** Running with the gate off and binning hits by distance at the end
+  of the wind-up gave per-weapon tolerances (sword lands ~85% out to 0.3 hs; mace falls to zero past
+  0.2 hs). A single guessed tolerance (0.06 hs) called off 169 good blows.
+- **Calmer is fewer, better attacks.** Longer pauses, fewer beats and a loaded chamber gave fewer attacks
+  but more hits; falls didn't move. Pace and accuracy aren't a trade-off here.
+- Process: ~0.6 h to milestone. Run-to-run spread is still ±6 falls on 32 duels; check two seed blocks.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
