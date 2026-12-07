@@ -27,7 +27,12 @@ const frames = [];
 for (const t of times) {
   while (A.time < t0 + t) A.step();
   const F = focusF(), pel = F.body.parts.pelvis;
-  const h = F.ctrl.getUp?.heading || (() => { const z = qrot(pel.q, v3(0, 0, 1)); const L = Math.hypot(z.x, z.z) || 1; return v3(z.x / L, 0, z.z / L); })();
+  if (process.env.MID) { // both fighters: centre between them, the line between them across the picture
+    const [a, b] = A.fighters.map((f) => f.body.parts.pelvis.pos), dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
+    frames.push(null); frames.pop();
+    var mid = { c: [(a.x + b.x) / 2, (a.z + b.z) / 2], h: v3(dx / L, 0, dz / L) };
+  }
+  const h = mid ? mid.h : F.ctrl.getUp?.heading || (() => { const z = qrot(pel.q, v3(0, 0, 1)); const L = Math.hypot(z.x, z.z) || 1; return v3(z.x / L, 0, z.z / L); })();
   const segs = [];
   for (const f of A.fighters) {
     for (const b of Object.values(f.body.parts)) segs.push({ b, col: f.color });
@@ -39,9 +44,9 @@ for (const t of times) {
     return { p: [b.pos.x, b.pos.y, b.pos.z], q: [b.pos.x, b.pos.y, b.pos.z], r: 0.06, col };
   });
   const g = F.ctrl.getUp;
-  frames.push({ t, shapes, c: [pel.pos.x, pel.pos.z], h: [h.x, h.z], label: `t=${t.toFixed(2)} ${F.name} ${F.down ? g.stage : 'standing'}` });
+  frames.push({ t, shapes, c: mid ? mid.c : [pel.pos.x, pel.pos.z], h: [h.x, h.z], label: `t=${t.toFixed(2)} ${F.name} ${F.down ? g.stage : 'standing'}${process.env.MID ? ' ' + A.fighters.map((f) => f.name + ':' + (f.brain.action ? f.brain.action.name + '/' + f.brain.action.phase : f.brain.plan ? 'plan ' + f.brain.plan.name + (f.brain.inRange ? ' inRange' : '') : '-')).join(' ') : ''}` });
 }
-const W = 300, H = 220, S = 120; // px per metre
+const W = +(process.env.FW || 300), H = 220, S = +(process.env.FS || 120); // px per metre
 let html = '<html><body style="margin:0;background:#222;color:#ddd;font:12px sans-serif"><div id=v style="display:flex;flex-wrap:wrap;width:' + (2 * W + 10) * 3 + 'px">';
 for (const fr of frames) {
   const [hx, hz] = fr.h, lx = -hz, lz = hx; // side axis: heading to the right; top: heading up

@@ -329,6 +329,25 @@ Half of the falls happen with no attack at all, during approach footwork.
   foot lifts briefly as the weight comes on; 0.8 s gave +2 of 17 get-ups at no cost.
 - Process: ~2.7 h; this thread's docs are the source of truth.
 
+### 4j. v0.5e lessons (Dec 7; HANDOFF_v0.5e.md)
+- **"Spinning" was a target jump, not a weak grip.** The grip never slipped (0° median). A per-joint trace
+  (actual speed, target jump per tick, error) showed the shoulder target flipping ~150° in one tick: an IK
+  hint parallel to the arm's own line. Check hints for degeneracy wherever a pose puts the hand in line
+  with the shoulder (overhead chambers).
+- **Rotation vectors near 180° have two spellings.** Clamping per-axis limits on the wrong one gives a
+  different pose. Pick the spelling the limits distort least.
+- **Rate-limit set points, not just strength.** A muscle that can move its target anywhere in one tick
+  makes any decision flicker visible. Human-rate limits (300 deg/s guard, 1100 strike) look deliberate.
+- **Read the veto list when an action never fires.** The step-in needed stand + no weight shift + settled
+  + facing + steady at the same tick; footwork kept one of them false for 6–10 s. Let the higher-level
+  intent take over from the lower-level habit.
+- **A step that can't reach the floor is a shuffle.** The foot hung in the air (weight still on the other
+  foot), then a catch step dragged it back. Check reach from the hips before blaming balance.
+- **Aim at the thing you want to hit.** The beat needed a moving aim point on the foe's blade and a head
+  path through it; the generic swing keys swept past it by 0.2–0.5 m.
+- **More activity, more falls.** Attacks ×1.7 and falls ×1.9: per attack about the same. Report both.
+- Process: milestone 1 at ~1.1 h; docs here and HANDOFF_v0.5e.md are the source of truth.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

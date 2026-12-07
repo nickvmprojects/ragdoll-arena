@@ -31,7 +31,7 @@ for (let seed = s0; seed < s0 + n; seed++) {
     }
     if (e.type === 'wound') { const P = (T.per ??= {})[e.attacker.name] ??= { att: 0, hits: 0, E: [] }; P.E.push(e.energy);
       T.wounds++; T.E.push(e.energy); if (e.cls === 'bad') T.serious++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} (${e.energy.toFixed(0)} J)`); }
-    if (e.type === 'attempt') { ((T.per ??= {})[e.who] ??= { att: 0, hits: 0, E: [] }).att++; T.attacks++; const f = A.fighters.find((x) => x.name === e.who); if (f && f.opponent.down) T.downAttacks++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} gap ${vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos))).toFixed(2)}`); }
+    if (e.type === 'attempt') { const P0 = ((T.per ??= {})[e.who] ??= { att: 0, hits: 0, E: [] }); P0.att++; (P0.gap ??= []).push(vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos)))); (P0.at ??= []).push(A.time - (P0.last ?? 0)); P0.last = A.time; T.attacks++; const f = A.fighters.find((x) => x.name === e.who); if (f && f.opponent.down) T.downAttacks++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} gap ${vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos))).toFixed(2)}`); }
     if (e.type === 'injury') (T.inj ??= []).push(`${seed}:${e.text}`);
     if (e.type === 'clinchfail') (T.clfail ??= {})[e.why] = (T.clfail[e.why] || 0) + 1;
     if (['clinch', 'grab', 'release', 'drop', 'pickup'].includes(e.type)) { (T.ev ??= {})[e.type] = (T.ev[e.type] || 0) + 1; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text}`); }
@@ -74,7 +74,7 @@ T.E.sort((x, y) => x - y);
 const q = (p) => (T.E.length ? T.E[Math.floor(p * (T.E.length - 1))].toFixed(0) : '-');
 const r = {
   duels: n, secs, mean_gap: +(T.distSum / Math.max(T.both, 1e-9)).toFixed(2), close_pct: Math.round(100 * T.close / Math.max(T.both, 1e-9)), idle_close_pct: Math.round(100 * T.idleClose / Math.max(T.both, 1e-9)),
-  per: Object.fromEntries(Object.entries(T.per ?? {}).map(([k, v]) => { const s = [...v.E].sort((x, y) => x - y); return [k, { att: v.att, hits: v.hits, wounds: s.length, E_med: s.length ? +s[s.length >> 1].toFixed(0) : 0, E_p90: s.length ? +s[Math.floor(0.9 * (s.length - 1))].toFixed(0) : 0 }]; })),
+  per: Object.fromEntries(Object.entries(T.per ?? {}).map(([k, v]) => { const s = [...v.E].sort((x, y) => x - y); return [k, { att: v.att, hits: v.hits, gap_med: v.gap ? +[...v.gap].sort((x, y) => x - y)[v.gap.length >> 1].toFixed(2) : 0, between_med: v.at ? +[...v.at].sort((x, y) => x - y)[v.at.length >> 1].toFixed(1) : 0, wounds: s.length, E_med: s.length ? +s[s.length >> 1].toFixed(0) : 0, E_p90: s.length ? +s[Math.floor(0.9 * (s.length - 1))].toFixed(0) : 0 }]; })),
   attacks: T.attacks, strike_hits: T.strikeHits, other_hits: T.otherHits, hit_frac: +(T.fracSum / Math.max(T.strikeHits, 1)).toFixed(2), tip: T.tipHits, base: T.baseHits,
   wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, feat: T.feat, fallWhy: T.fallWhy, ev: T.ev, clfail: T.clfail, clinchSec: +(T.clSec || 0).toFixed(1), blood: T.blood.join(' '), inj: T.inj,
 };
