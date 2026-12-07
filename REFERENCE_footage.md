@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied three clips. I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied four clips. I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
 Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 
@@ -8,6 +8,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 |---|------|---------|-----------|
 | 1 | `lv_0_20261206231540.mp4` (42 s) | One man explains an arming sword, then a flanged mace against a heavy bag. Waist-up shot, no feet visible. | Grip and chamber only |
 | 2 | "The flanged mace, realistic non-choreographed..." (89 s, 720p) | Two men in full plate, mace + heater shield vs mace + small round shield. Side view with feet visible. Fight goes standing exchange, then clinch, takedown and ground fight. | **Best: spacing, timing, clinch** |
+| 4 | "Arming sword vs war hammer, realistic non-choreographed..." (172 s, 480p; fight is 1:12 to 2:14) | Plate vs plate, **no shields**, one-handed sword vs a short war hammer. Fixed side camera for long stretches, feet visible. | **Closest to the sim's matchup** (§8) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -62,7 +63,7 @@ The sim's `makeWeapon` has a grip joint that is a strength-limited spring with *
 
 In clip 2, mace blows land on shields and **stop dead**. The shield gives a few cm and the striker's arm absorbs the rest. The striker **doesn't rebound** and isn't unbalanced. Often the weapon stays in contact and gets **rolled over the shield rim** for a follow-up. In clip 3, longsword thrusts **glance off** the scutum face.
 
-**In about 5 minutes of footage I saw no fighter lose balance from weapon-on-weapon or weapon-on-shield contact.** Every fall came from **body contact**: shield-to-shield pushing, wrestling in the clinch, kicks to the shield in clip 3, and trips during takedowns.
+**In about 6 minutes of footage (including clip 4) I saw no fighter lose balance from weapon-on-weapon or weapon-on-shield contact.** Every fall came from **body contact**: shield-to-shield pushing, wrestling in the clinch, kicks to the shield in clip 3, and trips during takedowns.
 
 > Implication for the "clashes rebound and knock them off balance" complaint: weapon-weapon contact should be close to perfectly inelastic, with high friction or damping at the contact. The arm should be compliant at impact, so the energy goes into the arm and grip, not the trunk. Balance threats should come from shoves, kicks and clinches. The sim currently has no restitution term (contacts are inelastic), so the rebound is most likely coming from stiff arm and grip PD targets snapping back after the contact.
 
@@ -94,6 +95,16 @@ In clip 2, mace blows land on shields and **stop dead**. The shield gives a few 
 
 None of these are implemented here. The doc is reference material only, because another thread is mid-build on the sim.
 
+## 8. Clip 4: sword vs war hammer, no shields (added Dec 7)
+
+This is the closest match to the sim, and it **confirms §1 to §4**. Without shields, the same pattern holds.
+
+- **Rhythm is a cycle of measure, entry, clinch and separation.** They spend **5 to 10 s in measure**, hovering at **0.75 to 1.1 H** (1.3 to 1.9 m) pelvis to pelvis and constantly re-stepping. Then comes an **entry of about 1 s**, then **2 to 5 s of clinch** (strikes plus grappling), then they separate back to measure. I saw this twice between 1:22 and 1:52 (`sword_hammer_cycle.jpg`, `sword_hammer_measure.jpg`).
+- **Guard in measure:** the swordsman keeps the **point in line**, aimed at the opponent's face or chest, at about waist to chest height, almost the whole time. The hammer is held forward at mid height. Neither one holds a weapon up and back in a big windup while waiting.
+- **The lunge attack, timed** (`sword_hammer_lunge_bind.jpg`, 1:17.6). The hammer fighter launches from about 1.1 H with one big front-foot lunge, stretching his stance to about **0.5 H**. The weapons meet at about 0.75 H after **0.25 s**. They stay in contact (a bind) for about **0.25 s**. He is back in guard by about **0.8 s**. Contact stops both weapons dead, and **neither fighter is pushed back or loses balance**.
+- **Running entry** (`sword_hammer_entry.jpg`, 1:22.0). The sword fighter closes from about 1.1 H to clinch in **about 1.0 s**, in 3 to 4 quick steps of about 0.2 s each with the weapon held forward. Blows land in the clinch at about 0.3 to 0.4 H.
+- **Stance in measure:** about 0.25 to 0.3 H front to back, widening to 0.4 to 0.5 H on passing steps. Knees bent, trunk upright. No shuffling: every change of distance is a real step.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -101,4 +112,8 @@ None of these are implemented here. The doc is reference material only, because 
 - `docs/refs/mace_close_and_clinch.jpg`: clip 2, t = 36 to 44 s at 4 fps. The step-in leads straight into a shield-to-shield clinch.
 - `docs/refs/mace_clinch_shield.jpg`: clip 2, t = 44 to 52 s. Bent-over shield wrestling before the takedown.
 - `docs/refs/clip1_mace_chamber.jpg`: clip 1. Locked-wrist hammer grip and the over-shoulder chamber, with the off-hand measuring range.
+- `docs/refs/sword_hammer_measure.jpg`: clip 4, 1:12 to 1:25 at 2.5 fps. A long stretch in measure, then the entry.
+- `docs/refs/sword_hammer_lunge_bind.jpg`: clip 4, 1:17.6 to 1:19.2 at 12.5 fps. Lunge, bind, return to guard.
+- `docs/refs/sword_hammer_entry.jpg`: clip 4, 1:22.0 to 1:23.6 at 12.5 fps. A running entry into the clinch.
+- `docs/refs/sword_hammer_cycle.jpg`: clip 4, 1:36 to 1:56. The clinch, separation, measure, entry and clinch cycle.
 - `docs/refs/longsword_vs_scutum.jpg`: clip 3, t = 31 to 34 s. Longsword waiting distance and point-first attacks on the shield.
