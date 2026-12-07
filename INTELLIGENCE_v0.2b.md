@@ -367,7 +367,7 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Tried and dropped:** a scripted quick step pair without the weight shift (more catch steps and
   falls); stiffer or looser weight-shift gates (catch steps doubled); longer steps (stepReach 0.5,
   more catch steps); walking-gait closing in range (more falls); a hip-sink for the airborne foot (no gain).
-- Process: about 2 h. Run-to-run spread on 32 duels is about ±6 falls: compare configs on the same seeds
+- Process: about 1.3 h. Run-to-run spread on 32 duels is about ±6 falls: compare configs on the same seeds
   and don't read a 5-fall difference as real.
 
 ## 5. Where human help would be valuable

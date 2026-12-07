@@ -2,7 +2,7 @@
 
 Read HANDOFF_v0.5e.md, INTELLIGENCE_v0.2b.md §4j–4k and REFERENCE_footage.md (PR 4) first.
 Branch: `claude/project-thread-oqpyyg` (continues PR 8's branch `claude/project-thread-so4pob`).
-Live build republished (label "v0.5f"). Milestone 1 at ~2 h.
+Live build republished (label "v0.5f"). Milestone 1 at ~1.3 h.
 
 ## Ask this answers (Nick, Dec 7)
 "The fights are looking much better. I think we need to improve the footwork first, they are still not
@@ -59,3 +59,9 @@ controlled, deliberate motion; don't add falls.
    fall short more often. v0.5g (deliberate strikes) should revisit strike distance.
 3. Stagger reaches ~80% of spec; lateral circling still uses the old deliberate steps.
 4. "Alone" falls (catch-step chains) are still most falls (34 of 44).
+
+## Next thread: v0.5g deliberate strikes (Nick, Dec 7: "Once you're done move to the deliberate strikes")
+Start from this branch (PR 9). Goals: a calmer attack pace (v0.5e raised attacks 204 → 344; `Brain.cooldownScale`
+and the beat/entry eagerness are the levers), strikes launched from the right distance so they land (hits fell to
+~57 with the longer stances), and blows that read as deliberate (loaded guard, short fast delivery, recovery).
+Measure with `tools/duel_probe.mjs` (attacks, hits, falls, time between attacks) and `tools/stance_probe.mjs`.
