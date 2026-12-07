@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied four clips. I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied five clips. I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
 Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 
@@ -9,6 +9,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 1 | `lv_0_20261206231540.mp4` (42 s) | One man explains an arming sword, then a flanged mace against a heavy bag. Waist-up shot, no feet visible. | Grip and chamber only |
 | 2 | "The flanged mace, realistic non-choreographed..." (89 s, 720p) | Two men in full plate, mace + heater shield vs mace + small round shield. Side view with feet visible. Fight goes standing exchange, then clinch, takedown and ground fight. | **Best: spacing, timing, clinch** |
 | 4 | "Arming sword vs war hammer, realistic non-choreographed..." (172 s, 480p; fight is 1:12 to 2:14) | Plate vs plate, **no shields**, one-handed sword vs a short war hammer. Fixed side camera for long stretches, feet visible. | **Closest to the sim's matchup** (§8) |
+| 5 | "Slow Motion Video of Sword Fight 2016" (154 s, 360p; Dimicator) | Unarmored sword and buckler sparring in slow motion, from a side or oblique view with feet visible. The slow-motion factor isn't stated. | **Blade-on-blade contact** (§9) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -105,6 +106,16 @@ This is the closest match to the sim, and it **confirms §1 to §4**. Without sh
 - **Running entry** (`sword_hammer_entry.jpg`, 1:22.0). The sword fighter closes from about 1.1 H to clinch in **about 1.0 s**, in 3 to 4 quick steps of about 0.2 s each with the weapon held forward. Blows land in the clinch at about 0.3 to 0.4 H.
 - **Stance in measure:** about 0.25 to 0.3 H front to back, widening to 0.4 to 0.5 H on passing steps. Knees bent, trunk upright. No shuffling: every change of distance is a real step.
 
+## 9. Clip 5: slow-motion binds (sword and buckler, unarmored)
+
+The slow-motion factor isn't given, so I measured shapes and order of events, not real time.
+
+- **Blades never bounce apart.** In every crossing I looked at (0:24 to 0:32 and 1:30 to 1:38), the blades **meet and stay in contact**. Over the next several slow-motion seconds they **slide and pivot about the contact point**, which is called winding. One fighter wins the line and then cuts or thrusts *along* the opponent's blade. There's no visible recoil of either sword, hand or body. Neither fighter's trunk moves backward at contact.
+- Blades usually meet around the **middle of both blades**, with arms nearly straight. Each hand stays forward of its own front knee.
+- **The off-hand is out in front with the weapon.** The buckler is held at arm's length beside the sword hand, covering it. It isn't held back at the chest.
+- **Stances are much deeper than in armor.** Front to back is **0.5 to 0.6 H**, held for the whole exchange. The front knee is deeply bent, the rear leg is almost straight, the pelvis is at about 75 to 80% of standing height, and the trunk leans forward 20 to 30°.
+- **Implication for the sim:** treat weapon-on-weapon contact as **sticky**. Use high tangential friction with zero restitution, and let the arm *yield* at the contact instead of springing back. After contact, have the attack continue *along* the line rather than reset. This is the strongest evidence yet against the current rebound on clashes.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -116,4 +127,6 @@ This is the closest match to the sim, and it **confirms §1 to §4**. Without sh
 - `docs/refs/sword_hammer_lunge_bind.jpg`: clip 4, 1:17.6 to 1:19.2 at 12.5 fps. Lunge, bind, return to guard.
 - `docs/refs/sword_hammer_entry.jpg`: clip 4, 1:22.0 to 1:23.6 at 12.5 fps. A running entry into the clinch.
 - `docs/refs/sword_hammer_cycle.jpg`: clip 4, 1:36 to 1:56. The clinch, separation, measure, entry and clinch cycle.
+- `docs/refs/slowmo_bind_side.jpg`: clip 5, 1:30 to 1:38 (slow motion), side view. A long stance, then blades meet, wind and stay in contact.
+- `docs/refs/slowmo_bind_buckler.jpg`: clip 5, 0:24 to 0:32 (slow motion). A deep lunge stance, a bind, and the buckler held forward.
 - `docs/refs/longsword_vs_scutum.jpg`: clip 3, t = 31 to 34 s. Longsword waiting distance and point-first attacks on the shield.
