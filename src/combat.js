@@ -116,7 +116,7 @@ export function makeWeapon(world, fighter, kind) {
 // ------------------------------------------------------------------ arm IK
 // Places the wrist at W with the elbow bulging toward `bulge`, then orients the hand so the
 // weapon points along `blade` with its true edge facing `edge`. Returns world orientations.
-function armIK(S, W, bulge, blade, edge, L1, L2) {
+function armIK(S, W, bulge, blade, edge, L1, L2, wristLim = null, edgeW = 0, mem = null) {
   const d = vsub(W, S);
   let D = vlen(d);
   const dir = D > 1e-6 ? vscale(d, 1 / D) : v3(0, -1, 0);
@@ -141,13 +141,30 @@ function armIK(S, W, bulge, blade, edge, L1, L2) {
   const want = orth(blade, Yf);
   let tw = 0;
   if (want) tw = clamp(Math.atan2(vdot(vcross(Zf0, want), Yf), vdot(Zf0, want)), -1.2, 1.2);
-  const Zf = vadd(vscale(Zf0, Math.cos(tw)), vscale(vcross(Yf, Zf0), Math.sin(tw)));
-  const foreQ = qfromBasis(vcross(Yf, Zf), Yf, Zf);
+  const foreAt = (t) => { const Zf = vadd(vscale(Zf0, Math.cos(t)), vscale(vcross(Yf, Zf0), Math.sin(t))); return qfromBasis(vcross(Yf, Zf), Yf, Zf); };
   const handQ = (() => {
     const Zh = vnorm(blade);
     const Yh = orth(vscale(edge, -1), Zh) || orth(Yf, Zh) || v3(0, 1, 0);
     return qfromBasis(vcross(Yh, Zh), Yh, Zh);
   })();
+  // edge-aware pronation: the wrist can barely roll the blade about its own length (it only flexes
+  // and deviates), so the edge comes from the forearm's twist. Pick the twist whose wrist-limited hand
+  // pose best matches both the blade direction and the edge (Brain.edgeIK; 0 = old blade-only twist).
+  if (wristLim && edgeW > 0) {
+    const Zd = qrot(handQ, v3(0, 0, 1)), Yd = qrot(handQ, v3(0, 1, 0));
+    let best = Infinity, bt = tw;
+    for (let i = 0; i <= 24; i++) {
+      const t = -1.2 + 0.1 * i, fq = foreAt(t);
+      const rv = qtoRotVec(qmul(qconj(fq), handQ)), L = wristLim;
+      const hq = qmul(fq, qfromRotVec(v3(clamp(rv.x, L.x[0] * 0.92, L.x[1] * 0.92), clamp(rv.y, L.y[0] * 0.92, L.y[1] * 0.92), clamp(rv.z, L.z[0] * 0.92, L.z[1] * 0.92))));
+      const eb = 1 - vdot(qrot(hq, v3(0, 0, 1)), Zd), ee = 1 - vdot(qrot(hq, v3(0, 1, 0)), Yd);
+      const cost = eb + edgeW * ee + 0.02 * (t - tw) * (t - tw) + (mem && mem.tw != null ? (Brain.edgeHold ?? 0.1) * (t - mem.tw) * (t - mem.tw) : 0);
+      if (cost < best) { best = cost; bt = t; }
+    }
+    tw = bt;
+    if (mem) mem.tw = tw;
+  }
+  const foreQ = foreAt(tw);
   return { upperQ, foreQ, handQ, E };
 }
 
@@ -524,7 +541,7 @@ export class Brain {
 
   setArm(side, S, t, kp) {
     const J = this.f.body.joints, P = this.f.body.parts;
-    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2);
+    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2, J[`wrist${side}`].limits, side === 'R' && (!Brain.edgeStrikeOnly || (this.action && this.action.phase !== 'windup')) ? (Brain.edgeIK ?? 0.7) : 0, (this.ikMem ??= {})[side] ??= {});
     // trim each joint's target to what that joint can actually do (no muscle fighting a limit)
     const reach = (j, parentQ, childQ) => {
       const rv = qtoRotVec(qmul(qconj(parentQ), childQ)), L = j.limits;

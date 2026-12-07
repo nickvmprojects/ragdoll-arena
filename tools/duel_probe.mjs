@@ -25,7 +25,7 @@ for (let seed = s0; seed < s0 + n; seed++) {
       const act = f.brain && f.brain.action;
       const inStrike = act && act.def.kind !== 'block' && (act.phase === 'strike' || act.phase === 'follow');
       if (inStrike) { const P = (T.per ??= {})[f.name] ??= { att: 0, hits: 0, E: [] }; P.hits++; }
-      if (inStrike) { T.strikeHits++; T.fracSum += frac; if (frac > 0.55) T.tipHits++; else T.baseHits++; } else T.otherHits++;
+      if (inStrike) { const fk = `${w.kind}:${e.feature}`; (T.feat ??= {})[fk] = (T.feat[fk] || 0) + 1; T.strikeHits++; T.fracSum += frac; if (frac > 0.55) T.tipHits++; else T.baseHits++; } else T.otherHits++;
       if (e.victim.down) T.downHits++;
       if (process.env.V) wl.push(`${A.time.toFixed(1)} ${f.name}${inStrike ? '*' : ''} frac ${frac.toFixed(2)} v ${e.speed.toFixed(1)} ${e.feature}`);
     }
@@ -71,6 +71,6 @@ const r = {
   duels: n, secs, mean_gap: +(T.distSum / Math.max(T.both, 1e-9)).toFixed(2), close_pct: Math.round(100 * T.close / Math.max(T.both, 1e-9)), idle_close_pct: Math.round(100 * T.idleClose / Math.max(T.both, 1e-9)),
   per: Object.fromEntries(Object.entries(T.per ?? {}).map(([k, v]) => { const s = [...v.E].sort((x, y) => x - y); return [k, { att: v.att, hits: v.hits, wounds: s.length, E_med: s.length ? +s[s.length >> 1].toFixed(0) : 0, E_p90: s.length ? +s[Math.floor(0.9 * (s.length - 1))].toFixed(0) : 0 }]; })),
   attacks: T.attacks, strike_hits: T.strikeHits, other_hits: T.otherHits, hit_frac: +(T.fracSum / Math.max(T.strikeHits, 1)).toFixed(2), tip: T.tipHits, base: T.baseHits,
-  wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, fallWhy: T.fallWhy, blood: T.blood.join(' '), inj: T.inj,
+  wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, feat: T.feat, fallWhy: T.fallWhy, blood: T.blood.join(' '), inj: T.inj,
 };
 console.log(process.env.JSONOUT ? JSON.stringify(r) : `${JSON.stringify(r)} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
