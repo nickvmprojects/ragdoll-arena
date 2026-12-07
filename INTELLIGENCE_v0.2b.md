@@ -370,6 +370,45 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Process: about 1.3 h. Run-to-run spread on 32 duels is about ±6 falls: compare configs on the same seeds
   and don't read a 5-fall difference as real.
 
+### 4l. v0.5g lessons (Dec 7; HANDOFF_v0.5g.md)
+- **Count outcomes per attack, not hits per duel.** A per-attack probe (launch distance vs striking
+  distance, outcome, phase) showed in one run that entries were launched ~0.5 m short and that a third of
+  all attacks were mace beats that never touched the body. Hits per duel hid both.
+- **A step moves the shoulders half as far as the foot.** The entry window used the full lunge length; the
+  front foot travelled it, the body only half. Size launch windows by what the body travels.
+- **Measure the gate before setting it.** Running with the gate off and binning hits by distance at the end
+  of the wind-up gave per-weapon tolerances (sword lands ~85% out to 0.3 hs; mace falls to zero past
+  0.2 hs). A single guessed tolerance (0.06 hs) called off 169 good blows.
+- **Calmer is fewer, better attacks.** Longer pauses, fewer beats and a loaded chamber gave fewer attacks
+  but more hits; falls didn't move. Pace and accuracy aren't a trade-off here.
+- Process: ~0.6 h to milestone. Run-to-run spread is still ±6 falls on 32 duels; check two seed blocks.
+
+### 4m. v0.5h lessons (Dec 7; HANDOFF_v0.5h.md)
+- **Know the neutral grip.** The hand holds the weapon square to the forearm (hammer grip). Swing keys that
+  ask the blade to sweep 220° about a locked wrist were ~100° unreachable, so the head trailed the hand. Trace
+  commanded vs wanted vs actual orientation per tick before tuning distances.
+- **Triggers that fire "after a wait" become habits.** The beat fired whenever a timer ran out, so it was 70%
+  of the mace's actions. Tie an action to the situation it answers (his point in line).
+- **New damage sources ripple into balance.** Fall wounds fed the balance assist's wound penalty, and the
+  get-up bench dropped 26 → 15 before deciding what counts (skin/fat bruises don't). Re-run the get-up bench
+  whenever the health model changes.
+- **Contact speeds include solver glitches.** Ground contacts reported 50–130 m/s on a few frames; cap them,
+  and leave feet out (every step is a ground contact).
+
+### 4n. v0.5i lessons (Dec 7; HANDOFF_v0.5i.md)
+- **Sample the blocked state, list the vetoes.** Binning every tick of "planning a blow at a downed foe" by
+  the launch conditions showed one cause (always too far); the waiting spot was set in pelvis distance
+  while the window is in shoulder-to-target distance. Put goals in the same frame as the gate that fires.
+- **Check assumed body geometry against the real one.** The downward reach assumed a 0.35 hs shoulder drop;
+  blows passed half a metre above the body until the number was honest.
+
+### 4o. v0.5j lessons (Dec 7; HANDOFF_v0.5j.md)
+- **Compare damage sources on one scale.** Weapon wounds had a ~13 J median and falls ~85 J: the sim's own
+  numbers said falls hurt more than blows, exactly what Nick saw. Cap impact speed at what a fall can reach
+  and check the median per source after any damage change.
+- **Pace is footwork-bound.** Halving pauses and waits moved attacks +40% but time in measure stayed 75%:
+  the approach (70% of standing time) is the limit, not the brain's timers.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
@@ -403,6 +442,8 @@ Half of the falls happen with no attack at all, during approach footwork.
   - fed by the same damage events as the log.
 
 ## 7. Process lessons
+- Every published build: bump `VERSION` (shown in the app's bar and title) and republish the artifact with
+  title "Ragdoll Arena <version>" (release checklist in HANDOFF_v0.5i.md).
 - Always A/B on two seed blocks; run-to-run variance is ±2 s on survival.
 - Keep every experiment behind a `Controller.tune` flag defaulting to the old behaviour until it
   wins. Several "fixes" today were reverted this way within minutes.

@@ -59,6 +59,18 @@ function bindYield(f) {
 }
 if (typeof process !== 'undefined' && process.env && process.env.BIND) Object.assign(Bind, JSON.parse(process.env.BIND));
 
+// Falls hurt (Nick, Dec 7: "falls also cause damage based on how they fall"). A body part that meets the
+// floor faster than `vMin` m/s is a blunt blow from the ground: the impulse over the first few
+// milliseconds sets the energy (so the body behind the part counts: a hand catching the whole fall hits
+// harder than a hand flopping down), the part's layers and armour decide the wound. Feet and shins are
+// left out (they meet the floor on every step; a stamped step is not a fall), shins count above `vSoft`
+// (kneeling down is not a fall). Contact speeds above `vMax` are solver glitches, not falls.
+// vCap: impact speed counted at most this (a fall from standing height is ~6 m/s; faster is thrashing);
+// massK: share of the body behind the part (x part mass). v0.5j: falls hurt more than blows (median 85 J
+// vs 13 J); with 6 / 1.5 fall wounds are bruises and dents, real wounds come from blows.
+export const FallDmg = { on: true, vCap: 6, massK: 1.5, vMin: 2.2, vMax: 12, vFoot: Infinity, skip: ['footL', 'footR'], soft: ['shinL', 'shinR'], vSoft: 4, area: 20, cool: 0.4 };
+if (typeof process !== 'undefined' && process.env && process.env.FALLDMG) Object.assign(FallDmg, JSON.parse(process.env.FALLDMG));
+
 export class Arena {
   constructor(seed = 1, opts = {}) {
     this.seed = seed;
@@ -163,17 +175,34 @@ export class Arena {
     const edgeDir = qrot(w.q, v3(0, 1, 0)), flatDir = qrot(w.q, v3(1, 0, 0));
     return Math.abs(vdot(n, flatDir)) > Math.abs(vdot(n, edgeDir)) ? 'flat' : 'edge';
   }
+  groundImpacts() {
+    if (!FallDmg.on) return;
+    for (const c of this.world.contacts) {
+      const B = c.b && c.b.isGround ? c.a : c.a && c.a.isGround ? c.b : null;
+      if (!B || !B.userData || B.userData.weapon || !c.ln) continue;
+      const part = B.userData.part, f = part && this.fighters.find((x) => x.body.parts[part] === B);
+      if (!f) continue;
+      const key = 'g:' + B.id, pend = this.pending.get(key);
+      if (pend) { pend.impulse += c.ln; continue; }
+      const speed = -(c.vn0 ?? 0);
+      const vMin = FallDmg.skip.includes(part) ? FallDmg.vFoot : FallDmg.soft.includes(part) ? FallDmg.vSoft : FallDmg.vMin;
+      if (speed < vMin || speed > FallDmg.vMax || this.time - (this.lastHit.get(key) ?? -9) < FallDmg.cool) continue;
+      this.lastHit.set(key, this.time);
+      this.pending.set(key, { t0: this.time, attacker: f, victim: f, striker: B, struck: B, feature: 'ground', ground: true, speed: Math.min(speed, FallDmg.vCap ?? 99), slide: c.vt0, point: c.point, impulse: c.ln });
+    }
+  }
   settleHits(force = false) {
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
-      const r = resolveHit({ ...h, t: h.t0 });
-      if (r) staggerHit(h.victim, r.energy, (e) => this.emit(e));
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      if (r && !h.ground) staggerHit(h.victim, r.energy, (e) => this.emit(e));
+      if (r && h.ground) (this.fallHits ??= []).push({ t: h.t0, who: h.victim.name, part: h.struck.userData.part, speed: h.speed, energy: r.energy, effects: r.effects.length });
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
-      if (r && r.effects.length) refreshInjury(h.victim);
+      if (r && r.effects.length && !(h.ground && FallDmg.noInjury)) refreshInjury(h.victim);
     }
   }
   // weapon-on-weapon pressure (N) each fighter's weapon feels, smoothed over ~0.1 s (see bindYield)
@@ -197,6 +226,7 @@ export class Arena {
     for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); settleGrip(f); }
     this.world.step(DT);
     this.measureBind();
+    this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) { updateStamina(f, DT); updateInjury(f, DT, (e) => this.emit(e)); }
