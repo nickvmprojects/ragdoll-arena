@@ -54,7 +54,10 @@ const TUNE_DEFAULTS = { closeWalk: true, atkThresh: 0.09, balanceCatch: 1, singl
   landHold: 0.5, advance: 1, follow: 1, stagTol: 0.08, keepStag: 1, keepWidth: 0.5, ikRealH: 1,
   // v0.5k closing gait (HANDOFF_v0.5k.md): walking in to strike, the stance foot's balance damps toward the wanted
   // speed instead of toward standing still (closeVRef); a catch step that ends balanced ends the step chain (catchStop m/s)
-  closeVRef: 1, catchStop: 0.5 };
+  closeVRef: 1, catchStop: 0.5,
+  // v0.5l (seed 116): the walk-in push only through a foot that carries the body (closeVLoad, x weight); a crossover
+  // catch step while falling backwards goes behind the other leg, not in front (crossBack)
+  closeVLoad: 0.6, crossBack: 1 };
 const REFLEX_JOINTS = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'lowerBack', 'upperBack'];
 const deliberateStep = (c) => !!(c.swing && c.swing.deliberate && !c.swing.catch && c.swing.fixedEnd);
 
@@ -652,7 +655,10 @@ export class Controller {
           height = Math.max(0.6 * stanceH, Math.min(height, ankleY + Math.sqrt(Math.max(0, Lr * Lr - d * d)) - LEG.hipY * hs));
         }
         if (this.mode === 'step' && this.tune.stepSink) gains = { ...(gains || {}), fyTau: 0 }; // let the stance leg actually sink
-        const walkIn = this.tune.closeVRef && this.closing && this.mode === 'step' && this.swing && !this.swing.catch && !this.swing.fixedEnd && planted.length === 1;
+        // (only on a foot that really carries the body: pushing for speed through a light foot kicks it out in front
+        // and the body falls back, seed 116)
+        const walkIn = this.tune.closeVRef && this.closing && this.mode === 'step' && this.swing && !this.swing.catch && !this.swing.fixedEnd && planted.length === 1
+          && load[planted[0]] > (this.tune.closeVLoad ?? 0) * W && feet[planted[0]].pos.y < (LEG.footHalfH + 0.02) * hs;
         this.balInfo = balanceStep(f, planted, { com: goalCom, height, q: pelvisQ, v: walkIn ? vscale(vDes, this.tune.closeVRef) : null }, { gains });
         this.debug.balH = height;
       } else { releaseLegs(f); this.balInfo = null; }
@@ -735,7 +741,9 @@ export class Controller {
     if (lat * sgn < 0.14 * hs) {
       if (allowCross) {
         // crossover catch step: legal only in front of the other leg, never onto the other foot
-        fw = Math.max(fw, 0.2 * hs);
+        // v0.5k (tune.crossBack): falling backwards, the crossover goes behind the other leg; forcing it in
+        // front put the catch foot 0.4 m ahead of a body falling back (seed 116: ran backwards and fell)
+        fw = this.tune.crossBack && fw < 0 ? Math.min(fw, -0.2 * hs) : Math.max(fw, 0.2 * hs);
       } else lat = 0.14 * hs * sgn;
     }
     maxLen *= hs;

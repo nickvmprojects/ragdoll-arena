@@ -59,3 +59,14 @@ Read HANDOFF_v0.5j.md first (base: branch `claude/project-thread-hww1od`, PR 10)
 - Only 2-5 of 32 duels end within 40 s: blows land at ~25 J median against 60-130 J real (v0.3a finding);
   fight length is bound by blow energy as much as by pace.
 - The last ~0.5 m is still deliberate footwork (unweight waits ~35% of closing time).
+
+## v0.5l follow-up (Nick, 4:07 PM PT: "Lol, check seed 116")
+- Seed 116: Urist walked in, then ran backwards ~1.5 m and fell at 3.6 s, and lay there for the whole fight.
+  Trace: a walking step touched down early and barely loaded; the next step's `closeVRef` push for speed went
+  through that light foot, which kicked it out in front, so the body tipped back. Then the crossover catch step was
+  forced *in front* of the other leg (`legalStep` allowCross: fw ≥ 0.2 hs) while he was falling backwards.
+- Fix: `closeVLoad` 0.6 (push only through a foot carrying ≥ 60% of the weight and flat on the floor),
+  `crossBack` 1 (falling backwards, the crossover catch goes behind the other leg).
+- 96 duels (blocks 1/33/65): falls 43 / 22 / 36 (v0.5k ~44-58), attacks 9.1-9.4 per fighter-minute (v0.5k ~7),
+  blows landing 3.5-3.6/min (v0.5k ~2.4), first real blow wound 10-12 s, down time ~31% (was ~40%). Stance stagger
+  0.25 / 0.26 (was 0.27 / 0.26). Seed 116: one fall at 36 s, 17 attacks, 7 land.

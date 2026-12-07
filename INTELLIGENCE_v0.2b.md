@@ -420,6 +420,10 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **One hurt per fall.** Damage per ground contact turned one fall into several wounds (each limb touching down
   while thrashing). Count events per source, not just energy.
 - **Quick stepping without a weight shift still falls** (third thread to find it): +50-100% falls in every variant.
+- **A push for speed needs a loaded foot** (v0.5l, seed 116): asking the stance leg for forward force through a foot
+  that had barely touched down swung the foot forward instead, and the body fell back. Gate force requests on load.
+- **Crossover rules must know which way the body falls.** "Cross only in front" sent a backward-falling body's
+  catch foot forward. One rule fix cut falls by about a third.
 - Process: ~1 h. Fall counts on 32 duels spread ±8 between seed blocks; check 2-3 blocks before believing a change.
 
 ## 5. Where human help would be valuable
