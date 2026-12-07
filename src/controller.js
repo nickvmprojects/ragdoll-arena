@@ -226,7 +226,11 @@ export class Controller {
     if (this.mode === 'stand') {
       // just after a planned step lands the base is long and thin: let the weight shift settle it unless clearly falling
       const grace = this.tune.landGrace && this.sinceDelib !== undefined && this.sinceDelib < this.tune.landGrace;
-      const mustStep = cpOut > (grace ? (this.tune.graceThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03)) * hs && !this.noStep;
+      // just stood up from the ground: the base is the two feet where the get-up left them; small drifts
+      // are left to the balance (a hasty catch step from a crouch tends to end in a fall)
+      this.upGrace = Math.max(0, (this.upGrace ?? 0) - dt);
+      const thresh = grace ? (this.tune.graceThresh ?? 0.08) : this.upGrace > 0 ? (this.tune.upThresh ?? 0.08) : (this.tune.catchThresh ?? 0.03);
+      const mustStep = cpOut > thresh * hs && !this.noStep;
       const wantMove = goalDist > 0.15 * hs && !this.noMove && !this.holdFeet;
       const ideal = this.idealFeet(center, yaw);
       const shapeOff = Math.max(vlen(vsub(ideal.L, fp.L)), vlen(vsub(ideal.R, fp.R)));
@@ -583,7 +587,10 @@ export class Controller {
     const f = this.f;
     f.down = false; this.mode = 'stand'; this.swing = null; this.pending = null;
     this.riseGrace = 1.5; this.settle = 0.6; this.pelvisDesS = null;
-    if (opts.crouch) { this.standHNow = f.body.parts.pelvis.pos.y; this.rising = true; this.riseGrace = 3; this.settle = 2.5; this.comGoalS = null; this.footYawHold = {}; }
+    // face the way the body faces now (the yaw from before the fall is stale): turning toward the foe
+    // then happens at the usual turning rate, with steps
+    { const z = qrot(f.body.parts.pelvis.q, v3(0, 0, 1)); if (Math.hypot(z.x, z.z) > 0.3) this.yaw = Math.atan2(z.x, z.z); }
+    if (opts.crouch) { this.upGrace = this.tune.upGrace ?? 1.5; this.standHNow = f.body.parts.pelvis.pos.y; this.rising = true; this.riseGrace = 3; this.settle = 2.5; this.comGoalS = null; this.footYawHold = {}; }
     for (const j of Object.values(f.body.joints)) { j.kp = 22; j.tau = null; j.motorScale = 1; }
     f.getUps = (f.getUps ?? 0) + 1;
     f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} stands up.`, cls: 'good' });

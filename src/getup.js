@@ -60,7 +60,8 @@ export class GetUp {
     route: 'squat',    // 'squat': post hand + both feet, rock forward into a crouch; 'sweep': the leg-sweep version
     rockT: 1.8,        // s to rock forward over the feet
     squatH: 0.48,      // pelvis height in the crouch (× hs)
-    squatAhead: 0.02,  // COM goal ahead of the feet's middle (× hs)
+    squatAhead: 0.02,  // rock: COM goal ahead of the feet's middle (× hs)
+    riseAhead: -0.02,  // rise: COM goal a little behind the feet's middle (falling forward out of a crouch is the usual failure)
     squatPel: 0.35, squatLean: 0.8, // forward lean of pelvis and chest in the crouch (tan)
     riseT: 1.6,        // s to rise from the crouch
     kneeBack: -0.05,    // sweep: the swinging knee lands this far behind the hips (× hs)
@@ -424,7 +425,7 @@ export class GetUp {
       this.assist = { q: qPel, qc: qChest, share: 1 };
       const want = vflat(com.p);
       const sups = ['L', 'R'].map((s_) => ({ c: this.solePoint(P[`foot${s_}`], want), chain: GU_LEG(s_) }));
-      const F = this.vforce(com.m, P.pelvis, (K.squatH + (K.riseH - K.squatH) * r) * hs, vadd(fm, vscale(hf, K.squatAhead * hs)), com);
+      const F = this.vforce(com.m, P.pelvis, (K.squatH + (K.riseH - K.squatH) * r) * hs, vadd(fm, vscale(hf, K.riseAhead * hs)), com);
       this.share(sups, F, com);
       this.trunkHold(['L', 'R'], qPel, 0.5);
       // hand over only when balanced: the capture point (where the COM would come to rest) over the feet
