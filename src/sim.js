@@ -3,7 +3,7 @@ import { World } from './physics.js';
 import { buildBody } from './body.js';
 import { Controller } from './controller.js';
 import { v3, vadd, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } from './math.js';
-import { makeWeapon, Brain, updateStamina, PART_NAMES } from './combat.js';
+import { makeWeapon, weaponSelfCollide, Brain, updateStamina, PART_NAMES } from './combat.js';
 import { makeHealth } from './anatomy.js';
 import { resolveHit } from './damage.js';
 import { applyStability, staggerHit } from './stability.js';
@@ -43,6 +43,21 @@ export const ROSTER = [
   { name: 'Kib', weapon: 'sword', armor: 'fullPlate', stats: { mass: 75, height: 1.0, strength: 1.05, agility: 1.1, endurance: 1.0 }, color: '#b77d6a', forceColor: '#ff9f40' },
   { name: 'Olon', weapon: 'mace', armor: 'padded', stats: { mass: 84, height: 1.01, strength: 1.15, agility: 0.95, endurance: 1.05 }, color: '#7fa889', forceColor: '#e060e0' },
 ];
+
+// Binding blades: when the weapons press on each other, the weapon arm gives instead of driving on
+// at full strength (a fencer feels the pressure in the bind and stops shoving through it). Without
+// this the guards, aimed at each other's faces, pushed the blades together with ~60-120 N for seconds,
+// which leaned both fighters over (Nick, Dec 7: "weapons connecting knocks them off balance").
+// The muscles still hold the weapon (motorScale floor), so a real blow is still stopped by a parry.
+export const Bind = { on: true, F0: 40, min: 0.25, arm: ['shoulderR', 'elbowR', 'wristR'] };
+function bindYield(f) {
+  if (f.down) return;
+  const J = f.body.joints;
+  const s = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
+  for (const n of Bind.arm) if (J[n]) J[n].motorScale = s;
+  f.bindScale = s;
+}
+if (typeof process !== 'undefined' && process.env && process.env.BIND) Object.assign(Bind, JSON.parse(process.env.BIND));
 
 export class Arena {
   constructor(seed = 1, opts = {}) {
@@ -161,13 +176,27 @@ export class Arena {
       if (r && r.effects.length) refreshInjury(h.victim);
     }
   }
+  // weapon-on-weapon pressure (N) each fighter's weapon feels, smoothed over ~0.1 s (see bindYield)
+  measureBind() {
+    const F = new Map();
+    for (const c of this.world.contacts) {
+      const ua = c.a.userData, ub = c.b.userData;
+      if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner) continue;
+      const n = c.ln / DT;
+      F.set(ua.owner, (F.get(ua.owner) ?? 0) + n); F.set(ub.owner, (F.get(ub.owner) ?? 0) + n);
+    }
+    const a = DT / 0.1;
+    for (const f of this.fighters) f.bind = (f.bind ?? 0) + a * ((F.get(f) ?? 0) - (f.bind ?? 0));
+  }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }
 
   step() {
     if (this.onStep) this.onStep();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT); f.ctrl.update(DT); }
     for (const f of this.fighters) applyStability(f, DT);
+    for (const f of this.fighters) { bindYield(f); weaponSelfCollide(f); }
     this.world.step(DT);
+    this.measureBind();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) { updateStamina(f, DT); updateInjury(f, DT, (e) => this.emit(e)); }

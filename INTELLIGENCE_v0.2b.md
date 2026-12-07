@@ -275,6 +275,26 @@ Half of the falls happen with no attack at all, during approach footwork.
 - **Single-block A/B is noise for falls.** 16 duels × 40 s gave 16 and 26 falls for the same code on
   two seed blocks. Use both blocks; compare idle/tip/attacks (stabler) more than falls.
 
+### 4g. v0.5b lessons (Dec 7; HANDOFF_v0.5b.md)
+- **Measure the contact before blaming restitution.** "Rebounds too strong" was zero bounce: arms
+  driving through a bind. A clash probe (approach vs separation speed, contact force over time) settled
+  it in one run. Compliance belongs in the arm (scale the motor by the contact force), not in the solver.
+- **Collision groups hide things.** Weapon and wielder shared a group, so the weapon passed through the
+  body and nobody noticed in the numbers. Turning self-collision on helps standing (falls 42 → 24) but
+  hurts the floor (pinned weapons); switch it by state and re-enable only when clear.
+- **Bench populations move.** A change that removes easy falls (bind) leaves the harder ones, so a
+  "get-up after the first duel fall" rate can drop while the get-up code is unchanged. Separate the
+  population (who fell, where, near whom) from the skill (fixed knockdown benches such as getup_angles).
+- **The solver's impulse is not the blow's energy** when the striker is light articulated bodies on a
+  soft grip. Use the closing kinetic energy with a transfer floor, and say it's an estimate.
+- **Spacing is two-sided.** The mace could never close while the sword retreated to keep its own wait
+  distance. Hold ground when the foe walks in; let the out-reached side time its entry on an opening.
+- **Launch conditions can make a plan impossible.** "Both feet planted" never happens mid-rush; for a
+  short chambered blow, the capture point inside the base is enough.
+- **Look at the picture.** The Node-side stick renderer (tools/frames.mjs) showed in one image what
+  traces didn't: a sword propped on the floor, a fighter sitting up into the other's legs.
+- Process: this thread ran ~1.7 h; the docs here and HANDOFF_v0.5b.md are the source of truth.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

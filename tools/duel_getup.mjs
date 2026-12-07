@@ -5,17 +5,22 @@ import { Arena } from '../src/sim.js';
 import { Brain } from '../src/combat.js';
 import { Controller } from '../src/controller.js';
 import { GetUp } from '../src/getup.js';
+import { Bind } from '../src/sim.js';
 if (process.env.TUNE) Controller.tune = JSON.parse(process.env.TUNE);
 if (process.env.BRAIN) Object.assign(Brain, JSON.parse(process.env.BRAIN));
 const n = +(process.argv[2] || 8), s0 = +(process.env.SEED0 || 1), T = +(process.env.SECS || 30);
 let runs = 0, stood = 0, sumT = 0; const fails = {};
 for (let seed = s0; seed < s0 + n; seed++) {
+  if (process.env.BINDOFF_AFTER) Bind.on = true;
   const A = new Arena(seed, { fighters: 2 });
   let who = null, t0 = 0;
   for (let i = 0; i < 240 * 60 && !who; i++) { A.step(); who = A.fighters.find((f) => f.down) || null; t0 = A.time; }
   if (!who) { console.log(`seed ${seed}: nobody fell`); continue; }
   const other = who.opponent;
+  if (process.env.BINDOFF_AFTER) Bind.on = false;
   if (process.env.CALM) { other.brain.think = () => {}; other.brain.intent = () => { other.ctrl.goal = null; return null; }; other.brain.action = null; other.brain.plan = null; }
+  if (process.env.FAR) { const bs = [...Object.values(other.body.parts), ...(other.weapon ? other.weapon.bodies : [])]; for (const b of bs) { b.pos = { x: b.pos.x + 50, y: b.pos.y, z: b.pos.z }; b.updateDerived && b.updateDerived(); } }
+  if (process.env.HEAL) { who.stamina = 1; }
   let up = null;
   for (let i = 0; i < 240 * T && up == null; i++) { A.step(); if (!who.down) up = A.time - t0; if (who.out) break; }
   runs++; if (up != null) { stood++; sumT += up; }
