@@ -33,6 +33,8 @@ for (let seed = s0; seed < s0 + n; seed++) {
       T.wounds++; T.E.push(e.energy); if (e.cls === 'bad') T.serious++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} (${e.energy.toFixed(0)} J)`); }
     if (e.type === 'attempt') { ((T.per ??= {})[e.who] ??= { att: 0, hits: 0, E: [] }).att++; T.attacks++; const f = A.fighters.find((x) => x.name === e.who); if (f && f.opponent.down) T.downAttacks++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} gap ${vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos))).toFixed(2)}`); }
     if (e.type === 'injury') (T.inj ??= []).push(`${seed}:${e.text}`);
+    if (e.type === 'clinchfail') (T.clfail ??= {})[e.why] = (T.clfail[e.why] || 0) + 1;
+    if (['clinch', 'grab', 'release', 'drop', 'pickup'].includes(e.type)) { (T.ev ??= {})[e.type] = (T.ev[e.type] || 0) + 1; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text}`); }
     if (process.env.V && ['fall', 'getup', 'stagger', 'injury'].includes(e.type)) wl.push(`${A.time.toFixed(1)} ${e.text}`);
   };
   const hist = A.fighters.map(() => []), wasDown = A.fighters.map(() => false);
@@ -43,10 +45,13 @@ for (let seed = s0; seed < s0 + n; seed++) {
       if (i % 24 === 0 && !f.down) { hist[k].push((act ? act.name + '/' + act.phase + (act.lunge ? 'L' : '') : f.brain.plan ? 'plan' : '-') + ':' + c.mode + (c.swing ? (c.swing.catch ? 'C' : c.swing.deliberate ? 'D' : c.swing.kick ? 'K' : c.swing.fixedEnd ? 'F' : 'S') : '')); if (hist[k].length > 4) hist[k].shift(); }
       if (f.down && !wasDown[k]) {
         const hits = A.log.filter((e) => e.type === 'impact' && e.victim === f && A.time - e.t < 0.8);
-        const key = (hits.some((e) => !e.striker.userData.weapon) ? 'body-contact' : hits.length ? 'weapon-hit' : 'alone') + ' ' + hist[k].join(',');
+        const inCl = A.time - (f._clT ?? -9) < 0.8, nearCl = A.time - (f._clA ?? -9) < 1.5;
+        const key = (inCl ? 'clinch-' : nearCl ? 'nearcl-' : '') + (hits.some((e) => !e.striker.userData.weapon) ? 'body-contact' : hits.length ? 'weapon-hit' : 'alone') + ' ' + hist[k].join(',');
         (T.fallWhy ??= {})[key.split(' ')[0]] = (T.fallWhy[key.split(' ')[0]] || 0) + 1;
         if (process.env.VF) console.log('FALL', seed, f.name, A.time.toFixed(1), key);
       }
+      if (f.brain.clinch || f.opponent.brain.clinch) f._clA = A.time;
+      if ((f.brain.clinch && f.brain.clinch.grab) || f.brain.grabbedBy) { f._clT = A.time; if (k === 0 || !(f.opponent.brain.clinch && f.opponent.brain.clinch.grab) && !f.opponent.brain.grabbedBy) T.clSec = (T.clSec || 0) + 1 / 240; }
       wasDown[k] = f.down;
     });
     while (li < A.log.length) onEv(A.log[li++]);
@@ -71,6 +76,6 @@ const r = {
   duels: n, secs, mean_gap: +(T.distSum / Math.max(T.both, 1e-9)).toFixed(2), close_pct: Math.round(100 * T.close / Math.max(T.both, 1e-9)), idle_close_pct: Math.round(100 * T.idleClose / Math.max(T.both, 1e-9)),
   per: Object.fromEntries(Object.entries(T.per ?? {}).map(([k, v]) => { const s = [...v.E].sort((x, y) => x - y); return [k, { att: v.att, hits: v.hits, wounds: s.length, E_med: s.length ? +s[s.length >> 1].toFixed(0) : 0, E_p90: s.length ? +s[Math.floor(0.9 * (s.length - 1))].toFixed(0) : 0 }]; })),
   attacks: T.attacks, strike_hits: T.strikeHits, other_hits: T.otherHits, hit_frac: +(T.fracSum / Math.max(T.strikeHits, 1)).toFixed(2), tip: T.tipHits, base: T.baseHits,
-  wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, feat: T.feat, fallWhy: T.fallWhy, blood: T.blood.join(' '), inj: T.inj,
+  wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, feat: T.feat, fallWhy: T.fallWhy, ev: T.ev, clfail: T.clfail, clinchSec: +(T.clSec || 0).toFixed(1), blood: T.blood.join(' '), inj: T.inj,
 };
 console.log(process.env.JSONOUT ? JSON.stringify(r) : `${JSON.stringify(r)} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);

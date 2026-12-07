@@ -340,6 +340,7 @@ export class World {
     }
     j.wDes = tq > 0 ? vscale(eWorld, j.kp) : v3();
     // warm start
+    if (j.maxForce) { j.saturated = false; const L = vlen(j.lambda), cap = j.maxForce * h; if (L > cap) j.lambda = vscale(j.lambda, cap / L); }
     a.applyImpulse(vscale(j.lambda, -1), j.rA); b.applyImpulse(j.lambda, j.rB);
     j.motorLambda = vscale(j.motorLambda, 0.7);
     a.applyAngImpulse(vscale(j.motorLambda, -1)); b.applyAngImpulse(j.motorLambda);
@@ -376,7 +377,12 @@ export class World {
     {
       const vrel = vsub(b.pointVel(j.rB), a.pointVel(j.rA));
       const bias = vscale(j.C, 0.25 / h);
-      const lam = mMulV(j.Kinv, vscale(vadd(vrel, bias), -1));
+      let lam = mMulV(j.Kinv, vscale(vadd(vrel, bias), -1));
+      if (j.maxForce) {
+        // a grip, not a weld: the hand holds at most maxForce (N); past that it slips
+        const nl = vadd(j.lambda, lam), L = vlen(nl), cap = j.maxForce * h;
+        if (L > cap) { lam = vsub(vscale(nl, cap / L), j.lambda); j.saturated = true; }
+      }
       j.lambda = vadd(j.lambda, lam);
       a.applyImpulse(vscale(lam, -1), j.rA); b.applyImpulse(lam, j.rB);
     }

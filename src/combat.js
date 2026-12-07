@@ -149,6 +149,48 @@ export function settleGrip(f) {
   else if (f.world.time - w.regripT > 3) { w.grip.maxTorque = w.gripOpts.maxTorque; }
 }
 
+// ------------------------------------------------------------------ the clinch (v0.5d)
+// Reference footage (§1, §6, §8, §10): after an entry the fight either separates or goes into a clinch
+// for 2-5 s. The off hand grabs the foe's weapon arm near the wrist, pulls it out of line, and short
+// blows, knees/kicks and a shove follow; then they separate back to measure.
+// The grab is a real joint between my hand and his forearm. It holds at most CLINCH.gripF newtons
+// (scaled by strength and fatigue): a hard enough yank tears it loose.
+export const CLINCH = { on: true, p: 0.45, pUnarmed: 0.8, enterD: 1.5, gap: 0.5, reachT: 2.5, grabD: 0.075, gripF: 650, slipT: 0.3, heldArm: 0.6, durMin: 2, durMax: 4.5, counterP: 0.5, shoveP: 0.5, pull: 0.22, cool: [0.35, 0.7] };
+if (typeof process !== 'undefined' && process.env && process.env.CLINCH) Object.assign(CLINCH, JSON.parse(process.env.CLINCH));
+// the point on a capsule's axis nearest to p
+function segNearest(b, p) {
+  const a = qrot(b.q, b.shape.axis ?? AXIS_Z), hl = b.shape.hl ?? 0;
+  const s = clamp(vdot(vsub(p, b.pos), a), -hl, hl);
+  return vadd(b.pos, vscale(a, s));
+}
+// the grab target: the wrist end of his weapon forearm
+export function grabPoint(opp) {
+  const fa = opp.body.parts.forearmR, a = qrot(fa.q, fa.shape.axis ?? AXIS_Z);
+  return vsub(fa.pos, vscale(a, (fa.shape.hl ?? 0) * 0.7)); // forearm local +Y runs elbow-ward; the wrist end is -Y
+}
+export function makeGrab(f, opp) {
+  const hand = f.body.parts.handL, fa = opp.body.parts.forearmR;
+  const j = new Joint(hand, fa, hand.pos, { name: 'grab', maxTorque: 0, passiveTorque: 0.3 });
+  j.maxForce = CLINCH.gripF * (f.stats.strength ?? 1) * (f.fatigueScale ?? 1) * (f.body.joints.wristL.injuryScale ?? 1);
+  // the hand is held where it touched his forearm (anchor at the hand's centre, fixed in both bodies)
+  f.world.addJoint(j);
+  hand.noCollide.add(fa); fa.noCollide.add(hand);
+  f.events.push({ t: f.world.time, type: 'grab', who: f.name, text: `${f.name} seizes ${opp.name}'s right arm.`, cls: 'sys' });
+  return j;
+}
+export function releaseGrab(f, why = null) {
+  const c = f.brain && f.brain.clinch;
+  if (!c) return;
+  if (c.grab) {
+    f.world.removeJoint(c.grab);
+    const hand = f.body.parts.handL, fa = c.opp.body.parts.forearmR;
+    hand.noCollide.delete(fa); fa.noCollide.delete(hand);
+    if (why) f.events.push({ t: f.world.time, type: 'release', who: f.name, text: why, cls: 'sys' });
+  }
+  if (c.opp.brain && c.opp.brain.grabbedBy === f) c.opp.brain.grabbedBy = null;
+  f.brain.clinch = null;
+}
+
 // ------------------------------------------------------------------ arm IK
 // Places the wrist at W with the elbow bulging toward `bulge`, then orients the hand so the
 // weapon points along `blade` with its true edge facing `edge`. Returns world orientations.
@@ -324,7 +366,25 @@ export class Brain {
     if (f.stamina < (Brain.windedStam ?? 0.12) && !this.action && !this.fetch) { this.winded = true; }
     else if (f.stamina > (Brain.windedStam ?? 0.12) + 0.08) this.winded = false;
     if (this.winded && !this.action) { ctrl.goal = null; ctrl.closing = false; ctrl.speedBoost = 1; return opp; }
+    if (this.clinch) {
+      // in the clinch: chest to chest (reference: 0.35-0.7 m pelvis to pelvis)
+      ctrl.goal = vadd(me, vscale(dir, dist - CLINCH.gap * f.body.hs));
+      ctrl.closing = !!CLINCH.walk && this.clinch.phase === 'reach'; ctrl.speedBoost = 1;
+      return opp;
+    }
     if (this.retreat > 0) { wantD = this.waitD(opp) + 0.2; this.retreat -= dt; }
+    if (opp.down && (Brain.downSide ?? true)) {
+      // a foe on the floor: stand beside his hips, not at his feet (his crouch rises toward his feet,
+      // straight into whoever stands there) and not over his head
+      const op = opp.body.parts, axis = vflat(vsub(op.chest.pos, op.pelvis.pos));
+      if (vlen(axis) > 0.05) {
+        const ax = vnorm(axis), side0 = v3(ax.z, 0, -ax.x), rel = vsub(me, them);
+        const side = vdot(rel, side0) >= 0 ? side0 : vscale(side0, -1);
+        const spot = vadd(them, vadd(vscale(side, (Brain.downGap ?? 0.85) * f.body.hs), vscale(ax, 0.1 * f.body.hs)));
+        ctrl.goal = spot; ctrl.closing = false; ctrl.speedBoost = 1;
+        return opp;
+      }
+    }
     let want = dist - dAim + wantD;
     want = Math.max(want, (opp.down ? (Brain.downGap ?? 0.85) : (Brain.minGap ?? 0.75)) * f.body.hs); // no grappling yet: don't stand chest to chest (or on a fallen body)
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
@@ -351,8 +411,13 @@ export class Brain {
 
   think(dt) {
     const f = this.f, opp = f.opponent;
+    if (this.clinch && (!opp || opp.out || f.down || f.out || opp.down)) releaseGrab(f, f.down || f.out ? null : `${f.name} lets go of ${this.clinch.opp.name}.`);
     if (!opp || opp.out || f.down) { if (this.action && f.down) this.action = null; this.plan = null; return; }
     this.cooldown -= dt; this.sinceAction = (this.sinceAction ?? 9) + dt;
+    // seized: grab back at his weapon arm (footage part 4: both fighters holding each other's sword arm)
+    if (this.grabbedBy && !this.clinch && !this.counterTried && !this.action && f.stamina > 0.2 && (f.ctrl.debug.cpOut ?? 0) < 0.03 * f.body.hs) { this.counterTried = true; if (this.rng() < CLINCH.counterP) this.startClinch(this.grabbedBy); }
+    if (!this.grabbedBy) this.counterTried = false;
+    if (this.clinch) { this.clinchThink(dt); if (this.clinch) { this.driveBody(); return; } }
     const tired = f.stamina < 0.15;
     // defence: see an attack coming
     const oa = opp.brain && opp.brain.action;
@@ -360,7 +425,7 @@ export class Brain {
       this.reacted = true;
       const r = this.rng(), aware = 0.35 + 0.25 * (f.stats.agility ?? 1);
       if (r < aware * 0.6) this.startAction('block', opp);
-      else if (r < aware) this.retreat = 0.5;
+      else if (r < aware && !this.clinch && !this.grabbedBy) this.retreat = 0.5;
     }
     if (!oa) this.reacted = false;
     // stance: braced when a shove/kick/charge is coming, mobile when closing in, guard otherwise
@@ -459,6 +524,14 @@ export class Brain {
           this.inRange = true;
           if (c.mode === 'stand' && !c.unweight && !c.requestDelib && facing && (c.debug.cpOut ?? 0) === 0 && c.settle <= 0) {
             c.requestDelib = { side: c.stance.lead, delta: vscale(v3(Math.sin(c.yaw), 0, Math.cos(c.yaw)), Math.min(gapLeft, this.lungeMax())) };
+            this.plan.stepReq = true;
+          } else if ((Brain.enterBlow ?? true) && this.plan.stepReq && this.weaponAttack(a) && c.mode === 'step' && c.swing && c.swing.deliberate && !c.swing.catch && facing) {
+            // enter with the blow (footage §1, §10): the weapon rises to the chamber while the front foot
+            // is in the air; the cut goes once the foot is down (a cut during the step tips the body)
+            const plan = this.plan;
+            this.startAction(plan.name, opp, plan.aim);
+            this.action.holdLand = true; this.action.entry = true;
+            this.plan = null;
           }
         } else if ((c.mode === 'stand' && c.bothPlanted && facing && (c.debug.cpOut ?? 0) < 0.01 * f.body.hs)
           // a rush through the opening: the short blow from the chamber goes as soon as it's in range,
@@ -498,10 +571,73 @@ export class Brain {
     c.holdFeet = !!(a && a.name !== 'block') || !!((Brain.plantInRange ?? 1) && this.plan && this.inRange); // in range: plant the feet and strike
     c.weightBias = null; c.hipTwist = 0;
     if (!a || a.name === 'block' || Brain.noDrive) return;
+    if (a.holdLand && c.mode === 'step') return; // the step carries the weight; the drive starts on landing
     const k = a.def.kind, back = a.def.plane === 'backhand' ? -1 : 1;
     if (a.phase === 'windup') { c.weightBias = 0.3; c.hipTwist = k === 'swing' ? -0.22 * back : k === 'thrust' ? -0.12 : 0; }
     else if (a.phase === 'strike') { c.weightBias = 0.72; c.hipTwist = k === 'swing' ? 0.18 * back : k === 'thrust' ? 0.1 : 0; }
     else if (a.phase === 'follow') { c.weightBias = 0.65; c.hipTwist = k === 'swing' ? 0.18 * back : 0; }
+  }
+
+  // after a blow: into the clinch, or step back out of measure (footage: nobody stays planted in range)
+  afterBlow(act) {
+    const f = this.f, opp = act.opp;
+    if (CLINCH.on && Brain.clinch !== false && opp && opp.brain && opp.body.parts.forearmR && !opp.down && !opp.out && act.name !== 'block' && f.stamina > 0.3) {
+      const d = vlen(vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos)));
+      const steady = (f.ctrl.debug.cpOut ?? 0) < 0.02 * f.body.hs && f.ctrl.mode === 'stand';
+      if (steady && d < CLINCH.enterD * f.body.hs && this.rng() < (this.W ? CLINCH.p : CLINCH.pUnarmed)) { this.startClinch(opp); return; }
+    }
+    if (this.rng() < (Brain.exitP ?? 0.35)) this.retreat = 0.6;
+  }
+  startClinch(opp) {
+    this.clinch = { opp, phase: 'reach', t: 0, slip: 0, dur: CLINCH.durMin + this.rng() * (CLINCH.durMax - CLINCH.durMin) };
+    this.plan = null; this.retreat = 0;
+    this.clinches = (this.clinches ?? 0) + 1;
+    this.f.events.push({ t: this.f.world.time, type: 'clinch', who: this.f.name, text: `${this.f.name} closes in and reaches for ${opp.name}'s arm.`, cls: 'sys' });
+  }
+  clinchThink(dt) {
+    const f = this.f, c = this.clinch, opp = c.opp, hs = f.body.hs;
+    c.t += dt;
+    const hand = f.body.parts.handL.pos, fa = opp.body.parts.forearmR;
+    if (c.phase === 'reach') {
+      const dd = vlen(vsub(segNearest(fa, hand), hand)) - (fa.shape.r ?? 0.04) - (f.body.parts.handL.shape.r ?? 0.04);
+      // close in with quick steps of the front foot (the rear foot follows by itself as the stance reforms)
+      const ctl = f.ctrl, gapNow = vlen(vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos)));
+      if ((CLINCH.stepIn ?? 0) > 0 && ctl.mode === 'stand' && !ctl.unweight && !ctl.requestStep && (ctl.debug.cpOut ?? 0) < 0.01 * hs && c.t - (c.stepT ?? -9) > (CLINCH.stepEvery ?? 0.45) && gapNow > (CLINCH.gap + 0.15) * hs) {
+        const dir = vnorm(vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos)));
+        ctl.requestStep = { side: ctl.stance.lead, delta: vscale(dir, Math.min(gapNow - CLINCH.gap * hs, (CLINCH.stepIn ?? 0.3) * hs)), T: 0.28 / Math.sqrt(f.stats.agility ?? 1) };
+        c.stepT = c.t;
+      }
+      if (dd < CLINCH.grabD) {
+        c.grab = makeGrab(f, opp); c.phase = 'hold'; c.t = 0;
+        if (opp.brain) opp.brain.grabbedBy = f;
+        this.cooldown = Math.max(this.cooldown, CLINCH.cool[0]);
+        this.grabs = (this.grabs ?? 0) + 1;
+      } else {
+        const why = c.t > CLINCH.reachT ? 'time' : this.action ? 'action' : (f.ctrl.debug.cpOut ?? 0) > (CLINCH.abortCp ?? 0.1) * hs && f.ctrl.swing && f.ctrl.swing.catch ? 'balance' : vlen(vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos))) > (CLINCH.enterD + 0.3) * hs ? 'far' : null;
+        if (why) { f.events.push({ t: f.world.time, type: 'clinchfail', why, hidden: true, text: `${f.name} can't get hold of ${opp.name} (${why}).` }); releaseGrab(f); this.retreat = 0.6; }
+      }
+      return;
+    }
+    // holding: the grip slips when he pulls harder than it holds
+    const off = vlen(vsub(f.body.parts.handL.pos, fa.worldPoint(c.grab.lb)));
+    c.slip = c.grab.saturated ? c.slip + dt : Math.max(0, c.slip - dt);
+    if (c.slip > CLINCH.slipT || off > 0.06) { releaseGrab(f, `${opp.name} tears his arm free of ${f.name}'s grip.`); this.retreat = 0.6; return; }
+    if (c.t > c.dur || f.stamina < 0.15) {
+      // break off: shove him away, or let go and step back out
+      const shove = this.rng() < CLINCH.shoveP && !this.action;
+      releaseGrab(f, `${f.name} lets go of ${opp.name}.`);
+      if (shove) this.startAction('shove', opp, 'chest'); else this.retreat = 0.8;
+      return;
+    }
+    // short blows in the clinch: shortened cuts (elbow bent), the pommel, a kick
+    if (this.action || this.cooldown > 0 || f.stamina < 0.15 || (f.injury && f.injury.daze > 0) || Brain.noAttack) return;
+    const opts = this.W ? [['diagonal', 3], ['overhead', 2], ['horizontal', 1], ['kick', 1]] : [['kick', 2], ['shove', 1]];
+    let r = this.rng() * opts.reduce((a, o) => a + o[1], 0), i = 0;
+    while (r > opts[i][1]) { r -= opts[i][1]; i++; }
+    const name = opts[i][0];
+    if (name === 'shove') { releaseGrab(f, null); this.startAction('shove', opp, 'chest'); return; }
+    this.startAction(name, opp, this.rng.pick(ATTACKS[name].aim));
+    if (ATTACKS[name].kind === 'swing') this.action.rScale = Brain.rMin ?? 0.55;
   }
 
   distToAim(opp, aim) {
@@ -548,6 +684,13 @@ export class Brain {
       bend = Brain.pickBend ?? 1.3;
     }
 
+    if (this.clinch && this.clinch.opp) {
+      // the off hand: reaching for his weapon wrist, then holding it out of line (out to my left and down)
+      const cl = this.clinch;
+      if (cl.phase === 'reach') { const gp = grabPoint(cl.opp); leftHand = { W: gp, blade: vnorm(vsub(gp, SL)), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.5)) }; }
+      else leftHand = { W: vadd(SL, vadd(vadd(vscale(fwd, 0.3 * hs), vscale(left, CLINCH.pull * hs)), vscale(up, -0.15 * hs))), blade: fwd, edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.5)) };
+      this.clinchLeft = true;
+    } else this.clinchLeft = false;
     if (act) {
       const d = act.def, ag = act.ag;
       if (act.lunge && !act.lunged && f.ctrl.mode === 'stand' && (d.kind === 'swing' ? act.phase === 'windup' : act.phase === 'strike')) {
@@ -563,7 +706,9 @@ export class Brain {
       // from the mace's chamber the overhead and diagonal blows need almost no wind-up
       const ch = this.wk === 'mace' && (Brain.maceChamber ?? true) && d.kind === 'swing' ? (['overhead', 'diagonal'].includes(d.plane) ? (Brain.chamberWindup ?? 0.25) : (Brain.chamberWindupOther ?? 0.7)) : 1;
       const durs = { windup: d.windup * wu * ch / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
-      if (act.t > durs[act.phase]) {
+      // an entry: the chamber is held until the stepping foot is down (at most landWait s longer)
+      const waitLand = act.holdLand && act.phase === 'windup' && f.ctrl.mode === 'step' && act.t < durs.windup + (Brain.landWait ?? 0.4);
+      if (act.t > durs[act.phase] && !waitLand) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
         if (act.phase === 'strike' && act.def.kind === 'swing' && Brain.stepIn && f.ctrl.mode === 'stand') {
@@ -591,14 +736,15 @@ export class Brain {
         if (act.phase === 'done') {
           this.action = null; this.sinceAction = 0;
           this.cooldown = (0.5 + this.rng() * 1.0) * (Brain.cooldownScale ?? 1) / ag + (f.stamina < 0.4 ? 0.8 : 0);
-          if (this.rng() < 0.35) this.retreat = 0.6;
+          if (this.clinch) this.cooldown = CLINCH.cool[0] + this.rng() * (CLINCH.cool[1] - CLINCH.cool[0]);
+          else this.afterBlow(act);
         }
       }
       if (this.action) {
         const u = clamp(act.t / durs[act.phase], 0, 1);
         const pose = this.attackPose(act, act.phase, u, SR, SL, tgt, fwd, left, up, hs);
         if (pose.right && !Brain.noArmMove) right = pose.right;
-        if (pose.left && !Brain.noArmMove) leftHand = pose.left;
+        if (pose.left && !Brain.noArmMove && !(this.clinch && this.clinch.grab)) leftHand = pose.left;
         twist = Brain.noTwist ? 0 : (pose.twist ?? 0); bend = pose.bend ?? bend; kp = Brain.noArmMove ? kp : (pose.kp ?? 22);
       }
     }
@@ -612,9 +758,11 @@ export class Brain {
     J.upperBack.target = qmul(qaxis(v3(0, 1, 0), twist * 0.6), qaxis(v3(1, 0, 0), 0.02 + bend * 0.6));
     J.neck.target = qaxis(v3(1, 0, 0), -0.12 - bend);
     this.setArm('R', SR, right, kp);
-    this.setArm('L', SL, leftHand, Math.min(kp, 30));
+    this.setArm('L', SL, leftHand, this.clinchLeft ? (Brain.clinchKp ?? 30) : Math.min(kp, 30));
     const tense = act && act.phase !== 'recover' && !Brain.noTense ? 1 : (Brain.guardStrength ?? 0.6);
     for (const n of ['shoulderR', 'elbowR', 'wristR', 'shoulderL', 'elbowL', 'wristL']) J[n].strengthScale *= tense;
+    // a seized arm: his hand on my wrist takes most of its leverage
+    if (this.grabbedBy) for (const n of ['shoulderR', 'elbowR', 'wristR']) J[n].strengthScale *= CLINCH.heldArm;
   }
 
   setArm(side, S, t, kp) {
