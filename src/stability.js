@@ -11,7 +11,7 @@
 //  - leaning too far: past `lost` radians it fades, so a real fall still happens
 // Everything is tunable through Stability.K, and every stagger strong enough to matter is logged.
 import { v3, vadd, vscale, vcross, vdot, vlen, qrot, qmul, qconj, qtoRotVec, clamp } from './math.js';
-import { partSeverity } from './anatomy.js';
+import { partSeverity, SEVERITY } from './anatomy.js';
 
 export const Stability = {
   K: {
@@ -25,6 +25,7 @@ export const Stability = {
     staggerPerJ: 1 / 70, // stagger added per joule of a blow received
     recover: 1.0,     // stagger recovered per second
     getUp: 0.8,       // share of the assist available while getting up (times the stage's own share)
+    deepOnly: true,   // v0.5h: only damage below the fat counts (skin/fat bruises from falls don't)
     followLean: true, // hold the trunk at the lean the controller wants (not bolt upright)
   },
 };
@@ -34,11 +35,19 @@ const WOUND_PARTS = { thighL: 0.12, thighR: 0.12, shinL: 0.1, shinR: 0.1, footL:
 // how much stability a fighter has right now (0..1), before the lean fade
 export function stabilityLevel(f) {
   let s = f.fatigueScale ?? 1;
-  if (f.health) for (const [k, w] of Object.entries(WOUND_PARTS)) { const p = f.health.parts[k]; if (p) s *= 1 - w * partSeverity(p); }
+  // v0.5h: skin and fat bruises (most fall wounds) don't take balance away; deeper damage does
+  if (f.health) for (const [k, w] of Object.entries(WOUND_PARTS)) { const p = f.health.parts[k]; if (p) s *= 1 - w * (Stability.K.deepOnly ? deepSeverity(p) : partSeverity(p)); }
   s *= 1 - clamp(f.stagger ?? 0, 0, 1);
   if (f.injury) { s *= f.injury.global ?? 1; if (f.injury.daze > 0) s *= 0.3; } // pain, blood loss, a dazing blow to the head
   if (f.out) s = 0;
   return clamp(s, 0, 1);
+}
+
+function deepSeverity(p) {
+  if (p.severed) return 4;
+  let s = 0;
+  for (const l of p.layers) if (!l.armor && !(l.state === 'bruised' && (l.mat === 'skin' || l.mat === 'fat'))) s = Math.max(s, SEVERITY[l.state] ?? 0);
+  return s;
 }
 
 // a blow landed on f with this energy (J)

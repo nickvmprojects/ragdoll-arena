@@ -194,16 +194,30 @@ export function releaseGrab(f, why = null) {
 // ------------------------------------------------------------------ arm IK
 // Places the wrist at W with the elbow bulging toward `bulge`, then orients the hand so the
 // weapon points along `blade` with its true edge facing `edge`. Returns world orientations.
-function armIK(S, W, bulge, blade, edge, L1, L2, wristLim = null, edgeW = 0, mem = null) {
+function armIK(S, W, bulge, blade, edge, L1, L2, wristLim = null, edgeW = 0, mem = null, perpK = 0) {
   const d = vsub(W, S);
   let D = vlen(d);
   const dir = D > 1e-6 ? vscale(d, 1 / D) : v3(0, -1, 0);
   D = clamp(D, 0.08, (L1 + L2) * 0.995);
   const cosA = clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
-  const p = orth(bulge, dir) || orth(v3(0, -1, 0), dir) || v3(1, 0, 0);
-  const E = vadd(S, vadd(vscale(dir, L1 * cosA), vscale(p, L1 * sinA)));
+  let p = orth(bulge, dir) || orth(v3(0, -1, 0), dir) || v3(1, 0, 0);
   const Wr = vadd(S, vscale(dir, D));
+  if (perpK > 0) {
+    // v0.5h (mace): the hand holds the haft square to the forearm (hammer grip; the wrist adds only a little),
+    // so the blade direction is reached by where the elbow goes: turn the elbow about the shoulder-wrist
+    // line until the forearm is square to the wanted haft direction, staying near the asked-for side
+    const q = vcross(dir, p);
+    let best = Infinity, bp = p;
+    for (let i = -12; i <= 12; i++) {
+      const th = i * Math.PI / 12, pp = vadd(vscale(p, Math.cos(th)), vscale(q, Math.sin(th)));
+      const Ei = vadd(S, vadd(vscale(dir, L1 * cosA), vscale(pp, L1 * sinA))), fa = vnorm(vsub(Wr, Ei));
+      const c = Math.abs(vdot(fa, vnorm(blade))) + perpK * (1 - Math.cos(th)) + (mem && mem.th != null ? 0.1 * (1 - Math.cos(th - mem.th)) : 0);
+      if (c < best) { best = c; bp = pp; if (mem) mem.thNew = th; }
+    }
+    p = bp; if (mem) mem.th = mem.thNew;
+  }
+  const E = vadd(S, vadd(vscale(dir, L1 * cosA), vscale(p, L1 * sinA)));
   const basis = (Y, Zhint) => {
     const Zw = orth(Zhint, Y) || orth(v3(0, 0, 1), Y) || v3(1, 0, 0);
     return qfromBasis(vcross(Y, Zw), Y, Zw);
@@ -308,7 +322,7 @@ export class Brain {
   strikeD(name, downed = false) {
     const a = ATTACKS[name], hs = this.f.body.hs, w = this.W;
     let d;
-    if (a.kind === 'swing') d = (Brain.swingR ?? 0.41) * hs + (w ? w.def.sweet : 0.2);
+    if (a.kind === 'swing') d = (w && w.kind === 'mace' && Brain.maceSwingR != null ? Brain.maceSwingR : (Brain.swingR ?? 0.41)) * hs + (w ? w.def.sweet : 0.2);
     else if (a.kind === 'thrust') d = 0.6 * hs + (w ? w.def.length * 0.85 : 0.2);
     else return (a.range[0] + a.range[1]) / 2 * (a.kind === 'kick' ? 1 : 0.9);
     // a target on the floor: the trunk bends down into the blow; reach for it with the tip
@@ -474,7 +488,7 @@ export class Brain {
         const name = this.wk === 'mace' ? (this.rng() < 0.6 ? 'overhead' : 'diagonal') : this.wk === 'none' ? (this.rng() < 0.5 ? 'shove' : 'kick') : 'thrust';
         this.plan = { name, charge: beaten && (Brain.beatCharge ?? true), rush: true, aim: this.rng.pick(ATTACKS[name].aim) };
         this.planTime = 0; this.inRange = false; this.waitOpen = 0; this.cooldown = 0; this.beatT = -9;
-      } else if (this.wk === 'mace' && (Brain.beat ?? true) && opp.weapon && !opp.weapon.dropped && this.cooldown <= 0 && f.world.time - (this.lastBeatT ?? -9) > (Brain.beatCool ?? 0) && ((this.dist < opp.brain.threat() + (Brain.beatEdge ?? 0.25) && (this.waitOpen > (Brain.beatWait ?? 1.2) || this.distToAim(opp, 'blade') < this.strikeD('beat') + 0.1 * f.body.hs)) || this.waitOpen > (Brain.openWait ?? 4))) {
+      } else if (this.wk === 'mace' && (Brain.beat ?? true) && opp.weapon && !opp.weapon.dropped && this.cooldown <= 0 && f.world.time - (this.lastBeatT ?? -9) > (Brain.beatCool ?? 0) && (Brain.beatInLine ? this.dist < opp.brain.threat() + (Brain.beatEdge ?? 0.25) && this.distToAim(opp, 'blade') < this.strikeD('beat') + (Brain.beatInLine ?? 0.1) * f.body.hs && this.pointInLine(opp) : ((this.dist < opp.brain.threat() + (Brain.beatEdge ?? 0.25) && (this.waitOpen > (Brain.beatWait ?? 1.2) || this.distToAim(opp, 'blade') < this.strikeD('beat') + 0.1 * f.body.hs)) || this.waitOpen > (Brain.openWait ?? 4)))) {
         // no opening, and his point is in my face (or he walked in on me): knock it aside first
         this.plan = { name: 'beat', charge: false, aim: 'blade' }; this.lastBeatT = f.world.time;
         this.planTime = 0; this.inRange = false;
@@ -667,6 +681,12 @@ export class Brain {
     if (ATTACKS[name].kind === 'swing') this.action.rScale = Brain.rMin ?? 0.55;
   }
 
+  // v0.5h: his point is in line with me (aimed within ~25° of my chest): only then is there something to beat aside
+  pointInLine(opp) {
+    const w = opp.weapon; if (!w || w.dropped) return false;
+    const g = gripPoint(w), ax = qrot(w.bodies[0].q, AXIS_Z), to = vnorm(vsub(this.f.body.parts.chest.pos, g));
+    return vdot(ax, to) > Math.cos((Brain.inLineDeg ?? 25) * deg);
+  }
   distToAim(opp, aim) {
     const S = this.f.body.parts.chest.worldPoint(this.f.body.joints.shoulderR.la);
     // a foe on the floor: the attacker bends over to strike, bringing the shoulder down
@@ -839,7 +859,7 @@ export class Brain {
 
   setArm(side, S, t, kp) {
     const J = this.f.body.joints, P = this.f.body.parts;
-    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2, J[`wrist${side}`].limits, side === 'R' && (!Brain.edgeStrikeOnly || (this.action && this.action.phase !== 'windup')) ? (Brain.edgeIK ?? 0.7) : 0, (this.ikMem ??= {})[side] ??= {});
+    const ik = armIK(S, t.W, t.bulge, t.blade, t.edge, this.L1, this.L2, J[`wrist${side}`].limits, side === 'R' && (!Brain.edgeStrikeOnly || (this.action && this.action.phase !== 'windup')) ? (Brain.edgeIK ?? 0.7) : 0, (this.ikMem ??= {})[side] ??= {}, side === 'R' && this.wk === 'mace' ? (Brain.macePerp ?? 0) : 0);
     // trim each joint's target to what that joint can actually do (no muscle fighting a limit)
     // v0.5e: a rotation near 180° has two rotation-vector spellings (one each way round). Clamping
     // the "other" spelling against the limits gave a totally different pose, so the shoulder target
@@ -926,7 +946,16 @@ export class Brain {
       const to = { windup: SWING_KEYS.windup, strike: SWING_KEYS.follow, follow: SWING_KEYS.follow }[phase];
       // during the strike the hand sweeps windup -> follow-through, passing the strike key mid-way
       const lerp = (x, y) => x + (y - x) * (phase === 'windup' ? 1 : u);
-      const phi = lerp(from.phi, to.phi) * deg, theta = lerp(from.theta, to.theta) * deg, r = lerp(from.r, to.r) * hs * (act.rScale ?? 1);
+      const phi = lerp(from.phi, to.phi) * deg, r = lerp(from.r, to.r) * hs * (act.rScale ?? 1);
+      let theta = lerp(from.theta, to.theta) * deg;
+      // v0.5h: the mace's haft can't sweep 220° about a locked wrist in 0.25 s: the commanded blade was ~100°
+      // off what the wrist could reach, so the head trailed the hand and passed 0.4-0.7 m off the aim.
+      // The mace's blow is radial instead: the haft uncocks from the chamber into line with the arm by
+      // the middle of the strike and the head travels on an arc around the shoulder through the target.
+      if (this.wk === 'mace' && (Brain.maceRadial ?? 0) && phase !== 'windup') {
+        const cock = (SWING_KEYS.windup.theta - SWING_KEYS.windup.phi) * deg;
+        theta = phi + (phase === 'strike' ? cock * Math.max(0, 1 - u / (Brain.uncockU ?? 0.5)) : 0);
+      }
       const back = d.plane === 'backhand' ? -1 : 1;
       const W = vadd(SR, vadd(vscale(a, r * Math.cos(phi)), vscale(b, r * Math.sin(phi))));
       const blade = vnorm(vadd(vscale(a, Math.cos(theta)), vscale(b, Math.sin(theta))));
@@ -978,6 +1007,12 @@ export class Brain {
 //                   weapon (the strike's weight drive covers ~0.3 hs for a sword, less for the mace);
 //                   otherwise the chamber is held gateHold s, then the blow is called off
 //   cooldownScale, exitP, beatCool, beatWait: a calmer pace (pause after a blow, step out more often, fewer beats)
+// v0.5h: maceRadial = the mace's blow uncocks into line with the arm by mid-strike (the head travels on
+//   an arc through the target instead of trailing the hand); beatInLine = beat the blade aside only when
+//   his point is aimed at me (within inLineDeg) and within this many hs of my beat's reach (was: every
+//   time a wait ran out, about 70% of what the mace did). macePerp (elbow placement for a square haft)
+//   and maceSwingR (closer mace launch) were tried and left off.
+Object.assign(Brain, { maceRadial: 1, beatInLine: 0.1 });
 Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
 
 // ------------------------------------------------------------------ stamina

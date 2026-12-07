@@ -86,6 +86,7 @@ for (let seed = s0; seed < s0 + n; seed++) {
     if (r.act.gateErr != null && !r.clinch && r.name !== 'beat') { const bin = Math.round(r.act.gateErr / r.f.body.hs / 0.05) * 0.05; const B = ((T.gbin ??= {})[r.f.weapon.kind + ' ' + bin.toFixed(2)] ??= [0, 0]); B[0]++; if (r.out === 'body') B[1]++; }
     if (r.reach != null && !r.clinch && r.name !== 'beat') ((T.reach ??= {})[r.f.weapon.kind + ':' + r.name] ??= []).push(+(r.reach - r.sd).toFixed(2));
     T.weapon++; T[r.out]++;
+    if (!r.clinch && r.name !== 'beat') { const W = ((T.byW ??= {})[r.f.weapon.kind] ??= { n: 0, body: 0 }); W.n++; if (r.out === 'body') W.body++; }
     if (!r.clinch && !r.down) { T.errs.push(r.err); T.gaps.push(r.gap); (r.out === 'body' ? T.errHit : T.errMiss).push(r.err); }
     if (process.env.V) console.log(`s${seed} ${r.t.toFixed(1)} ${r.f.name} ${k} d ${r.d.toFixed(2)} sd ${r.sd.toFixed(2)} err ${r.err.toFixed(2)} minErr ${r.minErr.toFixed(2)} gap ${r.gap.toFixed(2)} tipD ${(r.minTip ?? 9).toFixed(2)} reach ${(r.reach ?? 0).toFixed(2)}${r.clash ? ' CLASH' : ''} -> ${r.out}${r.hitPh ? ' (' + r.hitPh + ')' : ''}`);
   }
@@ -97,5 +98,5 @@ const out = {
   between_med: med(T.between), err_med: med(T.errs), errHit_med: med(T.errHit), errMiss_med: med(T.errMiss), gap_med: med(T.gaps),
   measurePct: Math.round(100 * T.measureSec / Math.max(1e-9, T.standSec)), hitPh: T.hitPh,
 };
-if (process.env.JSONOUT) console.log(JSON.stringify({ ...out, _between: T.between, _errs: T.errs, _errHit: T.errHit, _errMiss: T.errMiss, _gaps: T.gaps, byKind: T.byKind, gbin: T.gbin ?? {}, hitPh: T.hitPh ?? {}, measureSec: T.measureSec, standSec: T.standSec }));
+if (process.env.JSONOUT) console.log(JSON.stringify({ ...out, _between: T.between, _errs: T.errs, _errHit: T.errHit, _errMiss: T.errMiss, _gaps: T.gaps, byKind: T.byKind, byW: T.byW ?? {}, gbin: T.gbin ?? {}, hitPh: T.hitPh ?? {}, measureSec: T.measureSec, standSec: T.standSec }));
 else { console.log(JSON.stringify(out)); for (const k in T.reach ?? {}) console.log('reach-sd', k, JSON.stringify(T.reach[k].sort((a, b) => a - b))); console.log(JSON.stringify(T.byKind)); }

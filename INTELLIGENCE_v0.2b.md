@@ -383,6 +383,18 @@ Half of the falls happen with no attack at all, during approach footwork.
   but more hits; falls didn't move. Pace and accuracy aren't a trade-off here.
 - Process: ~0.6 h to milestone. Run-to-run spread is still ±6 falls on 32 duels; check two seed blocks.
 
+### 4m. v0.5h lessons (Dec 7; HANDOFF_v0.5h.md)
+- **Know the neutral grip.** The hand holds the weapon square to the forearm (hammer grip). Swing keys that
+  ask the blade to sweep 220° about a locked wrist were ~100° unreachable, so the head trailed the hand. Trace
+  commanded vs wanted vs actual orientation per tick before tuning distances.
+- **Triggers that fire "after a wait" become habits.** The beat fired whenever a timer ran out, so it was 70%
+  of the mace's actions. Tie an action to the situation it answers (his point in line).
+- **New damage sources ripple into balance.** Fall wounds fed the balance assist's wound penalty, and the
+  get-up bench dropped 26 → 15 before deciding what counts (skin/fat bruises don't). Re-run the get-up bench
+  whenever the health model changes.
+- **Contact speeds include solver glitches.** Ground contacts reported 50–130 m/s on a few frames; cap them,
+  and leave feet out (every step is a ground contact).
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a
