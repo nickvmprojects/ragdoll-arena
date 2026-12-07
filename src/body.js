@@ -62,7 +62,7 @@ export function buildBody(world, { group, pos, yaw, stats }) {
     if (sh.he) sh.he = vscale(sh.he, hs);
     const b = new Body({
       name: d.name, shape: sh, mass: d.m * ms, pos: toWorld(d.c), q: rot, group,
-      friction: d.name.startsWith('foot') ? 1.0 : 0.6,
+      friction: d.name.startsWith('foot') ? 1.0 : d.name.startsWith('hand') ? 0.9 : 0.6, // palms grip like soles
     });
     b.userData.part = d.name;
     parts[d.name] = world.addBody(b);

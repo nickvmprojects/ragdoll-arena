@@ -3,10 +3,11 @@
 // Each seed: Urist knocked onto his back (shoved from the front) and Domas onto his front (from behind).
 import { SCENARIOS } from '../src/scenarios.js';
 const nSeeds = +(process.argv[2] || 3), imp = +(process.argv[3] || 150), T = +(process.env.SECS || 30);
-const ORDER = ['lie', 'roll', 'sit', 'bridge', 'sweep', 'kneel', 'rise'];
+const ORDER = ['lie', 'roll', 'sit', 'bridge', 'sweep', 'kneel', 'rise', 'rock', 'squatRise'];
 let stood = 0, runs = 0; const failsBy = {};
 const t0 = Date.now();
-for (let seed = 1; seed <= nSeeds; seed++) {
+const seed0 = +(process.env.SEED0 || 1);
+for (let seed = seed0; seed < seed0 + nSeeds; seed++) {
   for (const [who, ang, label] of [[0, 0, 'onto back'], [1, 180, 'onto front']]) {
     const A = SCENARIOS.shove(seed, imp, ang, who), f = A.fighters[who];
     let best = -1, standT = null, fails = 0, last = '';
