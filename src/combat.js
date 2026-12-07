@@ -474,9 +474,9 @@ export class Brain {
         const name = this.wk === 'mace' ? (this.rng() < 0.6 ? 'overhead' : 'diagonal') : this.wk === 'none' ? (this.rng() < 0.5 ? 'shove' : 'kick') : 'thrust';
         this.plan = { name, charge: beaten && (Brain.beatCharge ?? true), rush: true, aim: this.rng.pick(ATTACKS[name].aim) };
         this.planTime = 0; this.inRange = false; this.waitOpen = 0; this.cooldown = 0; this.beatT = -9;
-      } else if (this.wk === 'mace' && (Brain.beat ?? true) && opp.weapon && !opp.weapon.dropped && this.cooldown <= 0 && ((this.dist < opp.brain.threat() + (Brain.beatEdge ?? 0.25) && (this.waitOpen > (Brain.beatWait ?? 1.2) || this.distToAim(opp, 'blade') < this.strikeD('beat') + 0.1 * f.body.hs)) || this.waitOpen > (Brain.openWait ?? 4))) {
+      } else if (this.wk === 'mace' && (Brain.beat ?? true) && opp.weapon && !opp.weapon.dropped && this.cooldown <= 0 && f.world.time - (this.lastBeatT ?? -9) > (Brain.beatCool ?? 0) && ((this.dist < opp.brain.threat() + (Brain.beatEdge ?? 0.25) && (this.waitOpen > (Brain.beatWait ?? 1.2) || this.distToAim(opp, 'blade') < this.strikeD('beat') + 0.1 * f.body.hs)) || this.waitOpen > (Brain.openWait ?? 4))) {
         // no opening, and his point is in my face (or he walked in on me): knock it aside first
-        this.plan = { name: 'beat', charge: false, aim: 'blade' };
+        this.plan = { name: 'beat', charge: false, aim: 'blade' }; this.lastBeatT = f.world.time;
         this.planTime = 0; this.inRange = false;
       } else if (this.waitOpen < (Brain.openWait ?? 4)) return;
     }
@@ -515,11 +515,19 @@ export class Brain {
       const d = lowKick ? vlen(vsub(vflat(opp.body.parts[this.plan.aim].pos), vflat(f.body.parts.pelvis.pos))) : this.distToAim(opp, this.plan.aim);
       let lo, hi;
       // too close for the sweet spot: a shortened blow (hand nearer the body, elbow bent) still lands it, down to rMin of the arm's reach
-      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.plan.name === 'beat' ? 0.03 * f.body.hs : this.lungeMax()); }
+      if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.plan.name === 'beat' ? 0.03 * f.body.hs : Brain.entryMax != null && (!this.plan.rush || Brain.entryRush) ? Brain.entryMax * f.body.hs : this.lungeMax()); }
       else if (lowKick) { lo = 0.3 * f.body.hs; hi = 0.95 * f.body.hs; }
       else { lo = a.range[0] - 0.15; hi = a.range[1]; }
-      if (this.plan.charge) hi += 0.35;
+      if (this.plan.charge && Brain.entryMax == null) hi += 0.35;
       this.dbgPlan = { d, lo, hi };
+      // v0.5g loaded guard: near measure the weapon goes up into the blow's chamber and waits there,
+      // so the blow itself is a short, fast delivery (footage §2, §10: the guard is the wind-up)
+      if ((Brain.loadD ?? -1) >= 0 && this.weaponAttack(a) && this.plan.name !== 'beat' && !opp.down) {
+        const on = d <= hi + (this.plan.loaded ? Brain.loadD + 0.15 : Brain.loadD) * f.body.hs;
+        if (on && !this.plan.loaded) this.plan.loadT = 0;
+        this.plan.loaded = on;
+        if (on) this.plan.loadT += dt;
+      }
       if (this.planTime > (this.plan.rush ? (Brain.rushTimeout ?? 3) : (Brain.planTimeout ?? 6))) this.plan = null;
       else if (d >= lo && d <= hi) {
         const c = f.ctrl, toO = vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos));
@@ -680,13 +688,22 @@ export class Brain {
   startAction(name, opp, aim = 'chest') {
     const ag = Math.sqrt(this.f.stats.agility ?? 1);
     const a = name === 'block' ? { kind: 'block', windup: 0.18, strike: 0.35, follow: 0.05, recover: 0.2, cost: 0.02 } : ATTACKS[name];
-    this.action = { name, def: a, phase: 'windup', t: 0, opp, aim, ag, logged: false };
+    this.action = { name, def: a, phase: 'windup', t: 0, opp, aim, ag, logged: false, loaded: !!(this.plan && this.plan.loaded && this.plan.loadT > (Brain.loadMinT ?? 0.25) && this.plan.name === name) };
     this.f.stamina = Math.max(0, this.f.stamina - a.cost);
     if (name !== 'block') {
       this.attacks++;
       this.f.events.push({ t: this.f.world.time, type: 'attempt', who: this.f.name, text: `${this.f.name} ${a.label} ${opp.name}'s ${PART_NAMES[aim]}${this.plan && this.plan.charge ? ' after a running start' : ''}.`, cls: 'sys', attack: name });
       if (a.kind === 'kick') this.f.ctrl.requestKick = { target: opp.body.parts[aim], T: (a.windup + a.strike + a.follow) / ag };
     }
+  }
+
+  // a blow called off before it goes: back to guard, a moment's pause, then re-measure
+  abortAction(act) {
+    const f = this.f;
+    act.aborted = true; this.action = null; this.sinceAction = 0;
+    this.aborts = (this.aborts ?? 0) + 1;
+    this.cooldown = (0.4 + this.rng() * 0.6) * (Brain.cooldownScale ?? 1) / act.ag;
+    f.events.push({ t: f.world.time, type: 'abort', who: f.name, text: `${f.name} checks his blow: ${act.opp.name} is out of reach.`, cls: 'sys' });
   }
 
   // set arm and spine muscle targets (called by the controller each tick)
@@ -710,6 +727,14 @@ export class Brain {
     // mace: held chambered over the shoulder, head behind the neck (reference footage, Dec 7): the guard
     // is the wind-up, so the blow comes from there in ~0.2 s instead of a telegraphed swing
     if (this.wk === 'mace' && (Brain.maceChamber ?? true)) right = this.chamberPose(SR, tgt, up, left, hs);
+    const pl = !act && this.plan && this.plan.loaded && opp ? this.plan : null;
+    // (the mace is already held in its chamber; its other blows load from there)
+    if (pl && !this.picking && !this.clinch && !(this.wk === 'mace' && (Brain.maceChamber ?? true) && ['overhead', 'diagonal'].includes(ATTACKS[pl.name].plane))) {
+      const pa = { def: ATTACKS[pl.name], opp, aim: pl.aim, name: pl.name };
+      const pose = this.attackPose(pa, 'windup', 0, SR, SL, this.aimPos(opp, pl.aim), fwd, left, up, hs);
+      if (pose.right) right = pose.right;
+      if ((Brain.loadTwist ?? 0.5) > 0) twist = (pose.twist ?? 0) * (Brain.loadTwist ?? 0.5); // coiled, but not fully
+    }
     if (this.picking && f.weapon && f.weapon.dropped) {
       const gp = gripPoint(f.weapon);
       right = { W: vadd(gp, vscale(up, 0.02)), blade: vnorm(vsub(gp, SR)), edge: fwd, bulge: vadd(vscale(left, -1), vscale(up, -0.3)) };
@@ -737,10 +762,22 @@ export class Brain {
       const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
       // from the mace's chamber the overhead and diagonal blows need almost no wind-up
       const ch = this.wk === 'mace' && (Brain.maceChamber ?? true) && d.kind === 'swing' ? (['overhead', 'diagonal'].includes(d.plane) ? (Brain.chamberWindup ?? 0.25) : (Brain.chamberWindupOther ?? 0.7)) : 1;
-      const durs = { windup: d.windup * wu * ch / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
+      const lw = act.loaded ? (Brain.loadedWindup ?? 1) : 1; // from a loaded guard the arm is already in the chamber
+      const durs = { windup: d.windup * wu * Math.min(ch, lw) / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       // an entry: the chamber is held until the stepping foot is down (at most landWait s longer)
       const waitLand = act.holdLand && act.phase === 'windup' && f.ctrl.mode === 'step' && act.t < durs.windup + (Brain.landWait ?? 0.4);
-      if (act.t > durs[act.phase] && !waitLand) {
+      // v0.5g launch gate: the cut only goes if the target is where the blade will be. Out of reach at the
+      // end of the wind-up (he stepped back, or the entry step fell short), the chamber is held a moment
+      // and then the blow is called off instead of cutting the air (Brain.gateTol hs, Brain.gateHold s)
+      let gate = null;
+      if (Brain.gateTol != null && act.phase === 'windup' && act.t > durs.windup && !waitLand && this.weaponAttack(d) && act.name !== 'beat' && !this.clinch && !act.opp.down && !act.opp.out) {
+        const err = this.distToAim(act.opp, act.aim) - this.strikeD(act.name, false);
+        const tol = typeof Brain.gateTol === 'object' ? (Brain.gateTol[this.wk] ?? 0.2) : Brain.gateTol;
+        if (err > tol * hs) { act.gateT = (act.gateT ?? 0) + dt; gate = act.gateT < (Brain.gateHold ?? 0.4) ? 'hold' : 'abort'; }
+        act.gateErr = err;
+      }
+      if (gate === 'abort') this.abortAction(act);
+      else if (act.t > durs[act.phase] && !waitLand && gate !== 'hold') {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
         if (act.phase === 'strike' && act.def.kind === 'swing' && Brain.stepIn && f.ctrl.mode === 'stand') {
@@ -791,7 +828,7 @@ export class Brain {
     J.neck.target = qaxis(v3(1, 0, 0), -0.12 - bend);
     // v0.5e: deliberate arms. Joint set points move at most this fast (deg/s); a blow is still quick.
     const R = Brain.armRate ?? { guard: 300, windup: 450, strike: 1100, follow: 700, recover: 400 };
-    this.armRate = R ? (R[act ? act.phase : 'guard'] ?? R.guard) : 0; this.armDt = dt;
+    this.armRate = R ? (R[act ? act.phase : pl ? 'windup' : 'guard'] ?? R.guard) : 0; this.armDt = dt;
     this.setArm('R', SR, right, kp);
     this.setArm('L', SL, leftHand, this.clinchLeft ? (Brain.clinchKp ?? 30) : Math.min(kp, 30));
     const tense = act && act.phase !== 'recover' && !Brain.noTense ? 1 : (Brain.guardStrength ?? 0.6);
@@ -930,6 +967,18 @@ export class Brain {
     return {}; // kick: legs are handled by the footwork controller; arms keep guard
   }
 }
+
+// v0.5g deliberate strikes (Nick, Dec 7). Set a value to null (or the old number) for v0.5f behaviour.
+//   entryMax   hs   an entry step is launched only from at most this far beyond striking distance (was the
+//                   whole lunge, 0.35: the step moves the shoulders only about half its length, so blows fell short)
+//   entryRush        the mace's rush through an opening uses the same limit
+//   loadD      hs   within this of the launch window the weapon goes up into the blow's chamber and waits
+//   loadedWindup     wind-up time multiplier for a blow that starts from the loaded chamber
+//   gateTol    hs   at the end of the wind-up the target must be within this beyond striking distance, per
+//                   weapon (the strike's weight drive covers ~0.3 hs for a sword, less for the mace);
+//                   otherwise the chamber is held gateHold s, then the blow is called off
+//   cooldownScale, exitP, beatCool, beatWait: a calmer pace (pause after a blow, step out more often, fewer beats)
+Object.assign(Brain, { entryMax: 0.18, entryRush: true, loadD: 0.25, loadMinT: 0.25, loadedWindup: 0.35, gateTol: { sword: 0.35, mace: 0.18, none: 0.2 }, gateHold: 0.4, exitP: 0.6, beatCool: 6, beatWait: 2.5, cooldownScale: 2 });
 
 // ------------------------------------------------------------------ stamina
 // Muscle work drains stamina; resting restores it. Low stamina weakens every muscle.
