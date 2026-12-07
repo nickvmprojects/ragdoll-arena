@@ -19,6 +19,8 @@ for (let seed = s0; seed < s0 + n; seed++) {
   const other = who.opponent;
   if (process.env.BINDOFF_AFTER) Bind.on = false;
   if (process.env.CALM) { other.brain.think = () => {}; other.brain.intent = () => { other.ctrl.goal = null; return null; }; other.brain.action = null; other.brain.plan = null; }
+  if (process.env.FAR) { const bs = [...Object.values(other.body.parts), ...(other.weapon ? other.weapon.bodies : [])]; for (const b of bs) { b.pos = { x: b.pos.x + 50, y: b.pos.y, z: b.pos.z }; b.updateDerived && b.updateDerived(); } }
+  if (process.env.HEAL) { who.stamina = 1; }
   let up = null;
   for (let i = 0; i < 240 * T && up == null; i++) { A.step(); if (!who.down) up = A.time - t0; if (who.out) break; }
   runs++; if (up != null) { stood++; sumT += up; }

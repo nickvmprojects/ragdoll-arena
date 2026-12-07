@@ -17,6 +17,9 @@ import { PART_NAMES } from './combat.js';
 import { v3, vsub, qrot, qconj, vdot } from './math.js';
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
+export const DMG = { transfer: 0.5 };
+if (typeof process !== 'undefined' && process.env && process.env.DMG) Object.assign(DMG, JSON.parse(process.env.DMG));
+
 export const FEATURES = {
   edge: { sharp: 1, area: 0.4, verb: 'slashes', with: (w) => `his ${w}` },
   point: { sharp: 1, area: 0.15, point: true, verb: 'stabs', with: (w) => `his ${w}` },
@@ -52,7 +55,11 @@ export function resolveHit(hit, opts = {}) {
   // kinetic energy of the closing motion, or (better, when the contact's impulse was gathered) the
   // energy a perfectly inelastic impact with that momentum transfer dissipates: E = ½·J·v
   const Ekin = 0.5 * mEff * hit.speed * hit.speed;
-  let E = hit.impulse != null ? Math.min(Ekin, 0.5 * hit.impulse * hit.speed) : Ekin;
+  // The gathered impulse undercounts a blade: in the solver the weapon is two light bodies on a 70 N·m
+  // grip, so the blade at its sweet spot reacts like ~0.3 kg and is knocked aside within a step (median
+  // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
+  // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
+  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? DMG.transfer : 0) * Ekin)) : Ekin;
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = F.area;

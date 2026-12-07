@@ -51,7 +51,8 @@ export class GetUp {
     rollPush: 4,       // roll: the pushing hand lifts up to this many chest weights (capped by the arm's strength; 0.5 stalled face down)
     fistPost: false,
     twoHand: false,
-    carry: false,
+    carry: true, 
+    leanBoost: 1.0,     // rock: extra forward lean (tan) available when the crouch is stuck on the heels
     sideReach: 0,      // sit: a hand still in the air while the trunk is low goes down this far to the side of its shoulder (× hs)      // armed: hold the weapon forward and up (world-aimed) while sitting and crouching    // sit-up: prop on both hands (weapon hand on its fist) until the legs fold   // armed: may post on the weapon hand's fist (hilt in hand) when the body leans that way
     tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
     breathMax: 8,
@@ -394,7 +395,7 @@ export class GetUp {
         this.dbg.armF = F.y;
       }
       const hRel = handC ? vsub(handC, hipsXZ) : null;
-      const posted = hRel && vdot(hRel, hf) < -0.08 * hs && vdot(hRel, pl) > 0.12 * hs;
+      const posted = hRel && vdot(hRel, hf) < -(K.postBack ?? 0.08) * hs && vdot(hRel, pl) > (K.postSide ?? 0.12) * hs;
       this.dbg.hRel = hRel ? `${vdot(hRel, hf).toFixed(2)},${vdot(hRel, pl).toFixed(2)}` : '-';
       const sitQ = lean(rp >= 0 && rp < 0.8 ? K.sitBack * 0.6 : K.sitBack, 0.2);
       this.assist = { q: qslerp(guBasisQ(vscale(hf, -1), u), sitQ, guSmooth(0.15 + r)), share: 1 };
@@ -429,9 +430,19 @@ export class GetUp {
       carry(q);
       this.pose('lowerBack', guRv(0.15 * r), 0.9, 8); this.pose('upperBack', guRv(0.1 * r), 0.9, 8); this.pose('neck', guRv(-0.1 * r), 0.6, 8);
       feetLegs(['L', 'R'].filter((x) => footC[x]));
-      const qPel = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatPel * r - 0.3 * (1 - r)))), hf);
-      const qChest = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatLean * r - 0.4 * (1 - r)))), hf);
+      // crouched but the weight still sits on the heels: lean the chest further over the knees (and
+      // reach forward with the free arm) until the centre of mass comes over the feet. The feet alone
+      // can't pull it forward: the centre of pressure is already at the heels.
+      const fmNow = footC.L && footC.R ? vscale(vadd(footC.L, footC.R), 0.5) : null;
+      const behind = fmNow ? vdot(vsub(vflat(com.p), fmNow), hf) < -0.04 * hs : false;
+      if (this.t <= dt + 1e-9) this.lb = 0;
+      if (K.leanBoost && r > 0.8 && behind) this.lb = Math.min(K.leanBoost, this.lb + dt * 0.5);
+      const lb = this.lb ?? 0;
+      const qPel = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatPel * r - 0.3 * (1 - r) + 0.5 * lb))), hf);
+      const qChest = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatLean * r - 0.4 * (1 - r) + lb))), hf);
       this.assist = { q: qPel, qc: qChest, share: 1 };
+      if (lb > 0 && (this.handOff || !handC)) { const o = p === 'L' ? 1 : -1; this.pose(`shoulder${p}`, guRv(-1.3, 0, 0.1 * o), 0.6); this.pose(`elbow${p}`, guRv(-0.3), 0.6); }
+      this.dbg.lb = lb;
       const want = vflat(com.p);
       const sups = [];
       for (const s_ of ['L', 'R']) if (footC[s_]) sups.push({ c: this.solePoint(P[`foot${s_}`], want), chain: GU_LEG(s_) });
@@ -444,6 +455,7 @@ export class GetUp {
       // the hand comes off once it carries little and the COM is over the feet
       const handW = handC && !this.handOff ? w[w.length - 1] : 0;
       if (!this.handOff && r > 0.7 && comAhead > -0.04 * hs && handW < 0.15) this.handOff = true;
+      if (K.leanBoost && !this.handOff && r >= 1 && !handC && comAhead > -0.04 * hs) this.handOff = true;
       this.okT = this.handOff && r >= 1 && speed < 0.5 ? this.okT + dt : 0;
       if (this.okT > 0.3) { this.fwd = hf; this.next('squatRise'); }
       else if (this.t > K.rockT + 3 || (this.t > 1 && pel < 0.12)) this.fail('rock', 'sit');

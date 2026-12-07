@@ -9,12 +9,14 @@ if (process.env.GETUP) Object.assign(GetUp.K, JSON.parse(process.env.GETUP));
 if (process.env.TUNE) Controller.tune = JSON.parse(process.env.TUNE);
 if (process.env.BRAIN) Object.assign(Brain, JSON.parse(process.env.BRAIN));
 const seed = +(process.argv[2] || 1), T = +(process.argv[3] || 20), DT = +(process.env.DT || 0.25);
-const A = new Arena(seed, { fighters: 2 });
+import { SCENARIOS } from '../src/scenarios.js';
+const sh = process.env.SHOVE ? process.env.SHOVE.split(',').map(Number) : null; // angle,who
+const A = sh ? SCENARIOS.shove(seed, 150, sh[0], sh[1]) : new Arena(seed, { fighters: 2 });
 let who = null;
 for (let i = 0; i < 240 * 60 && !who; i++) { A.step(); who = A.fighters.find((f) => f.down) || null; }
 if (!who) { console.log('nobody fell'); process.exit(); }
 const other = who.opponent, t0 = A.time;
-if (process.env.CALM) { other.brain.think = () => {}; other.brain.intent = () => { other.ctrl.goal = null; return null; }; other.brain.action = null; other.brain.plan = null; }
+if (process.env.CALM && other) { other.brain.think = () => {}; other.brain.intent = () => { other.ctrl.goal = null; return null; }; other.brain.action = null; other.brain.plan = null; }
 console.log(`${who.name} fell at ${t0.toFixed(1)} weapon ${who.weapon?.name ?? who.weapon?.kind} dropped=${who.weapon?.dropped}`);
 let next = 0;
 const f3 = (x) => typeof x === 'number' ? x.toFixed(2) : x;

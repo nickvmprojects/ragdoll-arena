@@ -24,12 +24,14 @@ for (let seed = s0; seed < s0 + n; seed++) {
       const frac = vdot(vsub(e.contact.point, hand), axis) / w.def.length;
       const act = f.brain && f.brain.action;
       const inStrike = act && act.def.kind !== 'block' && (act.phase === 'strike' || act.phase === 'follow');
+      if (inStrike) { const P = (T.per ??= {})[f.name] ??= { att: 0, hits: 0, E: [] }; P.hits++; }
       if (inStrike) { T.strikeHits++; T.fracSum += frac; if (frac > 0.55) T.tipHits++; else T.baseHits++; } else T.otherHits++;
       if (e.victim.down) T.downHits++;
       if (process.env.V) wl.push(`${A.time.toFixed(1)} ${f.name}${inStrike ? '*' : ''} frac ${frac.toFixed(2)} v ${e.speed.toFixed(1)} ${e.feature}`);
     }
-    if (e.type === 'wound') { T.wounds++; T.E.push(e.energy); if (e.cls === 'bad') T.serious++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} (${e.energy.toFixed(0)} J)`); }
-    if (e.type === 'attempt') { T.attacks++; const f = A.fighters.find((x) => x.name === e.who); if (f && f.opponent.down) T.downAttacks++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} gap ${vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos))).toFixed(2)}`); }
+    if (e.type === 'wound') { const P = (T.per ??= {})[e.attacker.name] ??= { att: 0, hits: 0, E: [] }; P.E.push(e.energy);
+      T.wounds++; T.E.push(e.energy); if (e.cls === 'bad') T.serious++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} (${e.energy.toFixed(0)} J)`); }
+    if (e.type === 'attempt') { ((T.per ??= {})[e.who] ??= { att: 0, hits: 0, E: [] }).att++; T.attacks++; const f = A.fighters.find((x) => x.name === e.who); if (f && f.opponent.down) T.downAttacks++; if (process.env.V) wl.push(`${A.time.toFixed(1)} ${e.text} gap ${vlen(vflat(vsub(a.body.parts.pelvis.pos, b.body.parts.pelvis.pos))).toFixed(2)}`); }
     if (e.type === 'injury') (T.inj ??= []).push(`${seed}:${e.text}`);
     if (process.env.V && ['fall', 'getup', 'stagger', 'injury'].includes(e.type)) wl.push(`${A.time.toFixed(1)} ${e.text}`);
   };
@@ -67,6 +69,7 @@ T.E.sort((x, y) => x - y);
 const q = (p) => (T.E.length ? T.E[Math.floor(p * (T.E.length - 1))].toFixed(0) : '-');
 const r = {
   duels: n, secs, mean_gap: +(T.distSum / Math.max(T.both, 1e-9)).toFixed(2), close_pct: Math.round(100 * T.close / Math.max(T.both, 1e-9)), idle_close_pct: Math.round(100 * T.idleClose / Math.max(T.both, 1e-9)),
+  per: Object.fromEntries(Object.entries(T.per ?? {}).map(([k, v]) => { const s = [...v.E].sort((x, y) => x - y); return [k, { att: v.att, hits: v.hits, wounds: s.length, E_med: s.length ? +s[s.length >> 1].toFixed(0) : 0, E_p90: s.length ? +s[Math.floor(0.9 * (s.length - 1))].toFixed(0) : 0 }]; })),
   attacks: T.attacks, strike_hits: T.strikeHits, other_hits: T.otherHits, hit_frac: +(T.fracSum / Math.max(T.strikeHits, 1)).toFixed(2), tip: T.tipHits, base: T.baseHits,
   wounds: T.wounds, serious: T.serious, E_med: q(0.5), E_p90: q(0.9), E_max: q(1), falls: T.falls, getUps: T.getUps, down_pct: Math.round(100 * T.downSec / (2 * T.t)), downAttacks: T.downAttacks, downHits: T.downHits, out: T.out, fallWhy: T.fallWhy, blood: T.blood.join(' '), inj: T.inj,
 };

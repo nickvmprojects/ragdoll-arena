@@ -957,7 +957,8 @@ class GetUp {
     rollPush: 4,       // roll: the pushing hand lifts up to this many chest weights (capped by the arm's strength; 0.5 stalled face down)
     fistPost: false,
     twoHand: false,
-    carry: false,
+    carry: true, 
+    leanBoost: 1.0,     // rock: extra forward lean (tan) available when the crouch is stuck on the heels
     sideReach: 0,      // sit: a hand still in the air while the trunk is low goes down this far to the side of its shoulder (× hs)      // armed: hold the weapon forward and up (world-aimed) while sitting and crouching    // sit-up: prop on both hands (weapon hand on its fist) until the legs fold   // armed: may post on the weapon hand's fist (hilt in hand) when the body leans that way
     tryStam: 0.3,      // rest on the floor until stamina is back to this before trying (or breathMax s)
     breathMax: 8,
@@ -1300,7 +1301,7 @@ class GetUp {
         this.dbg.armF = F.y;
       }
       const hRel = handC ? vsub(handC, hipsXZ) : null;
-      const posted = hRel && vdot(hRel, hf) < -0.08 * hs && vdot(hRel, pl) > 0.12 * hs;
+      const posted = hRel && vdot(hRel, hf) < -(K.postBack ?? 0.08) * hs && vdot(hRel, pl) > (K.postSide ?? 0.12) * hs;
       this.dbg.hRel = hRel ? `${vdot(hRel, hf).toFixed(2)},${vdot(hRel, pl).toFixed(2)}` : '-';
       const sitQ = lean(rp >= 0 && rp < 0.8 ? K.sitBack * 0.6 : K.sitBack, 0.2);
       this.assist = { q: qslerp(guBasisQ(vscale(hf, -1), u), sitQ, guSmooth(0.15 + r)), share: 1 };
@@ -1335,9 +1336,19 @@ class GetUp {
       carry(q);
       this.pose('lowerBack', guRv(0.15 * r), 0.9, 8); this.pose('upperBack', guRv(0.1 * r), 0.9, 8); this.pose('neck', guRv(-0.1 * r), 0.6, 8);
       feetLegs(['L', 'R'].filter((x) => footC[x]));
-      const qPel = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatPel * r - 0.3 * (1 - r)))), hf);
-      const qChest = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatLean * r - 0.4 * (1 - r)))), hf);
+      // crouched but the weight still sits on the heels: lean the chest further over the knees (and
+      // reach forward with the free arm) until the centre of mass comes over the feet. The feet alone
+      // can't pull it forward: the centre of pressure is already at the heels.
+      const fmNow = footC.L && footC.R ? vscale(vadd(footC.L, footC.R), 0.5) : null;
+      const behind = fmNow ? vdot(vsub(vflat(com.p), fmNow), hf) < -0.04 * hs : false;
+      if (this.t <= dt + 1e-9) this.lb = 0;
+      if (K.leanBoost && r > 0.8 && behind) this.lb = Math.min(K.leanBoost, this.lb + dt * 0.5);
+      const lb = this.lb ?? 0;
+      const qPel = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatPel * r - 0.3 * (1 - r) + 0.5 * lb))), hf);
+      const qChest = guBasisQ(vnorm(vadd(u, vscale(hf, K.squatLean * r - 0.4 * (1 - r) + lb))), hf);
       this.assist = { q: qPel, qc: qChest, share: 1 };
+      if (lb > 0 && (this.handOff || !handC)) { const o = p === 'L' ? 1 : -1; this.pose(`shoulder${p}`, guRv(-1.3, 0, 0.1 * o), 0.6); this.pose(`elbow${p}`, guRv(-0.3), 0.6); }
+      this.dbg.lb = lb;
       const want = vflat(com.p);
       const sups = [];
       for (const s_ of ['L', 'R']) if (footC[s_]) sups.push({ c: this.solePoint(P[`foot${s_}`], want), chain: GU_LEG(s_) });
@@ -1350,6 +1361,7 @@ class GetUp {
       // the hand comes off once it carries little and the COM is over the feet
       const handW = handC && !this.handOff ? w[w.length - 1] : 0;
       if (!this.handOff && r > 0.7 && comAhead > -0.04 * hs && handW < 0.15) this.handOff = true;
+      if (K.leanBoost && !this.handOff && r >= 1 && !handC && comAhead > -0.04 * hs) this.handOff = true;
       this.okT = this.handOff && r >= 1 && speed < 0.5 ? this.okT + dt : 0;
       if (this.okT > 0.3) { this.fwd = hf; this.next('squatRise'); }
       else if (this.t > K.rockT + 3 || (this.t > 1 && pel < 0.12)) this.fail('rock', 'sit');
@@ -2241,14 +2253,14 @@ const WEAPONS = {
   mace: {
     name: 'steel flanged mace', short: 'mace',
     parts: [
-      { part: 'handle', c: 0.15, hl: 0.21, r: 0.018, mass: 0.6, color: '#5d4a36' },
-      { part: 'head', c: 0.45, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
+      { part: 'handle', c: 0.20, hl: 0.26, r: 0.018, mass: 0.6, color: '#5d4a36' },
+      { part: 'head', c: 0.55, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
     ],
-    weld: 0.40, length: 0.52, sweet: 0.45, // the flanged head
+    weld: 0.50, length: 0.62, sweet: 0.55, // the flanged head (0.62 m overall: the reference clips show 0.6-0.7 m)
   },
 };
 
-const WEAPON_SELF = { on: true, skip: ['handR', 'forearmR'] };
+const WEAPON_SELF = { on: true, skip: ['handR', 'forearmR'], gripLim: 0.52 };
 if (typeof process !== 'undefined' && process.env && process.env.WSELF) Object.assign(WEAPON_SELF, JSON.parse(process.env.WSELF));
 
 // Self-collision is on while the fighter stands. On the floor it is off (a sword pinned under the back
@@ -2319,7 +2331,10 @@ function makeWeapon(world, fighter, kind) {
   weld.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(weld);
   // the grip: hand muscles hold the weapon's orientation in the hand
-  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4 });
+  // a cone of about ±30° (WEAPON_SELF.gripLim rad): an impact can twist the weapon in the hand that far,
+  // but the haft can't fold back toward the wielder (real fighters hold the wrist locked)
+  const gl = WEAPON_SELF.gripLim;
+  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);
   return { kind, def, bodies, grip, weld, holder: fighter };
@@ -2453,6 +2468,9 @@ class Brain {
     const aim = this.plan ? this.plan.aim : 'chest';
     const dAim = this.distToAim(opp, aim);
     let wantD = this.waitD(opp), closing = false;
+    // hold ground: a foe walking into my reach is not a reason to back away (that kept the mace out
+    // forever); only back off when inside my own shortest blow, or when retreating
+    if ((Brain.holdGround ?? true) && !this.plan && !opp.down && dAim < wantD) wantD = Math.max(dAim, this.strikeD(this.f.weapon && this.f.weapon.kind === 'mace' ? 'overhead' : 'thrust') - 0.1 * f.body.hs);
     if (this.plan) {
       const pa = ATTACKS[this.plan.name];
       if (this.weaponAttack(pa)) {
@@ -2468,7 +2486,7 @@ class Brain {
     const circle = vscale(v3(dir.z, 0, -dir.x), Math.sin(f.world.time * 0.35 + f.seedPhase) * 0.25);
     ctrl.goal = vadd(me, vadd(vscale(dir, dist - want), this.action || opp.down ? v3() : circle));
     ctrl.closing = closing || (this.retreat > 0 && Brain.retreatWalk);
-    ctrl.speedBoost = this.plan && this.plan.charge && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
+    ctrl.speedBoost = this.plan && (this.plan.charge || this.plan.rush) && dist > want + 0.3 ? (Brain.chargeBoost ?? 1.3) : 1;
     return opp;
   }
   intentOld(dt, opp, me, dist, dir) {
@@ -2490,7 +2508,7 @@ class Brain {
   think(dt) {
     const f = this.f, opp = f.opponent;
     if (!opp || opp.out || f.down) { if (this.action && f.down) this.action = null; this.plan = null; return; }
-    this.cooldown -= dt;
+    this.cooldown -= dt; this.sinceAction = (this.sinceAction ?? 9) + dt;
     const tired = f.stamina < 0.15;
     // defence: see an attack coming
     const oa = opp.brain && opp.brain.action;
@@ -2512,7 +2530,23 @@ class Brain {
     // no ground attacks yet: a fighter whose opponent is down waits on guard instead of swinging at
     // the air above them
     if (opp.down && (Brain.attackDowned === false || (Brain.spacing === false && !Brain.attackDowned))) { this.plan = null; return; }
+    // out-reached (mace against sword): walking in through the longer weapon's reach just gets me hit.
+    // Wait outside it for an opening (the other's blow has just gone past: follow-through, recovery or
+    // the pause after it) and then go in at once with a short blow from the chamber. If no opening
+    // comes for `openWait` s, go in anyway.
+    const outreached = (Brain.punish ?? true) && !opp.down && opp.brain && opp.brain.threat && opp.brain.threat() > this.threat() + 0.15;
+    if (outreached && !this.plan) {
+      const oa2 = opp.brain.action, ob = opp.brain;
+      const open = (oa2 && (oa2.phase === 'follow' || oa2.phase === 'recover')) || (!oa2 && ob.cooldown > 0.35 && ob.sinceAction < 0.6);
+      this.waitOpen = (this.waitOpen ?? 0) + dt;
+      if (open && this.cooldown < 0.6) {
+        const name = f.weapon.kind === 'mace' ? (this.rng() < 0.6 ? 'overhead' : 'diagonal') : 'thrust';
+        this.plan = { name, charge: false, rush: true, aim: this.rng.pick(ATTACKS[name].aim) };
+        this.planTime = 0; this.inRange = false; this.waitOpen = 0; this.cooldown = 0;
+      } else if (this.waitOpen < (Brain.openWait ?? 4)) return;
+    }
     if (!this.plan && this.cooldown <= 0) {
+      this.waitOpen = 0;
       // pick an attack: weighted by what suits the weapon and the distance
       // a downed foe: blows that can reach the floor (overhead, a downward hack, a stab)
       const opts = Object.entries(ATTACKS).filter(([n, a]) => a.weapons.includes(f.weapon.kind) && (!opp.down || Brain.spacing === false || ['overhead', 'diagonal', 'thrust'].includes(n)));
@@ -2547,7 +2581,7 @@ class Brain {
       if (this.weaponAttack(a)) { const sd = this.strikeD(this.plan.name, opp.down); lo = sd - (a.kind === 'swing' ? (1 - (Brain.rMin ?? 0.55)) * (Brain.swingR ?? 0.41) * f.body.hs : 0.12 * f.body.hs); hi = sd + (opp.down ? 0.1 * f.body.hs : this.lungeMax()); }
       else { lo = a.range[0] - 0.15; hi = a.range[1]; }
       if (this.plan.charge) hi += 0.35;
-      if (this.planTime > (Brain.planTimeout ?? 6)) this.plan = null;
+      if (this.planTime > (this.plan.rush ? (Brain.rushTimeout ?? 3) : (Brain.planTimeout ?? 6))) this.plan = null;
       else if (d >= lo && d <= hi) {
         const c = f.ctrl, toO = vflat(vsub(opp.body.parts.pelvis.pos, f.body.parts.pelvis.pos));
         const facing = Math.abs(wrapAngle(Math.atan2(toO.x, toO.z) - c.yaw)) < (Brain.faceTol ?? 0.35);
@@ -2555,7 +2589,7 @@ class Brain {
         const gapLeft = this.weaponAttack(a) && !opp.down ? d - sd0 : 0;
         this.plan.inT = (this.plan.inT ?? 0) + dt;
         const patient = this.plan.inT < (Brain.stepPatience ?? 1.5); // the careful step-in didn't happen: commit with a lunge instead
-        if ((Brain.stepFirst ?? true) && patient && gapLeft > (Brain.stepGap ?? 0.1) * f.body.hs) {
+        if ((Brain.stepFirst ?? true) && patient && (!this.plan.rush || Brain.rushStep !== false) && gapLeft > (Brain.stepGap ?? 0.1) * f.body.hs) {
           // out of measure: a deliberate step in first (weight onto the rear foot, the front foot
           // goes forward), then the blow from where it lands. Slower than a lunge, but the body stays
           // balanced over its feet.
@@ -2563,7 +2597,10 @@ class Brain {
           if (c.mode === 'stand' && !c.unweight && !c.requestDelib && facing && (c.debug.cpOut ?? 0) === 0 && c.settle <= 0) {
             c.requestDelib = { side: c.stance.lead, delta: vscale(v3(Math.sin(c.yaw), 0, Math.cos(c.yaw)), Math.min(gapLeft, this.lungeMax())) };
           }
-        } else if (c.mode === 'stand' && c.bothPlanted && facing && (c.debug.cpOut ?? 0) < 0.01 * f.body.hs) {
+        } else if ((c.mode === 'stand' && c.bothPlanted && facing && (c.debug.cpOut ?? 0) < 0.01 * f.body.hs)
+          // a rush through the opening: the short blow from the chamber goes as soon as it's in range,
+          // even with a foot still moving, as long as the body isn't tipping
+          || (this.plan.rush && (Brain.rushAnyFoot ?? true) && (c.mode === 'stand' || c.mode === 'step') && facing && (c.debug.cpOut ?? 0) < 0.03 * f.body.hs && gapLeft < 0.08 * f.body.hs)) {
           const plan = this.plan;
           c.unweight = null; // a weight shift for footwork gives way to the blow
           this.startAction(plan.name, opp, plan.aim);
@@ -2639,6 +2676,9 @@ class Brain {
     const toT = vnorm(vsub(tgt, SR));
     right = { W: vadd(SR, vadd(vadd(vscale(fwd, 0.3 * hs), vscale(up, -0.2 * hs)), vscale(left, 0.08 * hs))), blade: vnorm(vadd(toT, vscale(up, 0.35))), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, -0.6)) };
     leftHand = { W: vadd(SL, vadd(vadd(vscale(fwd, 0.28 * hs), vscale(up, -0.08 * hs)), vscale(left, -0.06 * hs))), blade: vnorm(vadd(fwd, vscale(up, 0.3))), edge: vscale(up, -1), bulge: vadd(vscale(up, -1), vscale(left, 0.5)) };
+    // mace: held chambered over the shoulder, head behind the neck (reference footage, Dec 7): the guard
+    // is the wind-up, so the blow comes from there in ~0.2 s instead of a telegraphed swing
+    if (f.weapon && !f.weapon.dropped && f.weapon.kind === 'mace' && (Brain.maceChamber ?? true)) right = this.chamberPose(SR, tgt, up, left, hs);
 
     if (act) {
       const d = act.def, ag = act.ag;
@@ -2652,7 +2692,9 @@ class Brain {
       act.t += dt;
       const tm = ag * (Brain.tempo ?? 1); // tempo < 1: slower, more deliberate attacks
       const wu = Brain.windupScale ?? 1; // < 1: a shorter, less telegraphed wind-up
-      const durs = { windup: d.windup * wu / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
+      // from the mace's chamber the overhead and diagonal blows need almost no wind-up
+      const ch = f.weapon && f.weapon.kind === 'mace' && (Brain.maceChamber ?? true) && d.kind === 'swing' ? (['overhead', 'diagonal'].includes(d.plane) ? (Brain.chamberWindup ?? 0.25) : (Brain.chamberWindupOther ?? 0.7)) : 1;
+      const durs = { windup: d.windup * wu * ch / tm, strike: d.strike / tm, follow: d.follow / tm, recover: d.recover / tm };
       if (act.t > durs[act.phase]) {
         act.t = 0;
         act.phase = { windup: 'strike', strike: 'follow', follow: 'recover', recover: 'done' }[act.phase];
@@ -2679,7 +2721,7 @@ class Brain {
           f.ctrl.requestStep = { side: back ? lead : rear, delta: vscale(fwd, (back ? -1 : 1) * act.lunge * Math.abs(Brain.lungeRecover ?? 1)), T: 0.3 / act.ag };
         }
         if (act.phase === 'done') {
-          this.action = null;
+          this.action = null; this.sinceAction = 0;
           this.cooldown = (0.5 + this.rng() * 1.0) * (Brain.cooldownScale ?? 1) / ag + (f.stamina < 0.4 ? 0.8 : 0);
           if (this.rng() < 0.35) this.retreat = 0.6;
         }
@@ -2726,6 +2768,16 @@ class Brain {
     J[`elbow${side}`].target = qmul(qconj(upperQ), foreQ);
     J[`wrist${side}`].target = qmul(qconj(foreQ), handQ);
     J[`shoulder${side}`].kp = kp; J[`elbow${side}`].kp = kp; J[`wrist${side}`].kp = kp;
+  }
+
+  // the overhead wind-up key, aimed at the target: hand above the shoulder, head of the weapon behind it
+  chamberPose(SR, tgt, up, left, hs) {
+    const a = vnorm(vsub(tgt, SR)), b = orth(vscale(up, -1), a) || vscale(up, -1), K = SWING_KEYS.windup;
+    const phi = K.phi * deg, theta = K.theta * deg, r = K.r * hs;
+    const W = vadd(SR, vadd(vscale(a, r * Math.cos(phi)), vscale(b, r * Math.sin(phi))));
+    const blade = vnorm(vadd(vscale(a, Math.cos(theta)), vscale(b, Math.sin(theta))));
+    const edge = vnorm(vadd(vscale(a, -Math.sin(theta)), vscale(b, Math.cos(theta))));
+    return { W, blade, edge, bulge: vadd(vscale(up, -1), vscale(b, -0.5)) };
   }
 
   attackPose(act, phase, u, SR, SL, tgt, fwd, left, up, hs) {
@@ -2926,6 +2978,9 @@ function partSeverity(p) {
 
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
+const DMG = { transfer: 0.5 };
+if (typeof process !== 'undefined' && process.env && process.env.DMG) Object.assign(DMG, JSON.parse(process.env.DMG));
+
 const FEATURES = {
   edge: { sharp: 1, area: 0.4, verb: 'slashes', with: (w) => `his ${w}` },
   point: { sharp: 1, area: 0.15, point: true, verb: 'stabs', with: (w) => `his ${w}` },
@@ -2961,7 +3016,11 @@ function resolveHit(hit, opts = {}) {
   // kinetic energy of the closing motion, or (better, when the contact's impulse was gathered) the
   // energy a perfectly inelastic impact with that momentum transfer dissipates: E = ½·J·v
   const Ekin = 0.5 * mEff * hit.speed * hit.speed;
-  let E = hit.impulse != null ? Math.min(Ekin, 0.5 * hit.impulse * hit.speed) : Ekin;
+  // The gathered impulse undercounts a blade: in the solver the weapon is two light bodies on a 70 N·m
+  // grip, so the blade at its sweet spot reacts like ~0.3 kg and is knocked aside within a step (median
+  // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
+  // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
+  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? DMG.transfer : 0) * Ekin)) : Ekin;
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = F.area;
