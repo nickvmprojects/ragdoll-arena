@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied seven clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied eight clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -14,6 +14,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 5 | "Slow Motion Video of Sword Fight 2016" (154 s, 360p; Dimicator) | Unarmored sword and buckler sparring in slow motion, from a side or oblique view with feet visible. The slow-motion factor isn't stated. | **Blade-on-blade contact** (§9) |
 | 6 | `47099_1` to `_5` (about 17 min in total; Virtual Fechtschule) | Unarmored **one-handed sword without a shield** (side sword or arming sword) HEMA sparring, in masks and jackets. Mostly a fixed side camera with feet visible. Part 1 begins with a long static intro. | **Exactly the sim's sword setup** (§10) |
 | 7 | "MACE ANIMATION SET (Unity Asset Store)" (280 s, 720p) | Game motion-capture or keyframed animations of a single character with no opponent: mace attacks (light, charged, running, jumping, dual), locomotion, hit reactions, death. | **Strike intent and hit-reaction shapes only** (§11) |
+| 8 | "Sword & Buckler Sparring, Malcolm vs Nick" (318 s, 360p; Academy of Historical Fencing) | Unarmored **arming sword and buckler** sparring in masks and jackets. Handheld camera, close and slightly oblique, **feet in frame almost all the time**, normal speed. | **Footwork detail** (§12) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -139,6 +140,44 @@ Nick's idea: since the sparring is pulled, animations can stand in for *full-int
 - **For the sim:** a committed blow should recruit the trunk and legs (hip rotation, trunk flexion, a front-knee drop) and keep driving *through* the contact, not stop at the target. The cost is a 0.3 to 0.5 s recovery in which the striker is open. This pairs with the sticky contact in §4 and §9: energy goes into the target, not back into the striker.
 - **Medium hit reactions** (`anim_hit_reactions.jpg`, around 2:40). Each is directional (front, back, left, right). The trunk jack-knifes or twists away from the blow, there's **one catch-step**, and the character is back in guard in about **0.8 to 1.2 s**. They don't fall. The death animation is a straight collapse. This matches the "stagger, catch-step, recover" behaviour the balance controller should aim for on a non-lethal hit.
 
+## 12. Clip 8: sword and buckler sparring, footwork detail (added Dec 8)
+
+Studied for the "footwork is still stiff" feedback on v0.7. Stills at 0.1, 5 and 10 fps (lower-body crop at 10 fps). The camera is handheld and moves, so timings are good to about ±0.05 s but distances are rougher than usual (±20%).
+
+**Stance (in guard, between exchanges)**
+- Front-to-back foot distance **≈0.45 to 0.6 H** for the low, aggressive fighter and **≈0.35 to 0.45 H** for the more upright one. Both are wider than the sim's sword stance (0.26 to 0.30) and match §10.
+- Feet are also **apart sideways, about 0.15 to 0.25 H**. They are never on one line.
+- **Front toe points at the opponent; rear foot is turned out 45 to 90°.** Both knees bend and **point the same way as their toes** (the rear knee points sideways-forward, not straight ahead). Pelvis is about 10 to 15% below standing height and the trunk is upright or leaning 10° forward.
+- Weight sits slightly toward the rear foot in guard and moves forward only with an attack.
+
+**Guard is never still** (`buckler_guard_hold_feet.jpg`, 16.6 to 18.5 s)
+- Even with both feet "planted", something moves every **0.3 to 0.5 s**: one heel lifts and drops, the rear foot pivots a few degrees on the ball, or the knees sink and rise. The pelvis bobs about **2 to 4% of H**.
+- About every **0.5 to 1.0 s** one foot makes a real adjusting step of **0.05 to 0.15 H** (forward, back or sideways), then the other foot follows to restore the stance. Each foot move takes **0.15 to 0.25 s**.
+
+**Advance and retreat**
+- Advance: **front foot first, then the rear foot follows** (step and follow). Retreat: **rear foot first**, front follows. Each foot is in the air for **about 0.15 to 0.25 s**, and the follow foot lifts as or just before the first one lands, so a full step-pair takes about **0.35 to 0.5 s**.
+- During steps the **heels come up**: the moving foot leaves toe-last and lands ball or flat, and the standing foot often rises onto its ball. Feet are flat only while the fighter is settled.
+- Sideways and diagonal steps are common (red at 16.9 to 17.3 s steps back and out in about 0.3 s). Fighters circle; they don't only move along the line.
+
+**Gather and lunge** (`buckler_gather_lunge_feet.jpg`, 104.2 to 106.1 s)
+1. 0.0 to 0.3 s: guard, wide stance.
+2. 0.4 to 0.6 s: **gathering step**. The rear foot comes up to beside or just behind the front foot, both knees bend, both heels lift. For about one frame both feet are nearly off the floor (a small hop). Total ≈ **0.25 to 0.3 s**.
+3. 0.7 to 1.1 s: lands back in a stance and takes one normal advancing step (≈0.3 s).
+4. 1.2 to 1.5 s: **lunge**. The front foot reaches to **≈0.8 to 0.9 H** front to back in about **0.25 to 0.3 s**. The rear leg straightens fully, and the rear foot stays down on its **inside edge**, turned out ≈90°. The front shin is about vertical with the knee over the foot. The pelvis drops to roughly **70 to 75% of standing hip height**.
+5. Recovery: the front foot pushes back (or the rear foot comes forward) into guard in about 0.3 to 0.5 s.
+
+**Hips and trunk**
+- The hips turn with the feet: in a long stance the pelvis faces 30 to 45° off the opponent line. In a lunge the rear hip drives forward and the pelvis turns square.
+- On a step, the pelvis travels **smoothly**. It doesn't stall while one foot is in the air, and the trunk doesn't rock.
+
+**Why v0.7 looks stiff (likely causes, ranked)**
+1. **Stance too narrow and too upright.** Widen sword guard to about 0.45 H front to back plus 0.2 H sideways, with the pelvis at 85 to 90%.
+2. **No idle motion in guard.** Add continuous small heel lifts, rear-foot pivots and a 2 to 4% pelvis bob every 0.3 to 0.5 s, plus a real 0.05 to 0.15 H adjusting step every 0.5 to 1 s.
+3. **Feet stay flat.** Lift the heel before the toe on every step (toe-off) and put the standing foot on its ball during the step.
+4. **Knees point straight ahead.** Knees should follow the toes. The rear foot is turned out 45 to 90°, so the rear knee points out.
+5. **Too few step types.** Add step-and-follow (front first on advance, rear first on retreat), sideways and diagonal steps, a gathering step with a small hop, and a lunge to 0.8 to 0.9 H with a straight rear leg.
+6. **Step timing.** Use 0.15 to 0.25 s per foot and let the follow foot overlap the first foot's landing so the pelvis keeps moving.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -158,3 +197,8 @@ Nick's idea: since the sparring is pulled, animations can stand in for *full-int
 - `docs/refs/anim_mace_charged_overhead.jpg`: clip 7, 1:09 to 1:11.4 at 6.25 fps. Held raise, an instant slam, trunk fold and follow-through to the ground.
 - `docs/refs/anim_hit_reactions.jpg`: clip 7, 2:40 to 2:47 at 2.5 fps. A death collapse, then medium hit reactions (trunk fold, catch-step, recover).
 - `docs/refs/longsword_vs_scutum.jpg`: clip 3, t = 31 to 34 s. Longsword waiting distance and point-first attacks on the shield.
+- `docs/refs/buckler_stance_keys.jpg`: clip 8, frames at 17.0, 105.6, 44.4 and 104.8 s. A guard stance, a full lunge (straight rear leg), a deep wide stance with knees over toes, and a gather step (feet together).
+- `docs/refs/buckler_gather_lunge_feet.jpg`: clip 8, 104.2 to 106.1 s at 10 fps, feet only. Guard, gathering step with a small hop, advance, lunge.
+- `docs/refs/buckler_adjust_steps_feet.jpg`: clip 8, 42.6 to 44.5 s at 10 fps, feet only. Small adjusting steps on the balls of the feet, then a step out into a deep wide stance.
+- `docs/refs/buckler_guard_hold_feet.jpg`: clip 8, 16.6 to 18.5 s at 10 fps, feet only. A "still" guard with heel lifts and pivots, and a retreat-and-out step by the opponent.
+- `docs/refs/buckler_footwork_5fps.jpg`: clip 8, 12 to 20 s at 5 fps. Entries, lunges and returns to guard.
