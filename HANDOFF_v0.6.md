@@ -187,3 +187,31 @@ time spent inside the opponent's reach).
   Domas 13 (v0.7d 2:21); Domas's losses are mostly yields (crippled weapon hand).
 - Weak / next: Urist still starts blows ~0.16 m inside his full reach; Domas still closes 28% of the time (entries
   walk at 0.9 m/s, backing up is 0.8). Thrust to the belly needs low thrust keys. Step types (pass/gather/triangle) not built.
+
+## v0.8a (Dec 8, Nick: "go ahead" with group fights; build on PR 14)
+Live: "Ragdoll Arena v0.8a" (opens on 5 vs 5; the scenario menu has duel, 2 vs 1, 2 vs 2, 3 vs 3, 5 vs 5, 8 vs 8 via URL).
+Branch `claude/project-thread-g8k0ws`, stacked on PR 14. New probes: `tools/v6_group.mjs N SECS A,B` (`0,0` = the duel
+arena) and `tools/par_group.sh N SECS A,B` (4 workers); `tools/v6_perf.mjs SECS sizes` (CPU per sim second).
+- **Line-ups** (`sim6 TEAMS`, `Arena6 opts.teams=[nA,nB]`, `gap`, `space`): two lines facing each other, each side
+  alternating the sword kit (Urist's) and the mace kit (Domas's); warm vs cool colours, DF names. `f.team`, `f.arena`,
+  `Arena6.foesOf/alliesOf/teamName`. A side with everyone out loses (`victory` log line, `A.over`). Duel path unchanged.
+- **Brain** (`brain6 G6`, env `G6`): `think` = `group()` (choose `f.opponent`) + `fence()` (the v0.7e duel brain) +
+  `steer()` (crowd footwork). Target score ~ distance + behind me + already taken by allies - mine already - attacking
+  me - downed and near. A foe winding a blow at me who is in front (cos > `viewCos` -0.2) or already mine is turned to
+  at once (`threatTurns`); one behind me goes unread (`unseen`). Steering: ally room (`allyD` 1.3), step round an ally
+  in my line (and no blow through him: `blocked`), step away from a flanker within 3.2 m and give a little ground,
+  spread round a shared target (`surroundA`), brisk walk when > 3 m away. A man whose attention is on someone else
+  (`free`) is attacked 2.5x as often, with 0.6x the cooldown, from just inside my reach.
+- `MoveRun.foe`: a blow or parry stays on the man it was started at (aim and parry keys read it).
+- **Speed** (crowds): physics broadphase by group boxes, scalar `solveJoint` (bit-exact), rig swivel search every 4th
+  solve (`RIG.searchEvery`, env `RIG`). 5v5 0.97x -> 1.45x real time headless; Chromium ~490 ms per sim s (8v8 ~630).
+  The page shows "(NN% speed)" next to the clock if the sim falls behind.
+- **View**: names over heads in group fights, "side: n of m standing" in the corner; force arrows off by default in
+  groups (`forces=1` to show), the per-fighter legend only for <= 4 fighters.
+- Numbers (40 s cap): 2v1 x12: the pair wins 10 (was 6/12 before `free`), median ~12 s, hits from behind 2%.
+  2v2 x12: 9 end, ~20 s. 5v5 x8: 7 end within 40 s (~24-40 s), hits from behind 9%, flanked 32% of the time,
+  30 unseen blows, 63 turns to a seen attacker, real wounds ~32 per fight, friendly real wounds ~0 (fallen bodies only).
+  Side B won 12 of 21 finished 2v2/5v5 fights with mirrored kits (spawn geometry with right-handers; not tuned).
+- Weak / next: names overlap in tight knots; fighters walk over fallen bodies (no avoidance of the downed); no
+  formation or line-keeping, everyone pairs off; a disarmed man doesn't pick up a weapon; 8v8 not reviewed beyond speed;
+  second creature and set pieces not started.
