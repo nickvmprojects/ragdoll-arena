@@ -235,3 +235,105 @@ Live: "Ragdoll Arena v0.8b". Menu adds 3 vs 3 vs 3, 10 vs 10 vs 10, 50 vs 50 (sl
 - 10v10v10 (4 fights, 90 s cap): 2 end at ~68 s, ~45 real wounds per fight, 8-11% of hits from behind, ~40 unread
   blows from behind per fight, flanked ~30% of the time. The Moss Clan (third side) won both finished fights (spawn
   corners touch first between the other two; not tuned). Names over heads only up to 12 fighters.
+
+## v0.9a (Dec 8, Nick: "next priorities: a few types of shields like small bucklers, medium shields and great shields, each with its pros and cons; then lances, great swords and especially crossbows")
+Live: "Ragdoll Arena v0.9a" (opens on "5 vs 5 with shields"; duels take `?scenario=duel&kits=sword+round,mace`).
+Branch `claude/project-thread-a5lrug`, stacked on PR 15. Code: `src/v6/shields.js` (new), puppet (shield hand, block,
+bash, costs), sim6 (`shieldImpact`, `settleBlocks`, `KITS`, `LINE_KITS`, scenario `5v5s`), brain6 (block reads, bash,
+feints, shield cover in target choice), physics ('multi' shape), render (boards drawn from their outline).
+- **Physics**: a shield is one rigid body made of vertical planks (`shape.type 'multi'`: capsules in one body, one
+  contact per body pair, a bounding-sphere test first). The grip joint turns the board in the world (`targetWorld`:
+  face toward the foe or across the incoming blow, long axis up). Only `SH.boardMax` 1.6 kg of it is in the solver;
+  the rest of a heavy shield's weight hangs on the forearm as a force (a 7.5 kg board on a 0.5 kg hand shook at
+  12 rad/s; now 1-3 rad/s, face within 2-5 degrees of its target).
+- **Types** (`SHIELDS`): buckler 1.1 kg steel 32 cm (moves to a block in 0.11 s, no speed/stamina cost, blocks only
+  what it is moved onto, 35% of a blocked blow's energy reaches the forearm); round 3.6 kg wood 72 cm (0.17 s, covers
+  trunk and head, 7% slower walk, 10% slower turn, 0.9x stamina regen, splits after ~700 J); great 7.5 kg wood
+  0.62 x 1.1 m (0.28 s, covers shins to eyes, braced 2.6x against blocked blows, 20% slower walk, 35% slower turn,
+  0.8x regen, ~1400 J). Each has a bash (buckler punch, shield bash, shield charge with an entry step).
+- **Block** (`Puppet.startBlock`): read once per blow like the parry, on the off hand only, so the weapon hand stays
+  free; a met block is answered like a parry (`blockMet`, brain `ripBy.block`). A blow on the board (`settleBlocks`):
+  the attacker's blow stops and rebounds (more off a braced board), the shield arm gives, the footing drains by
+  J / brace, the board wears (`wearShield`: cracks, splits, breaks apart) and part of the energy goes through to the
+  forearm (`through`: bruises, can fracture). Touches under 2.5 m/s outside a blow are not blocks.
+- **The shield man's openings**: the shield turns with the trunk and opens out of the way of his own blow
+  (`SH.open`), sags when he is tired (stamina < 0.35), and a ruined weapon arm drops the shield so the left hand can
+  take the weapon. Attackers aim around it (`coverFor` per part in `pickTarget`) and feint high-low against a
+  committed shield (`B6.feintP` 0.35).
+- Probe: `tools/v9_par.sh N SECS "kitA:kitB ..."` (runs `tools/v9_shield.mjs`, aggregates with `tools/v9_agg.mjs`).
+  Group probe takes `KITS=shields`.
+- Numbers (8 duels x 30 s per row, vs the plain mace or sword; "landed" = blows thrown at him that hit his body):
+  | kit | landed on him | real wounds taken | first real wound | stamina (mean) | walk m/s | turn rad/s | other |
+  |---|---|---|---|---|---|---|---|
+  | sword, no shield | 52% | 9 | 2.0 s | 0.91 | 0.69 | 0.44 | |
+  | sword + buckler | 31% | 4 | 2.0 s | 0.91 | 0.66 | 0.39 | 8 forearm bruises through it |
+  | sword + round | 3% | 1 | 11.9 s | 0.90 | 0.73 | 0.40 | splits/breaks vs heavy blows (2 of 8 vs the great-shield mace) |
+  | sword + great | 9% | 3 | 3.6 s | 0.81 | 0.66 | 0.34 | head and shins exposed |
+  | mace + round | 0-4% | 0-4 | - | 0.65-0.73 | 0.51-0.55 | 0.40 | |
+  | mace + great | 9-17% | 9-10 | 3.5 s | 0.48-0.81 | 0.46-0.54 | 0.40 | charge staggers |
+  Shield against shield is slow: sword+round vs sword+round ended 2 of 16 in 30 s (7% landed). 5v5 with shields
+  (`5v5s`, 90 s): 2 of 4 ended (38, 51 s) vs plain 5v5 ending ~17-38 s; flail 0.8-0.9 rad/s; CPU ~+15-30% per sim s.
+- Weak / next: shield fights between equals are long (feints and bashes help but not much); own weapon passes through
+  own shield (no self-collision); no shield wall formation yet (the group brain pairs off); the 1v1 win table is not
+  balanced (by Nick's rule).
+
+## v0.9b (Dec 8): greatsword and lance (two-handed)
+Live: "Ragdoll Arena v0.9b" (opens on "6 vs 6 all weapons": `6v6m`, `LINE_KITS.mixed`). Kits `greatsword`, `lance`.
+- **Weapons** (`combat.js WEAPONS`): greatsword 2.2 kg, 1.18 m from the hand, long hilt; lance (on foot: an ash war spear,
+  2.3 kg, point 2 m out, butt 0.63 m behind the hand). `def.two` puts the off hand on the haft: a point joint
+  (`takeGrip2`, `TWOHAND.maxForce` 900 N, no muscles in it: the hand turns freely), taken when the hand is within 7 cm,
+  let go on falls, switches and drops. The lance's front hand slides (`two.slide`: the joint's anchor moves along the
+  shaft to the hand every step). The off hand aims at the real haft (it hangs and lags the pose by 20-30 cm), smoothed;
+  its arm runs at 0.15 tone while holding (two stiff arms fought each other through the haft). `selfSkip`: the hilt
+  and butt ride along the wielder's belly and hip without colliding.
+- **Moves** (`moves.js`): greatsword cutHigh / thrust / cutLow / down (reach 1.25-1.4, wind-ups ~25% longer, more
+  stamina); lance thrust / thrustHigh / thrustLow / down (reach 2.05-2.15, quick). Stances `greatsword`, `lance`
+  (left foot leads) in `stances.js` and `P6.guard`.
+- **Brain**: a man out-reached by > 0.5 m waits outside the point and rushes in (`B6.rush*`, `P6.walk.rushK` 1.7x
+  speed) once the thrust is spent, his weapon knocked aside, or his own block or parry met it; a shield man walks in
+  behind the shield. Inside its point the lance has nothing and gives ground.
+- Numbers (8 duels x 30 s, vs the plain mace): greatsword lands 71% of its blows, takes 10 real wounds vs the mace's 19;
+  lance: the mace man manages 6.5 attacks/min (22 vs the sword), 24% of them land, first real wound on him at 1.3 s,
+  but once inside he wins (3 of 5 ended); a round shield walks in behind its board (3% of lance thrusts land on him).
+  Greatsword vs round shield: the greatsword man's stamina averages 0.47 (blocked heavy blows cost him).
+  Two-handed grip held 95-99% of standing time. Arm calm: flail metric ~0.95-1.2 (sword vs mace 0.97 in the same
+  probe); the lance's front forearm swings with the shaft (~1.4 rad/s rig swing vs 0.5 for a free off hand).
+- Weak / next: the lance's front arm moves a lot (it follows the shaft); no half-swording, pommel strikes or binds
+  with the greatsword; no set-against-charge (brace the butt) yet; no horses (the couched lance).
+
+## v0.9c (in progress, Dec 8): crossbows. Thread stopped here for a fresh one (context hygiene)
+Status: groundwork committed, nothing a player can see yet (VERSION stays v0.9b, live artifact unchanged).
+- Done: `WEAPONS.crossbow` (`combat.js`: stock along Z + prod across X via the new per-part `axis` in `makeWeapon`;
+  `two {at:0.28}` puts the left hand under the fore-stock; `ranged {boltMass 0.075, speed 48 (86 J), reload 6 s,
+  nut 0.3, spread 0.012 rad}`; `tip:0` so `weaponTip` (brain6) reads the stock's end; `selfSkip` arms/chest/head as it
+  rides at the shoulder). `weaponFeature` (`sim.js`) treats stock and prod as a club ('handle'). `FEATURES.bolt`
+  (`damage.js`: sharp point, area 0.12) and "shoots X in the Y with a crossbow bolt" in `describe`.
+  Smoke check after these edits: greatsword vs lance and round shield vs mace duels run as before.
+- Plan for the rest (new `src/v6/ranged.js`, add to `tools/build6.mjs` ORDER before sim6):
+  1. Bolts are not solver bodies: integrate each by hand (gravity, a little drag) after `world.step`, ray-test the
+     step segment against every body capsule and every shield plank (`segments()`), nearest hit wins.
+  2. A hit on flesh/armour pushes a pending hit `{attacker, victim, striker:{userData:{bolt:true}, mass:0.075},
+     struck, feature:'bolt', speed, slide, point, impulse:m*v, dir, bolt:true}`; `settleHits` passes
+     `{strikerMass}` for bolts so `resolveHit` uses the bolt's energy, not the weapon's. Plate should usually turn it
+     at range (glance off curved plate), mail/padding less so. A hit on a shield: `wearShield`, the bolt sticks
+     (draw it). Stuck bolts drawn on bodies too (render.js).
+  3. Puppet: `aiming` pose (stock at the right shoulder, aim dir = target chest + lead for his velocity + drop
+     compensation; the bolt leaves along the PHYSICAL stock axis + spread, so a shaken arm misses), then `reloading`
+     (~6 s, bow down at the feet; walking slower; can't shoot; hit while reloading = spoiled, starts again).
+  4. Brain: shoot at 2.5-25 m with a clear line (no ally within 0.6 m of the line), back off behind friends while
+     reloading, in close swing the crossbow as a club (or drop it and fight with a sidearm later). Shield men raise
+     the board toward a shooter who is aiming at them (new trade-off: a covered man can't attack the melee man in
+     front of him as well).
+  5. Kit `crossbow` (padded armour), line role `rear` (crossbowmen stand 4-6 m behind their line), scenario
+     `range` (2 crossbowmen vs 3 swordsmen walking in from 20 m) and `6v6m` gets 2 crossbows a side.
+  6. Data review: hit rate by distance, wounds per bolt by armour, kills before contact, shield blocks of bolts,
+     flail. Then bump VERSION to v0.9c, publish, push, docs.
+
+## Approved next: performance path (Nick, Dec 8 4:29 PM PT, "I agree with your recommendation"). After the weapons
+Target: 100 fighters in real time in the browser (now 50v50 runs ~0.3x). In this order, measuring after each:
+1. Level of detail by distance: the full 18-part physics body only for fighters in contact, near the camera or
+   falling; everyone else is a cheap 3-5 part physical body (pelvis/trunk/head + weapon) on the animated legs, and
+   swaps to the full body (pose copied across) when he engages.
+2. Sleep idle bodies and settled corpses (already frozen dead in v0.8b; extend to waiting men in the rear).
+3. Only if 100+ still struggles: move the physics to Rapier WASM in a Web Worker.
+Not GPU physics.

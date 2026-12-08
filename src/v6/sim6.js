@@ -7,10 +7,11 @@ import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } fro
 import { makeHealth, MATERIALS } from '../anatomy.js';
 import { resolveHit } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand } from '../injury.js';
-import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng } from '../math.js';
+import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6 } from './brain6.js';
+import { makeShield, wearShield, SH } from './shields.js';
 
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
@@ -23,6 +24,21 @@ export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parr
 
 // v0.8 group fights: two sides, each alternating sword and mace kits (Urist's and Domas's), warm vs cool colours
 const K_SWORD = { weapon: 'sword', armor: 'mailPadded', stats: ROSTER[0].stats }, K_MACE = { weapon: 'mace', armor: 'leatherPlate', stats: ROSTER[1].stats };
+// v0.9a kits with shields (sword and buckler, mace and round shield, sword or mace behind a great shield)
+export const KITS = {
+  sword: K_SWORD, mace: K_MACE,
+  'sword+buckler': { ...K_SWORD, shield: 'buckler' }, 'sword+round': { ...K_SWORD, shield: 'round' }, 'sword+great': { ...K_SWORD, shield: 'great' },
+  'mace+buckler': { ...K_MACE, shield: 'buckler' }, 'mace+round': { ...K_MACE, shield: 'round' }, 'mace+great': { ...K_MACE, shield: 'great' },
+  // v0.9b two-handed (no shield): a greatsword in mail, a lance in a padded jacket and steel cap (spearmen were the light troops)
+  greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
+};
+// kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
+export const LINE_KITS = {
+  plain: [[K_SWORD, K_MACE], [K_MACE, K_SWORD], [K_SWORD, K_MACE]],
+  // v0.9b every kit so far in one line: lances behind the shields, greatswords on the wings
+  mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
+  shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
+};
 export const TEAMS = [
   { name: 'the Dawn Company', kits: [K_SWORD, K_MACE], names: ['Urist', 'Kib', 'Mosus', 'Litast', 'Zon', 'Fikod', 'Rigoth', 'Ast', 'Bembul', 'Datan'],
     colors: ['#c9a36b', '#c48a5c', '#d0ae7a', '#b98256', '#cfa060', '#bf9670', '#d4b484', '#b47a4c'], force: ['#4cd964', '#ffd84a', '#ff9f40', '#ff6060', '#f0f080', '#a0ff70', '#ffb0d0', '#ffe0a0'] },
@@ -42,6 +58,12 @@ export class Fighter6 {
     this.armor = opts.armor || null;
     this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    for (const s of ['L', 'R']) this.body.parts['foot' + s].noWeapon = true; // v0.9b (see physics collide)
+    // v0.9a a shield on the off hand (never collides with its own wielder or his weapon)
+    if (opts.shield) {
+      this.shield = makeShield(world, this, opts.shield);
+      if (this.weapon) for (const b of this.weapon.bodies) { b.noCollide.add(this.shield.body); this.shield.body.noCollide.add(b); }
+    }
     // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
@@ -66,11 +88,12 @@ export class Arena6 {
     const count = opts.fighters ?? 2;
     const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
     for (let i = 0; i < count; i++) {
-      const r = ROSTER[i], s = spots[i];
+      // v0.9a: opts.kits = ['sword+buckler', 'mace'] gives the duellists other kits (names and stats stay)
+      const kk = opts.kits && opts.kits[i] && KITS[opts.kits[i]], r = kk ? { ...ROSTER[i], weapon: kk.weapon, armor: kk.armor, shield: kk.shield } : ROSTER[i], s = spots[i];
       const jit = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       this.fighters.push(new Fighter6(this.world, {
         name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
-        weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
+        weapon: opts.unarmed ? null : r.weapon, shield: opts.unarmed ? null : r.shield, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
@@ -80,7 +103,7 @@ export class Arena6 {
   listen() {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
-    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.contacts = 0;
+    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.pendingBlock = new Map(); this.contacts = 0;
   }
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
@@ -93,12 +116,13 @@ export class Arena6 {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
       const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
+      const LK = opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
       for (let i = 0; i < n; i++) {
-        const kit = T.kits[i % T.kits.length], o = (i - (n - 1) / 2) * space;
+        const kit = LK[i % LK.length], o = (i - (n - 1) / 2) * space;
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
-          armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
+          armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + jit.x, 0, cz + o * rz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
         f.team = t; f.arena = this; this.fighters.push(f);
@@ -111,9 +135,10 @@ export class Arena6 {
   alliesOf(f) { return this.fighters.filter((o) => o !== f && o.team === f.team && !o.out); }
   onImpact(c) {
     let A = c.a, B = c.b;
-    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : b.userData.shield ? (b.userData.owner.shield.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
     let fa = ownerOf(A), fb = ownerOf(B);
     if (!fa || !fb || fa === fb) return;
+    if (A.userData.shield || B.userData.shield) return this.shieldImpact(c, fa, fb);
     let swapped = false;
     if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; swapped = true; }
     const speed = -c.vn0, impulse = c.ln;
@@ -172,7 +197,92 @@ export class Arena6 {
     if (weaponHit && act && act.phase === 'active') act.landed = true;
     this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
   }
+  // v0.9a a contact with a shield. Weapon on shield: a block (the blow stops and rebounds, the shield man's arm and
+  // footing take what the board passes on, the board wears). Shield on body while bashing: a blow (a shove with the
+  // board). Anything else (a body walking into a shield, shield on shield): a push the physics already carries.
+  shieldImpact(c, fa, fb) {
+    let S = c.a, O = c.b, fs = fa, fo = fb, nS = c.n; // +n is the push on c.a
+    if (!S.userData.shield) { S = c.b; O = c.a; fs = fb; fo = fa; nS = vscale(c.n, -1); }
+    const speed = -c.vn0, impulse = c.ln;
+    if (speed > REACT.vGlitch) { this.glitches = (this.glitches ?? 0) + 1; const k = 'shield/' + (O.kinematic ? 'K' : '') + (O.userData.weapon ? 'w' : O.userData.shield ? 's' : O.userData.part) + (fs.down ? ' sdown' : '') + (fo.down ? ' odown' : '') + (fs.shield.dropped ? ' dropped' : ''); (this.glitchWhy ??= {})[k] = (this.glitchWhy[k] ?? 0) + 1; return; }
+    if (O.userData.weapon) {
+      if (speed < 1) return;
+      // one block per blow: every contact of his weapon with my board within the window adds to it, and the same pair
+      // can't block again for 0.25 s (a mace's handle and head, or a blade sliding across the planks)
+      const k = 'block:' + fo.name + ':' + fs.name, pb = this.pendingBlock.get(k);
+      if (pb) { pb.J += impulse; pb.speed = Math.max(pb.speed, speed); return; }
+      const mv = fo.puppet.move;
+      // a blade resting on the board or sliding along it is not a block (the guards touch all the time)
+      if (speed < SH.blockV && !(mv && !mv.parry && mv.phase === 'active')) return;
+      if (this.time - (this.lastHit.get(k) ?? -9) < 0.25) return;
+      this.lastHit.set(k, this.time);
+      if (mv && !mv.parry && (mv.phase === 'active' || mv.phase === 'windup') && speed > 2) fo.puppet.rebase('clash');
+      const bk = fs.puppet.block; if (bk && !bk.met) { bk.met = true; bk.metT = this.time; }
+      const feat = this.weaponFeature(O, c);
+      this.pendingBlock.set(k, { t0: this.time, fs, fo, J: impulse, speed, n: nS, sharp: ['edge', 'point'].includes(feat), active: !!(bk && bk.t > bk.T * 0.6), move: mv && !mv.parry ? mv.name : null, moveId: mv ? mv.id : null });
+      return;
+    }
+    // shield on shield: the bodies push, unless one of them is bashing: then the shove goes through the other's board
+    // into his footing (a braced great shield stands it best)
+    if (O.userData.shield) {
+      let A_ = fs, V = fo; if (!(A_.puppet.bash && A_.puppet.bashActive())) { A_ = fo; V = fs; }
+      const bs = A_.puppet.bash; if (!bs || !A_.puppet.bashActive() || bs.foe !== V || bs.landed || speed < 0.8) return;
+      bs.landed = true;
+      const dirV = vflat(A_ === fs ? vscale(nS, -1) : nS), Jr = (A_.shield.def.mass + (A_.shield.def.bash.body ?? SH.bashMass)) * Math.min(speed, 3) * SH.bashK, vp = V.puppet, br = V.shield.def.block.brace;
+      vp.push(Jr * 0.6, dirV);
+      const tier = vp.anim ? vp.drain(P6.stab.pushK * SH.bashShield * Jr / (br * P6.stab.J * vp.footing()), 'bash', dirV) : null;
+      if (vp.move && !vp.move.parry && vp.move.phase === 'windup') vp.rebase('hit');
+      this.emit({ type: 'bashHit', attacker: A_, victim: V, Jr, tier, onShield: true, hidden: true });
+      this.emit({ type: 'bashShield', text: `${A_.name} slams his ${A_.shield.def.short} into ${V.name}'s ${V.shield.def.short}${tier === 'down' ? ', knocking him over' : tier === 'stagger' ? ', driving him back' : ''}.`, cls: tier ? 'warn' : 'sys' });
+      return;
+    }
+    // the shield's edge or face on a body: a blow only from a bash in its active window
+    const bs = fs.puppet.bash;
+    if (!bs || !fs.puppet.bashActive() || bs.foe !== fo || bs.landed || speed < 0.8) return;
+    const key = S.id + ':' + O.id; if (this.pending.has(key)) { this.pending.get(key).impulse += impulse; return; }
+    bs.landed = true;
+    this.pending.set(key, { t0: this.time, attacker: fs, victim: fo, striker: S, struck: O, feature: fs.shield.def.boss && fs.shield.kind === 'buckler' ? 'boss' : 'shield', speed, slide: c.vt0, point: c.point, impulse, dir: vscale(nS, -1), bash: true });
+    this.emit({ type: 'bash', attacker: fs, victim: fo, speed, part: O.userData.part, hidden: true });
+  }
+  settleBlocks(force = false) {
+    for (const [k, b] of this.pendingBlock) {
+      if (!force && this.time - b.t0 < HIT_WINDOW) continue;
+      this.pendingBlock.delete(k);
+      const { fs, fo } = b, sp = fs.puppet, op = fo.puppet, S = fs.shield && fs.shield.def;
+      if (!S) continue;
+      const wM = fo.weapon ? fo.weapon.bodies.reduce((s, x) => s + x.mass, 0) : 1;
+      const J = Math.min(b.J, (wM + REACT.armMass) * b.speed), E = Math.min(0.5 * J * b.speed, 0.5 * (wM + 1.5) * b.speed * b.speed);
+      const brace = S.block.brace * (b.active ? 1.3 : 1), use = Math.max(0.2, sp.limbUse('armL')), dirS = vflat(b.n); // (b.n: the push on the shield, away from the weapon)
+      // the shield man: the arm gives (more for a light shield), the body is pushed, footing drains (braced: less)
+      sp.dip.armL = Math.max(sp.dip.armL, clamp(J * S.armK / (SH.armJ * use * (fs.stats.strength ?? 1)), 0, 0.8));
+      sp.push(J * S.armK * 0.5, dirS);
+      if (sp.anim) sp.drain(P6.stab.clashK * SH.blockStab * J / (brace * use * P6.stab.J * sp.footing()), 'block', dirS);
+      // the attacker: his blow is stopped and thrown back (a braced great shield throws it back hardest)
+      if (fo.weapon && !fo.weapon.dropped && !fo.down) op.onClash(0, J * SH.rebound, vflat(vscale(b.n, -1)), clamp(brace / (1 + brace), 0.4, 0.8));
+      const wear = wearShield(fs, E, b.sharp);
+      // what the board passes on reaches the arm behind it: a heavy blow on a small shield bruises or breaks the forearm
+      // (the mace's old answer to the shield); a big board spreads it over the arm and shoulder
+      let armTxt = null;
+      if (S.through > 0 && E * S.through > SH.throughMin && fo.weapon) {
+        const fore = fs.body.parts.forearmL;
+        const r = resolveHit({ attacker: fo, victim: fs, striker: fo.weapon.bodies[fo.weapon.bodies.length - 1], struck: fore, feature: 'limb', speed: b.speed, impulse: null, t: this.time, quiet: true },
+          { strikerMass: 2 * E * S.through / Math.max(1, b.speed * b.speed), targetK: 1e6, area: S.throughArea });
+        if (r && r.effects.length) {
+          refreshInjury(fs); sp.onWound();
+          const ph = r.effects.filter((e) => !e.layer.armor).map((e) => e.effect === 'fracture' ? `breaking the ${e.layer.name} of his left forearm` : e.effect === 'bruise' ? `bruising the ${e.layer.name} of his left forearm` : null).filter(Boolean);
+          if (ph.length) armTxt = `The blow jars through the ${S.short}, ${ph.filter((p, i) => ph.indexOf(p) === i).join(' and ')}!`;
+          this.emit({ type: 'wound', source: 'through', attacker: fo, victim: fs, part: 'forearmL', energy: r.energy, effects: r.effects, text: armTxt, hidden: !armTxt, cls: r.effects.some((e) => e.effect === 'fracture') ? 'bad' : 'hit' });
+        }
+      }
+      sp.blocksMet = (sp.blocksMet ?? 0) + 1; sp.blockJ = (sp.blockJ ?? 0) + J;
+      const lk = 'blk:' + fs.name + ':' + fo.name, show = this.time - (this.lastHit.get(lk) ?? -9) > SH.logEvery || wear;
+      if (show) this.lastHit.set(lk, this.time);
+      this.emit({ type: 'block', who: fs.name, by: fo.name, J, E, speed: b.speed, vsMove: b.move, active: b.active, shield: fs.shield.kind, hidden: !show,
+        text: `${fs.name} ${b.active ? 'blocks' : 'takes'} ${fo.name}'s ${fo.weapon ? fo.weapon.def.short : 'blow'} ${b.active ? 'with' : 'on'} his ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
+    }
+  }
   settleHits(force = false) {
+    this.settleBlocks(force);
     for (const [k, c] of this.pendingClash) {
       if (!force && this.time - c.t0 < HIT_WINDOW) continue;
       this.pendingClash.delete(k);
@@ -198,12 +308,14 @@ export class Arena6 {
       if (!h.ground) {
         // the reaction reads the blow's momentum, not the solver's whole 30 ms impulse (which also holds the
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
-        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.mass * REACT.bodyK;
-        h.Jr = Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
+        // (a bash: the board's contact impulse undercounts the body leaning in behind it: its momentum, at most 3 m/s, counts)
+        h.Jr = h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
-        const strikes = h.striker.userData.weapon || /hand|foot/.test(h.striker.userData.part);
-        tier = strikes ? h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
+        const strikes = h.striker.userData.weapon || h.bash || /hand|foot/.test(h.striker.userData.part);
+        tier = strikes ? h.victim.puppet.onHit(h.Jr * (h.bash ? SH.bashHit : 1), h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
+        if (h.bash) this.emit({ type: 'bashHit', attacker: h.attacker, victim: h.victim, Jr: h.Jr, tier, hidden: true });
         if (!strikes) { // a bump pushes both bodies (animated roots take it as velocity) and costs a little footing
           const vp = h.victim.puppet, ap = h.attacker.puppet;
           vp.push(h.Jr, h.dir); ap.push(h.Jr, vscale(h.dir, -1));
@@ -213,7 +325,7 @@ export class Arena6 {
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
-        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, speed: h.speed });
+        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, bash: !!h.bash, speed: h.speed });
       }
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
@@ -240,7 +352,7 @@ export class Arena6 {
     if (this.onStep) this.onStep();
     this.separate();
     for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
-    for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
+    for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
     this.world.step(this.dt);
     this.measureBind();
     this.groundImpacts();
@@ -281,7 +393,7 @@ export class Arena6 {
       f.stillT = still ? (f.stillT ?? 0) + 24 * this.dt : 0;
       if (f.stillT > FREEZE.T) {
         f.frozen = true;
-        for (const b of Object.values(f.body.parts)) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
+        for (const b of Object.values(f.body.parts)) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); b.noWeapon = true; }
         if (f.weapon && !f.weapon.dropped) for (const b of f.weapon.bodies) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
       }
     }
@@ -331,6 +443,10 @@ export const SCENARIOS6 = {
   '3v3': (seed) => new Arena6(seed, { teams: [3, 3] }),
   '5v5': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6 }),
   '8v8': (seed) => new Arena6(seed, { teams: [8, 8], gap: 7 }),
+  // v0.9a shields: mixed lines (sword and buckler, mace and round shield, great shields, some without)
+  '5v5s': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'shields' }),
+  // v0.9b every weapon: shields, lances, greatswords
+  '6v6m': (seed) => new Arena6(seed, { teams: [6, 6], gap: 7, lineKits: 'mixed' }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),

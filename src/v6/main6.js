@@ -1,7 +1,7 @@
 // v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
 // URL options: ?scenario=duel&seed=7&debug=1
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
-import { SCENARIOS6 as SCENARIOS, DT6 as DT } from './sim6.js';
+import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6 } from './sim6.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
 import { refreshInjury } from '../injury.js';
@@ -13,7 +13,7 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
-let scenario = params.get('scenario') || '5v5'; // v0.8: group fights by default
+let scenario = params.get('scenario') || '6v6m'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -27,7 +27,9 @@ function setCam(name) {
 
 function start(newSeed) {
   seed = newSeed ?? seed;
-  arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
+  const kits = params.get('kits');
+  arena = kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
@@ -36,7 +38,7 @@ function start(newSeed) {
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
-  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}`, 'sys');
+  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`, 'sys');
 }
 function addLog(text, cls = '') {
   const d = document.createElement('div');

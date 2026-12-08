@@ -12,7 +12,7 @@ const T = { fights: 0, fm: 0, wins: [0, 0, 0], endT: [], surv: [], attacks: 0, l
   flankT: 0, standT: 0, falls: 0, yields: 0, ko: 0, dead: 0, look: newLook(), real: 0, downHits: 0, blocked: 0, thinkN: 0, gangT: 0 };
 for (let seed = s0; seed < s0 + n; seed++) {
   // sides 0,0: the 1v1 duel arena (no group brain), for comparison
-  const A = sides[0] === 0 ? new Arena6(seed, { fighters: 2, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined }) : new Arena6(seed, { teams: sides, gap: sides.length > 2 ? 8 : Math.max(...sides) >= 4 ? 6 : 4.5, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined });
+  const A = sides[0] === 0 ? new Arena6(seed, { fighters: 2, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined }) : new Arena6(seed, { teams: sides, lineKits: process.env.KITS || undefined, gap: sides.length > 2 ? 8 : Math.max(...sides) >= 4 ? 6 : 4.5, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined });
   if (sides[0] === 0) A.fighters.forEach((f, i) => { f.team = i; });
   const LP = new LookProbe(A, T.look);
   let li = 0, endT = null; const seen = new Map(), landed = new Set();

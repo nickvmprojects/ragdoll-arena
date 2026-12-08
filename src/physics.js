@@ -13,11 +13,13 @@ const IDENT_M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 let NEXT_ID = 1;
 
+const closestPtSeg = (p, a, b) => { const ab = vsub(b, a), L2 = vdot(ab, ab); const t = L2 > 1e-12 ? clamp(vdot(vsub(p, a), ab) / L2, 0, 1) : 0; return vadds(a, ab, t); };
 export class Body {
   constructor(opts) {
     this.id = NEXT_ID++;
     this.name = opts.name || 'body';
-    this.shape = opts.shape; // {type:'capsule', r, hl, axis} | {type:'box', he}
+    this.shape = opts.shape; // {type:'capsule', r, hl, axis} | {type:'box', he} | {type:'multi', parts:[{c, axis, hl, r}], he}
+    // v0.9 'multi': several capsules welded in one rigid body (a shield's planks); he = half extents for the inertia
     if (this.shape.type === 'box' && !this.shape.proxy) {
       // boxes use a capsule along their longest axis when hitting other bodies (boxes only matter for the ground)
       const he = this.shape.he, m = Math.max(he.x, he.y, he.z);
@@ -46,7 +48,7 @@ export class Body {
   computeInertia() {
     const m = this.mass, s = this.shape;
     let I;
-    if (s.type === 'box') {
+    if (s.type === 'box' || s.type === 'multi') {
       const { x, y, z } = s.he; // half extents
       I = v3(m / 3 * (y * y + z * z), m / 3 * (x * x + z * z), m / 3 * (x * x + y * y));
     } else {
@@ -60,7 +62,7 @@ export class Body {
     const minI = 0.0025;
     this.inertia = v3(Math.max(I.x, minI), Math.max(I.y, minI), Math.max(I.z, minI));
     this.invInertia = m > 0 ? v3(1 / this.inertia.x, 1 / this.inertia.y, 1 / this.inertia.z) : v3();
-    this.extent = s.type === 'box' ? vlen(s.he) : s.hl + s.r;
+    this.extent = s.type === 'box' ? vlen(s.he) : s.type === 'multi' ? Math.max(...s.parts.map((p) => vlen(p.c) + p.hl + p.r)) : s.hl + s.r;
   }
   updateDerived() {
     this.R = mFromQuat(this.q);
@@ -68,9 +70,14 @@ export class Body {
   }
   // World-space segment of a capsule (or degenerate point for spheres / box proxy capsule)
   segment() {
+    if (this.shape.type === 'multi') return [this.pos, this.pos, 0.01]; // (renderers draw a multi body from its outline)
     const s = this.shape.type === 'box' ? this.shape.proxy : this.shape;
     const d = mMulV(this.R, vscale(s.axis, s.hl));
     return [vsub(this.pos, d), vadd(this.pos, d), s.r];
+  }
+  // v0.9: the world segments of a 'multi' body (one per capsule)
+  segments() {
+    return this.shape.parts.map((p) => { const c = vadd(this.pos, mMulV(this.R, p.c)), d = mMulV(this.R, vscale(p.axis, p.hl)); return [vsub(c, d), vadd(c, d), p.r]; });
   }
   worldPoint(local) { return vadd(this.pos, mMulV(this.R, local)); }
   localPoint(world) { return qrot(qconj(this.q), vsub(world, this.pos)); }
@@ -244,6 +251,11 @@ export class World {
           const p = b.worldPoint(lc);
           if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
         }
+      } else if (b.shape.type === 'multi') {
+        b.segments().forEach(([p, q, r], k) => [p, q].forEach((e, i) => {
+          const sep = e.y - r;
+          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${k}_${i}`));
+        }));
       } else {
         const [p, q, r] = b.segment();
         const ends = b.shape.hl > 0 ? [p, q] : [p];
@@ -255,7 +267,7 @@ export class World {
     }
     // body-body (different groups only), capsule core segments
     const n = bodies.length;
-    const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.segment()));
+    const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment()));
     // v0.8 (crowds): a box round each group (one fighter and his weapon); pairs from groups whose boxes are apart
     // are skipped without looking at their bodies
     const gb = new Map();
@@ -281,17 +293,44 @@ export class World {
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
         if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
+        // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
+        // body was thrown out at > 40 m/s; neither is a target)
+        if ((A.noWeapon && B.userData.weapon) || (B.noWeapon && A.userData.weapon)) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
-        const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];
-        const cp = closestSegSeg(p1, q1, p2, q2);
-        const d = Math.sqrt(cp.d2);
-        const sep = d - r1 - r2;
         const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
         const margin = 0.005 + h * speed * 1.2;
-        if (sep > margin) continue;
+        const mA = A.shape.type === 'multi', mB = B.shape.type === 'multi';
+        if (!mA && !mB) {
+          const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];
+          const cp = closestSegSeg(p1, q1, p2, q2);
+          const d = Math.sqrt(cp.d2);
+          const sep = d - r1 - r2;
+          if (sep > margin) continue;
+          let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
+          const point = vadds(cp.c2, nrm, r2 + sep * 0.5); // midway between surfaces
+          add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+          continue;
+        }
+        // v0.9: a multi body (shield): the closest capsule of it makes the contact (one contact per pair of bodies, so a
+        // blade lying across two planks isn't pushed out twice)
+        // (first a sphere round the multi body against the other's segment: most pairs end here)
+        if (mA !== mB) {
+          const M = mA ? A : B, sg = mA ? segs[k] : segs[i], cq = closestPtSeg(M.pos, sg[0], sg[1]);
+          const dx = cq.x - M.pos.x, dy = cq.y - M.pos.y, dz = cq.z - M.pos.z, lim = M.extent + sg[2] + margin;
+          if (dx * dx + dy * dy + dz * dz > lim * lim) continue;
+        }
+        const LA = mA ? segs[i] : [segs[i]], LB = mB ? segs[k] : [segs[k]];
+        let best = null;
+        for (let x = 0; x < LA.length; x++) for (let y = 0; y < LB.length; y++) {
+          const [p1, q1, r1] = LA[x], [p2, q2, r2] = LB[y];
+          const cp = closestSegSeg(p1, q1, p2, q2), d = Math.sqrt(cp.d2), sep = d - r1 - r2;
+          if (sep <= margin && (!best || sep < best.sep)) best = { cp, d, sep, r2 };
+        }
+        if (!best) continue;
+        const { cp, d, sep, r2 } = best;
         let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
-        const point = vadds(cp.c2, nrm, r2 + sep * 0.5); // midway between surfaces
+        const point = vadds(cp.c2, nrm, r2 + sep * 0.5);
         add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
       }
     }

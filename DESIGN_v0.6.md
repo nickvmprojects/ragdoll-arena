@@ -122,3 +122,11 @@ The damage model can sever arm segments (upper arm, forearm, hand), thighs and s
 | A leg, later: kneel on the stump and fight from one knee, or crawl away | needs a kneeling stance and a crawl cycle | a kneeling meter with low footing | kept | planned |
 | Head | death (the damage model can't cut it off today; a torn brain already kills) | — | — | planned only if the damage model allows decapitation |
 | Feet alone | not severable in the damage model | — | — | — |
+
+## Shields and more weapons (v0.9, Nick Dec 8: shields first, then lances, greatswords, crossbows)
+Each kind of kit must show its trade-offs in the data, not by a balance table: a shield is a physical board that
+blocks only what it is put in front of (or happens to cover), costs what its weight costs (walking, turning, stamina,
+time to move to a new line), wears out, and passes part of a heavy blow to the arm behind it. Attackers answer it the
+way people did: around it (legs, head), with feints, with blunt weapons (the blow goes through), and with the bash.
+Lances (on foot: long thrusting polearms) and greatswords need two hands on the grip; crossbows need projectiles,
+reloading and aiming. The 1v1 win rates between kits are reported, never tuned (Nick, Dec 8).
