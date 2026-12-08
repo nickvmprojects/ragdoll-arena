@@ -130,6 +130,18 @@ export class Joint {
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
 }
 
+// v0.8: allocation-light impulses for the joint solve (same arithmetic as Body.applyImpulse / applyAngImpulse)
+function angImp(B, lx, ly, lz) {
+  if (B.invMass === 0) return;
+  const m = B.invIw, w = B.angVel;
+  B.angVel = { x: w.x + (m[0] * lx + m[1] * ly + m[2] * lz), y: w.y + (m[3] * lx + m[4] * ly + m[5] * lz), z: w.z + (m[6] * lx + m[7] * ly + m[8] * lz) };
+}
+function imp(B, jx, jy, jz, r) {
+  if (B.invMass === 0) return;
+  const v = B.vel, im = B.invMass; B.vel = { x: v.x + jx * im, y: v.y + jy * im, z: v.z + jz * im };
+  const cx = r.y * jz - r.z * jy, cy = r.z * jx - r.x * jz, cz = r.x * jy - r.y * jx;
+  angImp(B, cx, cy, cz);
+}
 export class World {
   constructor() {
     this.bodies = [];
@@ -243,11 +255,28 @@ export class World {
     // body-body (different groups only), capsule core segments
     const n = bodies.length;
     const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.segment()));
+    // v0.8 (crowds): a box round each group (one fighter and his weapon); pairs from groups whose boxes are apart
+    // are skipped without looking at their bodies
+    const gb = new Map();
     for (let i = 0; i < n; i++) {
-      const A = bodies[i]; if (!segs[i]) continue;
-      for (let k = i + 1; k < n; k++) {
-        const B = bodies[k]; if (!segs[k]) continue;
-        if (A.group === B.group || A.noCollide.has(B) || B.noCollide.has(A)) continue;
+      const b = bodies[i]; if (!segs[i]) continue;
+      const e = b.extent + 0.15; let g = gb.get(b.group);
+      if (!g) gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, near: null });
+      if (b.pos.x - e < g.x0) g.x0 = b.pos.x - e; if (b.pos.x + e > g.x1) g.x1 = b.pos.x + e;
+      if (b.pos.y - e < g.y0) g.y0 = b.pos.y - e; if (b.pos.y + e > g.y1) g.y1 = b.pos.y + e;
+      if (b.pos.z - e < g.z0) g.z0 = b.pos.z - e; if (b.pos.z + e > g.z1) g.z1 = b.pos.z + e;
+    }
+    const near = (ga, gb_) => { if (ga === gb_) return false; const a = gb.get(ga), b = gb.get(gb_); return !!a && !!b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 && a.z0 <= b.z1 && b.z0 <= a.z1; };
+    const idx = new Map(); // group -> indices of its bodies
+    for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
+    const gs = [...idx.keys()];
+    const pairs = [];
+    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
+    pairs.sort((x, y) => x - y); // the order the full double loop had
+    for (const pk of pairs) {
+      const i = Math.floor(pk / 4096), k = pk % 4096;
+      { const A = bodies[i], B = bodies[k];
+        if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
@@ -367,43 +396,46 @@ export class World {
     j.h = h;
   }
   solveJoint(j, h, it) {
-    const { a, b } = j;
+    // v0.8 (crowds): the same solve as before in scalar form (it was a third of a 5v5's CPU, mostly temporaries)
+    const a = j.a, b = j.b, aw = a.angVel, bw = b.angVel;
     // muscle motor (block solve, impulse magnitude limited by strength)
     {
-      const wrel = vsub(b.angVel, a.angVel);
-      const dv = vsub(j.wDes, wrel);
-      let d = mMulV(j.Kang, dv);
+      const K = j.Kang, wd = j.wDes;
+      const dx = wd.x - (bw.x - aw.x), dy = wd.y - (bw.y - aw.y), dz = wd.z - (bw.z - aw.z);
       const old = j.motorLambda;
-      let nl = vadd(old, d);
-      const L = vlen(nl);
-      if (L > j.motorMax) nl = vscale(nl, j.motorMax / L);
-      d = vsub(nl, old); j.motorLambda = nl;
-      a.applyAngImpulse(vscale(d, -1)); b.applyAngImpulse(d);
+      let nx = old.x + (K[0] * dx + K[1] * dy + K[2] * dz), ny = old.y + (K[3] * dx + K[4] * dy + K[5] * dz), nz = old.z + (K[6] * dx + K[7] * dy + K[8] * dz);
+      const L = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (L > j.motorMax) { const s = j.motorMax / L; nx *= s; ny *= s; nz *= s; }
+      j.motorLambda = { x: nx, y: ny, z: nz };
+      angImp(a, old.x - nx, old.y - ny, old.z - nz); angImp(b, nx - old.x, ny - old.y, nz - old.z);
     }
     // limits
     for (const r of j.limRows) {
-      const wrel = vsub(b.angVel, a.angVel);
-      const w = vdot(wrel, r.e);
+      const e = r.e, ba = b.angVel, aa = a.angVel;
+      const w = (ba.x - aa.x) * e.x + (ba.y - aa.y) * e.y + (ba.z - aa.z) * e.z;
       let d = (r.bias - w) * r.m;
       const old = j.limitLambda[r.k];
       let nl = old + d;
       nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
       d = nl - old; j.limitLambda[r.k] = nl;
-      const L = vscale(r.e, d);
-      a.applyAngImpulse(vscale(L, -1)); b.applyAngImpulse(L);
+      angImp(a, -e.x * d, -e.y * d, -e.z * d); angImp(b, e.x * d, e.y * d, e.z * d);
     }
     // point constraint (block)
     {
-      const vrel = vsub(b.pointVel(j.rB), a.pointVel(j.rA));
-      const bias = vscale(j.C, 0.25 / h);
-      let lam = mMulV(j.Kinv, vscale(vadd(vrel, bias), -1));
+      const rA = j.rA, rB = j.rB, av = a.vel, bv = b.vel, aa = a.angVel, ba = b.angVel, C = j.C, k = 0.25 / h, M = j.Kinv;
+      // vrel = (vB + wB x rB) - (vA + wA x rA), plus the position bias
+      const vx = bv.x + (ba.y * rB.z - ba.z * rB.y) - (av.x + (aa.y * rA.z - aa.z * rA.y)) + C.x * k;
+      const vy = bv.y + (ba.z * rB.x - ba.x * rB.z) - (av.y + (aa.z * rA.x - aa.x * rA.z)) + C.y * k;
+      const vz = bv.z + (ba.x * rB.y - ba.y * rB.x) - (av.z + (aa.x * rA.y - aa.y * rA.x)) + C.z * k;
+      let lx = -(M[0] * vx + M[1] * vy + M[2] * vz), ly = -(M[3] * vx + M[4] * vy + M[5] * vz), lz = -(M[6] * vx + M[7] * vy + M[8] * vz);
+      const jl = j.lambda;
       if (j.maxForce) {
         // a grip, not a weld: the hand holds at most maxForce (N); past that it slips
-        const nl = vadd(j.lambda, lam), L = vlen(nl), cap = j.maxForce * h;
-        if (L > cap) { lam = vsub(vscale(nl, cap / L), j.lambda); j.saturated = true; }
+        const nx = jl.x + lx, ny = jl.y + ly, nz = jl.z + lz, L = Math.sqrt(nx * nx + ny * ny + nz * nz), cap = j.maxForce * h;
+        if (L > cap) { const s = cap / L; lx = nx * s - jl.x; ly = ny * s - jl.y; lz = nz * s - jl.z; j.saturated = true; }
       }
-      j.lambda = vadd(j.lambda, lam);
-      a.applyImpulse(vscale(lam, -1), j.rA); b.applyImpulse(lam, j.rB);
+      j.lambda = { x: jl.x + lx, y: jl.y + ly, z: jl.z + lz };
+      imp(a, -lx, -ly, -lz, rA); imp(b, lx, ly, lz, rB);
     }
     if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h + (j.tauApplied || 0);
   }

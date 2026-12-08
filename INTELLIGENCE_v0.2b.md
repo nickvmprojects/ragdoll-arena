@@ -516,3 +516,17 @@ Half of the falls happen with no attack at all, during approach footwork.
 - (4s, v0.7e) "Use the range" needs measuring (v6_range.mjs): the swordsman was in a move 72% of the time the mace
   was close, so a give-ground rule that only ran while idle did nothing. Footwork rules must also run in recoveries.
 - (4s, v0.7e) Nick: don't balance the 1v1 by win rate (not representative of battles). Fix mechanics, report wins only.
+
+### 4t. v0.8a group-fight lessons (Dec 8; HANDOFF_v0.6.md v0.8a)
+- Profile before choosing a new engine: 5v5 was 0.97x real time, and three local fixes (group-box broadphase, scalar
+  joint solve without temporaries, elbow swivel search every 4th solve) made it 1.45x headless and ~0.5 s per sim
+  second in Chromium (8v8 ~0.63 s). Rapier was not needed. The scalar solve is bit-exact (1v1 md5 identical with
+  RIG searchEvery 1); only the swivel cache changes results, within duel-to-duel noise.
+- Count friendly fire by cause before "fixing" it: 26% of ally wounds looked like friendly fire, but nearly all were
+  fallen bodies and weapons piling on each other, not swings. Deliberate blows at allies were ~0.
+- Two on one only wins if the second man exploits the first one's hold: with plain target choice the lone fighter
+  won half the 2v1s. Attacking a man whose attention is on someone else more often and from closer in (G6.freeK,
+  freeIn) made the pair win 10/12.
+- The flail metric (flail / guard time, counted only outside moves) is biased by how much of the time fighters are
+  idle; per-sample forearm speed showed groups no worse than duels. Don't chase that number across scenarios.
+- Keep a blow on the man it was started at (MoveRun.foe): the brain re-targets during a wind-up in crowds.

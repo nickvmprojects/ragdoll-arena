@@ -13,9 +13,10 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
-let scenario = params.get('scenario') || 'duel';
+let scenario = params.get('scenario') || '5v5'; // v0.8: group fights by default
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
+const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 
 function setCam(name) {
   const c = renderer.cam;
@@ -28,6 +29,10 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; // for automated checks
+  // v0.8: force arrows crowd a group fight: off there unless asked for
+  renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
+  document.getElementById('frc').classList.toggle('off', !renderer.showForces);
+  perf.t0 = 0; perf.real = 0; perf.sim = 0;
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
@@ -132,7 +137,7 @@ if (params.get('sheet')) {
   start(seed);
   let last = performance.now();
   const loop = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     if (!paused) {
       acc += dt * speed;
       let n = 0;
@@ -146,7 +151,10 @@ if (params.get('sheet')) {
     }
     renderer.follow(arena, dt);
     renderer.draw(arena);
-    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
+    perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
+    if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }
+    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
     bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
     requestAnimationFrame(loop);
   };

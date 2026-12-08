@@ -260,6 +260,7 @@ export class Puppet {
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5 || (this.unsteady() && !def.down && !this.ripostable())) return null;
     this.stamina -= def.cost;
     this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
+    this.move.foe = f.opponent; // v0.8: the blow stays on the man it was started at, whoever the brain looks at next
     return this.move;
   }
   // v0.7d: a parry can also come out of the tail of my own blow (after it was met or landed, or late in its
@@ -276,6 +277,7 @@ export class Puppet {
     this.stamina -= PARRY.cost;
     const def = { reach: 0, cost: PARRY.cost, poise: 0.3, active: [PARRY.t * 0.6, PARRY.hold], end: PARRY.end, keys: [] };
     this.move = new MoveRun('parry', def, this.currentKey(), { guardKey: this.guardKey(), parry: true });
+    this.move.foe = this.f.opponent;
     return this.move;
   }
   guardKey() { const g = this.guard(); return { h: arr(g.h), b: vnorm(arr(g.b)), tw: g.tw, ln: g.ln, dp: 0 }; }
@@ -669,7 +671,7 @@ export class Puppet {
   }
   // the blow is re-aimed during the wind-up so the sweet spot meets the target (with a little lead)
   aim(mv) {
-    const f = this.f, opp = f.opponent; if (!opp || !f.weapon) return;
+    const f = this.f, opp = mv.foe ?? f.opponent; if (!opp || !f.weapon) return;
     const tp = this.targetPoint(opp, mv.def.target);
     const lead = Math.max(0, mv.aimKey.t - mv.t);
     const T = vadd(tp, vscale(vflat(opp.body.parts.pelvis.vel), lead));
@@ -698,7 +700,7 @@ export class Puppet {
   }
   // a parry: put the middle of the blade across the line of the incoming weapon
   parryKeys(mv) {
-    const f = this.f, opp = f.opponent, R = this.R();
+    const f = this.f, opp = mv.foe ?? f.opponent, R = this.R();
     if (!opp || !opp.weapon || !f.weapon) return;
     const om = opp.puppet.move;
     if (P6.block.on && om && !om.parry && om.def.target && om.phase !== 'recover') {

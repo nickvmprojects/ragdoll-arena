@@ -9,7 +9,8 @@ const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const PC = {}, JP = {}, JN = {};
 for (const d of PART_DEFS) PC[d.name] = v3(...d.c);
 for (const d of JOINT_DEFS) { JP[d.name] = v3(...d.p); JN[d.name] = d; }
-export const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08, swivelStay: 0.25, swivelRate: 0.08, twistRate: 0.12 };
+export const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08, swivelStay: 0.25, swivelRate: 0.08, twistRate: 0.12, searchEvery: 4 };
+if (typeof process !== 'undefined' && process.env && process.env.RIG) Object.assign(RIG, JSON.parse(process.env.RIG));
 export const RIG_JOINTS = JOINT_DEFS.map((d) => d.name);
 const orth = (v, axis, fb) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-4 ? vnorm(r) : fb; };
 const basisYZ = (Yw, Zw) => qfromBasis(vcross(Yw, Zw), Yw, Zw);
@@ -66,13 +67,20 @@ export class Rig {
       // (the swivel stays near last step's: jumping between elbow solutions jerks the arm and can trap it)
       let best = null;
       const last = (this.sw ??= {})[s] ?? 0;
-      for (const sw of [last, ...RIG.swivels]) {
+      // v0.8 (crowds): the full search runs every `searchEvery` solves; in between the elbow keeps walking toward the
+      // swivel last found (the arm moves at most swivelRate per solve anyway). This was 18% of a 5v5's CPU.
+      const k = (this.solveN ??= {})[s] = ((this.solveN[s] ?? -1) + 1) % RIG.searchEvery, tgt = (this.swT ??= {})[s];
+      if (k !== 0 && tgt != null) {
+        const sw = Math.abs(tgt - last) > RIG.swivelRate ? last + Math.sign(tgt - last) * RIG.swivelRate : tgt;
+        best = this.arm(s, S, hd.p, dirB, sw ? rotAbout(hd.pole, ax, sw) : hd.pole); best.sw = sw;
+      } else for (const sw of [last, ...RIG.swivels]) {
         const pole = sw ? rotAbout(hd.pole, ax, sw) : hd.pole;
         const r = this.arm(s, S, hd.p, dirB, pole);
         r.cost = r.over + RIG.swivelCost * Math.abs(sw) + RIG.swivelStay * Math.abs(sw - last);
         r.sw = sw;
         if (!best || r.cost < best.cost) best = r;
       }
+      this.swT[s] = k === 0 || tgt == null ? best.sw : tgt;
       // move toward the best swivel gradually (at most swivelRate rad per solve)
       if (Math.abs(best.sw - last) > RIG.swivelRate) {
         const sw = last + Math.sign(best.sw - last) * RIG.swivelRate;

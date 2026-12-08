@@ -147,7 +147,22 @@ export class Renderer {
       ctx.globalAlpha = 1;
       // legend: who pushes in which colour
       ctx.font = '11px monospace'; let ly = ry + h - 8;
-      for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+      if (arena.fighters.length <= 4) for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+    }
+    // v0.8 groups: each fighter's name over his head (his force colour; dim once he is out), sides in the corner
+    if (arena.fighters.length > 2 && arena.fighters.some((f) => f.team != null)) {
+      ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      for (const fi of arena.fighters) {
+        const hp = fi.body.parts.head.pos, s = proj(v3(hp.x, hp.y + 0.28, hp.z)); if (!s) continue;
+        ctx.globalAlpha = fi.out ? 0.35 : 1; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(fi.name, s.x + 1, s.y + 1);
+        ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText(fi.name, s.x, s.y);
+      }
+      ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.font = '11px monospace';
+      let ly = ry + h - 8;
+      for (const t of [1, 0]) {
+        const fs = arena.fighters.filter((f) => f.team === t), up = fs.filter((f) => !f.out).length;
+        ctx.fillStyle = fs[0] ? fs[0].color : '#aaa'; ctx.fillText(`${arena.teamName ? arena.teamName(t) : 'side ' + t}: ${up} of ${fs.length} standing`, rx + 6, ly); ly -= 14;
+      }
     }
     // debug overlay: capture point (red), support centre (green), goal (blue)
     if (this.showDebug || opts.debug) {
