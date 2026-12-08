@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied eight clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied nine clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -15,6 +15,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 6 | `47099_1` to `_5` (about 17 min in total; Virtual Fechtschule) | Unarmored **one-handed sword without a shield** (side sword or arming sword) HEMA sparring, in masks and jackets. Mostly a fixed side camera with feet visible. Part 1 begins with a long static intro. | **Exactly the sim's sword setup** (§10) |
 | 7 | "MACE ANIMATION SET (Unity Asset Store)" (280 s, 720p) | Game motion-capture or keyframed animations of a single character with no opponent: mace attacks (light, charged, running, jumping, dual), locomotion, hit reactions, death. | **Strike intent and hit-reaction shapes only** (§11) |
 | 8 | "Sword & Buckler Sparring, Malcolm vs Nick" (318 s, 360p; Academy of Historical Fencing) | Unarmored **arming sword and buckler** sparring in masks and jackets. Handheld camera, close and slightly oblique, **feet in frame almost all the time**, normal speed. | **Footwork detail** (§12) |
+| 9 | "How to Animate a Sword Fight: Full Creative Process" (15.6 min, 360p, with English subtitles; Winged Canvas) | A 2D animator blocks a sword sequence from *Crouching Tiger, Hidden Dragon* (film choreography, not sparring) and explains the method. | **Animation craft for steps** (§13) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -178,6 +179,20 @@ Studied for the "footwork is still stiff" feedback on v0.7. Stills at 0.1, 5 and
 5. **Too few step types.** Add step-and-follow (front first on advance, rear first on retreat), sideways and diagonal steps, a gathering step with a small hop, and a lunge to 0.8 to 0.9 H with a straight rear leg.
 6. **Step timing.** Use 0.15 to 0.25 s per foot and let the follow foot overlap the first foot's landing so the pelvis keeps moving.
 
+## 13. Clip 9: animator's method for a sword sequence (added Dec 8)
+
+Read from the subtitles plus stills every 4 to 10 s. The source is film choreography, so it's a guide to **how motion should read**, not real combat numbers. Most of it backs up §12.
+
+- **Planted feet must never slide** (subtitles 4:30 to 4:52, 5:51). When a fighter steps or leaps, the foot on the ground stays exactly where it is until it lifts. He names foot placement as one of the two things that make a fight look like it moves forward instead of sliding. For the sim: pin the stance foot in world space for the whole step, and only the swing foot moves.
+- **Steps go contact, down, up, contact** (1:32 to 1:50). Even fight footwork is "essentially a walk": the front foot lands (contact), the body sinks onto it (down), the rear leg pushes it up (up) as it swings through, then the next contact. This is the 2 to 4% pelvis bob from §12, tied to each step.
+- **The trailing toe hovers before lift-off** (4:52 to 5:04). The back foot ends a step on the tip of its toe, just over the floor, "to give a sense of weight and momentum". This is the heel-off and toe-off from §12.
+- **Line of action** (0:38 to 1:30). Keep one clean curve from the trailing foot through the spine to the head, leaning into the direction of travel. On a step forward the weight is over the front foot, the body leans forward and the back foot trails.
+- **Big steps drop the hips** (6:10 to 6:24, 10:28 to 10:41). A long step or lunge stretches the front leg out, leans the trunk forward and squats the hips lower. When he cleaned up the keys, his main fix was lowering hips that were too high.
+- **Landings compress** (6:24 to 6:42). After a leap both feet plant and the body "scrunches up" to soak up the momentum before the next action. For the sim: add a short knee and hip squash on landing from a lunge or hop.
+- **Contrast holds with fast moves** (11:57 to 12:48). Guard and windup keys are held (3 in-betweens), and the swing in between is fast (2 in-betweens, with no extra poses drawn). The holds are what make the fast parts read. This fits the sim's loaded guard, with a quick delivery.
+
+**What this adds for the sim:** (a) foot pinning is the first thing to check if feet look like they skate; (b) tie the pelvis bob to each foot's contact, down and up phases rather than a free-running idle bob; (c) add a landing squash after hops and lunges; (d) keep the trunk leaning along the direction of travel during a step.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -202,3 +217,4 @@ Studied for the "footwork is still stiff" feedback on v0.7. Stills at 0.1, 5 and
 - `docs/refs/buckler_adjust_steps_feet.jpg`: clip 8, 42.6 to 44.5 s at 10 fps, feet only. Small adjusting steps on the balls of the feet, then a step out into a deep wide stance.
 - `docs/refs/buckler_guard_hold_feet.jpg`: clip 8, 16.6 to 18.5 s at 10 fps, feet only. A "still" guard with heel lifts and pivots, and a retreat-and-out step by the opponent.
 - `docs/refs/buckler_footwork_5fps.jpg`: clip 8, 12 to 20 s at 5 fps. Entries, lunges and returns to guard.
+- `docs/refs/animtut_blocking_keys.jpg`: clip 9, 2:00 to 6:50, every 10 s. The line-of-action notes, then the blocked keys with the planted feet marked (red arrows at about 4:50).
