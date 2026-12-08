@@ -276,3 +276,27 @@ feints, shield cover in target choice), physics ('multi' shape), render (boards 
 - Weak / next: shield fights between equals are long (feints and bashes help but not much); own weapon passes through
   own shield (no self-collision); no shield wall formation yet (the group brain pairs off); the 1v1 win table is not
   balanced (by Nick's rule).
+
+## v0.9b (Dec 8): greatsword and lance (two-handed)
+Live: "Ragdoll Arena v0.9b" (opens on "6 vs 6 all weapons": `6v6m`, `LINE_KITS.mixed`). Kits `greatsword`, `lance`.
+- **Weapons** (`combat.js WEAPONS`): greatsword 2.2 kg, 1.18 m from the hand, long hilt; lance (on foot: an ash war spear,
+  2.3 kg, point 2 m out, butt 0.63 m behind the hand). `def.two` puts the off hand on the haft: a point joint
+  (`takeGrip2`, `TWOHAND.maxForce` 900 N, no muscles in it: the hand turns freely), taken when the hand is within 7 cm,
+  let go on falls, switches and drops. The lance's front hand slides (`two.slide`: the joint's anchor moves along the
+  shaft to the hand every step). The off hand aims at the real haft (it hangs and lags the pose by 20-30 cm), smoothed;
+  its arm runs at 0.15 tone while holding (two stiff arms fought each other through the haft). `selfSkip`: the hilt
+  and butt ride along the wielder's belly and hip without colliding.
+- **Moves** (`moves.js`): greatsword cutHigh / thrust / cutLow / down (reach 1.25-1.4, wind-ups ~25% longer, more
+  stamina); lance thrust / thrustHigh / thrustLow / down (reach 2.05-2.15, quick). Stances `greatsword`, `lance`
+  (left foot leads) in `stances.js` and `P6.guard`.
+- **Brain**: a man out-reached by > 0.5 m waits outside the point and rushes in (`B6.rush*`, `P6.walk.rushK` 1.7x
+  speed) once the thrust is spent, his weapon knocked aside, or his own block or parry met it; a shield man walks in
+  behind the shield. Inside its point the lance has nothing and gives ground.
+- Numbers (8 duels x 30 s, vs the plain mace): greatsword lands 71% of its blows, takes 10 real wounds vs the mace's 19;
+  lance: the mace man manages 6.5 attacks/min (22 vs the sword), 24% of them land, first real wound on him at 1.3 s,
+  but once inside he wins (3 of 5 ended); a round shield walks in behind its board (3% of lance thrusts land on him).
+  Greatsword vs round shield: the greatsword man's stamina averages 0.47 (blocked heavy blows cost him).
+  Two-handed grip held 95-99% of standing time. Arm calm: flail metric ~0.95-1.2 (sword vs mace 0.97 in the same
+  probe); the lance's front forearm swings with the shaft (~1.4 rad/s rig swing vs 0.5 for a free off hand).
+- Weak / next: the lance's front arm moves a lot (it follows the shaft); no half-swording, pommel strikes or binds
+  with the greatsword; no set-against-charge (brace the butt) yet; no horses (the couched lance).

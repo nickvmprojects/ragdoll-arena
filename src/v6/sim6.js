@@ -29,10 +29,14 @@ export const KITS = {
   sword: K_SWORD, mace: K_MACE,
   'sword+buckler': { ...K_SWORD, shield: 'buckler' }, 'sword+round': { ...K_SWORD, shield: 'round' }, 'sword+great': { ...K_SWORD, shield: 'great' },
   'mace+buckler': { ...K_MACE, shield: 'buckler' }, 'mace+round': { ...K_MACE, shield: 'round' }, 'mace+great': { ...K_MACE, shield: 'great' },
+  // v0.9b two-handed (no shield): a greatsword in mail, a lance in a padded jacket and steel cap (spearmen were the light troops)
+  greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
   plain: [[K_SWORD, K_MACE], [K_MACE, K_SWORD], [K_SWORD, K_MACE]],
+  // v0.9b every kit so far in one line: lances behind the shields, greatswords on the wings
+  mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
 export const TEAMS = [
@@ -54,6 +58,7 @@ export class Fighter6 {
     this.armor = opts.armor || null;
     this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    for (const s of ['L', 'R']) this.body.parts['foot' + s].noWeapon = true; // v0.9b (see physics collide)
     // v0.9a a shield on the off hand (never collides with its own wielder or his weapon)
     if (opts.shield) {
       this.shield = makeShield(world, this, opts.shield);
@@ -388,7 +393,7 @@ export class Arena6 {
       f.stillT = still ? (f.stillT ?? 0) + 24 * this.dt : 0;
       if (f.stillT > FREEZE.T) {
         f.frozen = true;
-        for (const b of Object.values(f.body.parts)) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
+        for (const b of Object.values(f.body.parts)) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); b.noWeapon = true; }
         if (f.weapon && !f.weapon.dropped) for (const b of f.weapon.bodies) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
       }
     }
@@ -440,6 +445,8 @@ export const SCENARIOS6 = {
   '8v8': (seed) => new Arena6(seed, { teams: [8, 8], gap: 7 }),
   // v0.9a shields: mixed lines (sword and buckler, mace and round shield, great shields, some without)
   '5v5s': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'shields' }),
+  // v0.9b every weapon: shields, lances, greatswords
+  '6v6m': (seed) => new Arena6(seed, { teams: [6, 6], gap: 7, lineKits: 'mixed' }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),

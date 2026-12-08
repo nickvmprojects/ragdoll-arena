@@ -168,6 +168,7 @@ export class Arena {
     const u = w.userData;
     if (u.kind === 'mace') return u.part === 'head' ? 'flanged head' : 'handle';
     if (u.part === 'hilt') return 'pommel';
+    if (u.part === 'shaft') return 'handle'; // v0.9b a lance's shaft
     // which part of the blade: the point, the edge or the flat
     const axis = vnorm(qrot(w.q, v3(0, 0, 1)));
     const along = vdot(vsub(c.point, w.pos), axis);

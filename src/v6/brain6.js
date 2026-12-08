@@ -39,6 +39,8 @@ export const B6 = {
   sideP: 0.3, readV: [0.45, 0.4, 0.1], readH: [0.6, 0.12, 0.2], readL: [0.3, 0.1, 0.5], lateVoid: 0.08, openAt: 0.12, openP: 0, stopP: 0, intoV: 0.25, intoP: 0.25, ripEntry: 0.3, voidT: 0.4, voidBack: 0.35, riposteP: 0.8, circleBurst: [0.4, 0.55], circleOn: 0.22, circleBurstV: 0.75,
   // v0.9a shields: share of attacks made as a shield bash (x2 on a shield man, x1.6 on a shaken man or one in recovery)
   bashShare: 0.2,
+  // v0.9b against a much longer weapon (reach difference > rushOut m): rush in for rushT s at rushV m/s once his point is spent
+  rushOut: 0.5, rushT: 0.8, rushV: 1.8,
   // feints against a shield (the old answer to it): a blow started high turns low (or low to high) once his shield has
   // gone to meet it; switch between feintAt s into the wind-up
   feintP: 0.35, feintAt: [0.14, 0.22],
@@ -270,6 +272,18 @@ export class Brain6 {
       && pp.canAct() && this.cool <= 0 && pp.stamina > set.thrust.cost && this.rng() < B6.intoP) {
       if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
     }
+    // v0.9b out-reached by far (a lance): wait outside his point, then rush in the moment it is spent (his thrust
+    // recovering, his weapon knocked aside, or my block / parry met it); a shield man walks in behind his shield
+    const outreach = oppReach - myReach;
+    if (outreach > B6.rushOut && !opp.down) {
+      const spent = (om && !om.parry && om.name !== 'knocked' && om.phase === 'recover') || opp.puppet.displaced > 0.1 || pp.blockMet() || (mm && mm.parry && mm.met);
+      if (spent && pp.stamina > B6.lowStam && !(this.rush > 0)) { this.rush = B6.rushT; this.rushes = (this.rushes ?? 0) + 1; }
+    }
+    if (this.rush > 0) {
+      this.rush -= B6.think; pp.rushT = 0.1;
+      if (d > myReach - 0.15) { pp.wantV = vscale(dir, B6.rushV); return; }
+    }
+    const shieldIn = outreach > B6.rushOut && pp.hasShield() && pp.stamina > B6.lowStam;
     // after my own blow, or out of breath: give ground
     if (this.retreat > 0 || (pp.stamina < B6.lowStam && d < oppReach + 0.2)) {
       pp.wantV = vadd(vscale(dir, -B6.walkV * 0.8), vscale(side, this.circle * B6.circleV));
@@ -317,7 +331,8 @@ export class Brain6 {
       pp.wantV = vadd(vscale(dir, -B6.walkV), vscale(side, Math.sign(this.circle || 1) * B6.longSide)); pp.dodge = Math.max(pp.dodge ?? 0, 0.1);
       return;
     }
-    if (tip && pointFwd > 0.3) hold = Math.max(hold, safeD);
+    if (tip && pointFwd > 0.3 && !shieldIn) hold = Math.max(hold, safeD);
+    if (shieldIn) hold = Math.max(B6.minD, myReach - 0.1);
     if (free) hold = Math.max(B6.minD, Math.min(hold, myReach - G6.freeIn)); // his point is on someone else: come in
     if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
     // circling in bursts: a quick lateral step, a pause (someone's feet are always moving)
@@ -328,7 +343,7 @@ export class Brain6 {
     if (d > hold + 0.08) v = vscale(dir, clamp((d - hold) * 2, 0.2, 1) * B6.walkV);
     else if (d < hold - 0.12) v = vscale(dir, -0.5);
     // never walk face-first onto his point: drop the forward part of the walk and give ground
-    if (pointD < B6.pointAvoid + 0.1) { const fw = vdot(v, dir); if (fw > 0) v = vsub(v, vscale(dir, fw)); if (pointD < B6.pointAvoid) v = vadd(v, vscale(dir, -0.45)); }
+    if (pointD < B6.pointAvoid + 0.1 && !shieldIn) { const fw = vdot(v, dir); if (fw > 0) v = vsub(v, vscale(dir, fw)); if (pointD < B6.pointAvoid) v = vadd(v, vscale(dir, -0.45)); }
     pp.wantV = vadd(v, vscale(side, burstOn ? Math.sign(this.circle || 1) * B6.circleBurstV : this.circle * B6.circleV * 0.4));
     if (burstOn) pp.dodge = Math.max(pp.dodge ?? 0, 0.1);
   }

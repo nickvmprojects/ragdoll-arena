@@ -114,7 +114,7 @@ export class LookProbe {
         for (const h of ['handR', 'handL']) if (vdot(vsub(P[h].pos, P.chest.pos), fwd) < -0.08) { T.handBehind += dt / 2; }
         let tangle = false;
         const mine = f.weapon && !f.weapon.dropped ? f.weapon.bodies : [];
-        for (const b of mine) for (const nm of ['chest', 'abdomen', 'head', 'upperArmL', 'upperArmR', 'pelvis']) if (gap(b, P[nm]) < 0.01) tangle = true;
+        for (const b of mine) for (const nm of ['chest', 'abdomen', 'head', 'upperArmL', 'upperArmR', 'pelvis']) if (!(f.weapon.def.selfSkip || []).includes(nm) && gap(b, P[nm]) < 0.01) tangle = true; // (v0.9b: not the parts a two-handed weapon rides along)
         if (tangle) T.selfTangle += dt;
         if (!pp.move) {
           const wc = P.chest.angVel ?? P.chest.w ?? v3();

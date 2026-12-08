@@ -548,3 +548,9 @@ Half of the falls happen with no attack at all, during approach footwork.
   for his own blow, or nobody can ever hit a shield man in front of him.
 - Kinematic feet crush a fallen man's shield like they crushed fallen bodies (4t): everything a downed fighter holds
   must be marked lying.
+- (4u, v0.9b) A second hand on a weapon is a closed loop: give it a point joint with no muscles (the hand turns freely)
+  and a strength cap, aim the hand at the real haft (not the pose's), and make that arm soft while it holds; two stiff
+  arms fighting through the haft is what shakes. Never point the off hand's wrist along a greatsword's grip: the
+  twist alone was 2.4 rad/s of forearm spin.
+- (4u, v0.9b) A long reach only matters if the other man can't get past it: with an open field the lance kited the
+  sword forever until the brain learned to rush in once the point was spent.

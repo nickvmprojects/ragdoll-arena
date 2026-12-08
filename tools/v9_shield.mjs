@@ -18,7 +18,7 @@ for (let seed = S0; seed < S0 + N; seed++) {
       const m = f.puppet.move, o = 1 - k;
       if (m && seen.get(f) !== m.id) { seen.set(f, m.id); if (!m.parry && m.name !== 'knocked') st[o].thrownAt++; }
       if (i % 24 === 0 && !f.down && !f.out) {
-        const s = st[k]; s.n++; s.stamSum += f.puppet.stamina; s.vSum += vlen(vflat(f.puppet.root.v));
+        const s = st[k]; s.n++; s.stamSum += f.puppet.stamina; if (f.weapon && f.weapon.def.two) s.two = (s.two ?? 0) + (f.weapon.grip2 ? 1 : 0); s.vSum += vlen(vflat(f.puppet.root.v));
         let dy = Math.abs(f.puppet.root.yaw - lastYaw[k]); if (dy > Math.PI) dy = 2 * Math.PI - dy; s.yawSum += dy / (24 * A.dt); lastYaw[k] = f.puppet.root.yaw;
       }
     });
@@ -35,6 +35,6 @@ for (let seed = S0; seed < S0 + N; seed++) {
     }
     if (A.fighters.some((f) => f.out)) end = A.time;
   }
-  A.fighters.forEach((f, k) => { const s = st[k]; s.bashTry = f.puppet.bashes ?? 0; s.answers = f.brain.ripBy?.block ?? 0; s.out = f.out ? 1 : 0; s.win = end != null && !f.out ? 1 : 0; s.blockDrain = +(f.puppet.drains.block ?? 0).toFixed(2); s.tries = f.puppet.blocks ?? 0; s.feints = f.brain.feints ?? 0; });
+  A.fighters.forEach((f, k) => { const s = st[k]; s.bashTry = f.puppet.bashes ?? 0; s.answers = f.brain.ripBy?.block ?? 0; s.out = f.out ? 1 : 0; s.win = end != null && !f.out ? 1 : 0; s.blockDrain = +(f.puppet.drains.block ?? 0).toFixed(2); s.tries = f.puppet.blocks ?? 0; s.feints = f.brain.feints ?? 0; s.attacks = f.brain.attacks ?? 0; s.secs = A.time; });
   console.log(JSON.stringify({ seed, end: end && +end.toFixed(1), st }));
 }

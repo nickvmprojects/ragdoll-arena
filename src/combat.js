@@ -33,7 +33,47 @@ export const WEAPONS = {
     ],
     weld: 0.50, length: 0.62, sweet: 0.55, // the flanged head (0.62 m overall: the reference clips show 0.6-0.7 m)
   },
+  // v0.9b two-handed weapons. two: the off hand's place on the haft (m from the weapon hand along the weapon; negative =
+  // toward the pommel / butt). selfSkip: more of the wielder's body the weapon never touches (both arms hold it; the
+// long hilt or the butt rides along the belly and hip: colliding there pushed the arms about all the time).
+  // A longsword-type greatsword (Oakeshott XIIa/XX, 1.3-1.5 m, 1.8-2.5 kg) held with the left hand at the pommel.
+  greatsword: {
+    name: 'steel greatsword', short: 'greatsword', two: { at: -0.2 }, selfSkip: ['handL', 'forearmL', 'abdomen', 'pelvis'],
+    parts: [
+      { part: 'hilt', c: -0.09, hl: 0.15, r: 0.022, mass: 0.85, color: '#5a4a3a' },
+      { part: 'blade', c: 0.62, hl: 0.55, r: 0.017, mass: 1.35, color: '#cdd1d8' },
+    ],
+    weld: 0.08, length: 1.18, sweet: 0.95,
+  },
+  // a lance on foot: an ash war spear / short pike, 2.6 m, 2.3 kg; the right hand at the rear third, the left hand
+  // forward. (No horses yet: the couched lance comes with mounts.)
+  lance: {
+    name: 'ash lance', short: 'lance', two: { at: 0.45, slide: [0.25, 0.85] }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'abdomen', 'pelvis'],
+    parts: [
+      { part: 'shaft', c: 0.55, hl: 1.18, r: 0.019, mass: 1.95, color: '#a07a4e' },
+      { part: 'head', c: 1.88, hl: 0.12, r: 0.02, mass: 0.35, color: '#bcc2ca' },
+    ],
+    weld: 1.73, length: 2.0, sweet: 1.9,
+  },
 };
+// v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
+// limited, so a hard blow or a fall tears it off and the hand takes the haft again when it can)
+export const TWOHAND = { maxForce: 900, near: 0.07, offTone: 0.15, smoothT: 0.06 };
+if (typeof process !== 'undefined' && process.env && process.env.TWOHAND) Object.assign(TWOHAND, JSON.parse(process.env.TWOHAND));
+export function gripPoint2(w, near = null) {
+  const g = w.bodies[0].worldPoint(w.gripLb), ax = qrot(w.bodies[0].q, AXIS_Z), sl = w.def.two.slide;
+  const at = near && sl ? clamp(vdot(vsub(near, g), ax), sl[0], sl[1]) : w.def.two.at;
+  return vadd(g, vscale(ax, at));
+}
+export function takeGrip2(f) {
+  const w = f.weapon, hand = f.body.parts.handL;
+  if (!w || w.dropped || w.grip2 || !w.def.two) return;
+  const g = new Joint(hand, w.bodies[0], hand.pos, { name: 'grip2', maxTorque: 0, passiveTorque: 0.3 });
+  g.la = v3(0, 0, 0); g.lb = w.bodies[0].localPoint(gripPoint2(w, hand.pos)); g.maxForce = TWOHAND.maxForce;
+  f.world.addJoint(g); w.grip2 = g;
+  for (const b of w.bodies) for (const pb of [hand, f.body.parts.forearmL]) { b.noCollide.add(pb); pb.noCollide.add(b); }
+}
+export function dropGrip2(f) { const w = f.weapon; if (w && w.grip2) { f.world.removeJoint(w.grip2); w.grip2 = null; } }
 
 export const WEAPON_SELF = { on: true, skip: ['handR', 'forearmR'], gripLim: 0.52 };
 if (typeof process !== 'undefined' && process.env && process.env.WSELF) Object.assign(WEAPON_SELF, JSON.parse(process.env.WSELF));
@@ -67,7 +107,7 @@ export function weaponSelfCollide(f) {
   for (const b of w.bodies) {
     const [a1, b1, r1] = wsSeg(b);
     for (const [nm, pb] of Object.entries(f.body.parts)) {
-      if ((w.hand === 'L' ? ['handL', 'forearmL'] : WEAPON_SELF.skip).includes(nm)) continue;
+      if ((w.hand === 'L' ? ['handL', 'forearmL'] : WEAPON_SELF.skip).includes(nm) || (w.def.selfSkip && w.def.selfSkip.includes(nm))) continue;
       const [a2, b2, r2] = wsSeg(pb);
       if (wsDist(a1, b1, a2, b2) < r1 + r2 + 0.01) return; // still overlapping: wait
     }
@@ -96,7 +136,7 @@ export function makeWeapon(world, fighter, kind) {
   // armpit), except the gripping hand and forearm, which hold it
   // (see weaponSelfCollide: only while standing)
   for (const b of bodies) {
-    for (const nm of WEAPON_SELF.skip) { const pb = fighter.body.parts[nm]; if (pb) { b.noCollide.add(pb); pb.noCollide.add(b); } }
+    for (const nm of [...WEAPON_SELF.skip, ...(def.selfSkip || [])]) { const pb = fighter.body.parts[nm]; if (pb) { b.noCollide.add(pb); pb.noCollide.add(b); } }
     for (const o of bodies) if (o !== b) b.noCollide.add(o);
   }
   // weld the parts together
@@ -124,7 +164,7 @@ export const gripPoint = (w) => w.bodies[0].worldPoint(w.gripLb);
 export function dropWeapon(f) {
   const w = f.weapon;
   if (!w || w.dropped) return false;
-  f.world.removeJoint(w.grip);
+  f.world.removeJoint(w.grip); dropGrip2(f);
   w.dropped = true; w.selfOn = false; w.dropT = f.world.time;
   for (const b of w.bodies) b.group = 5000 + f.body.parts.handR.group; // a loose object: it collides with everyone
   f.events.push({ t: f.world.time, type: 'drop', who: f.name, text: `${f.name} loses his grip on the ${w.def.short}.`, cls: 'warn' });

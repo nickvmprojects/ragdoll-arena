@@ -13,7 +13,7 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
-let scenario = params.get('scenario') || '5v5s'; // v0.8: group fights by default (v0.9a: with shields)
+let scenario = params.get('scenario') || '6v6m'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };

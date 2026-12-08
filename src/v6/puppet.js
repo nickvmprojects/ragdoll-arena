@@ -8,7 +8,7 @@
 import { Rig, jointTarget, angVel } from './rig.js';
 import { MOVES, GUARDS, PARRY, TARGETS } from './moves.js';
 import { stanceFor } from '../stances.js';
-import { gripPoint, dropWeapon, takeGrip } from '../combat.js';
+import { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHAND } from '../combat.js';
 import { SHIELDS, SH, dropShield, shieldQ } from './shields.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
@@ -31,7 +31,7 @@ export const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.25, entryT: 0.2, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.8, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.55, vDodge: 1.7, vDodgeBack: 0.8, dodgeAcc: 12 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.25, entryT: 0.2, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.8, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.55, vDodge: 1.7, vDodgeBack: 0.8, dodgeAcc: 12, rushK: 1.7 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   weakLeg: { raise: 0 },
   // v0.7 (Nick, Dec 8: animated legs): while standing, the pelvis and legs are animated (kinematic: they follow the
@@ -61,7 +61,7 @@ export const P6 = {
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
   block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
-  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
   // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
@@ -326,6 +326,15 @@ export class Puppet {
     if (!this.armRuined(other) && !f.down) { this.switching = { t: 0, to: other }; this.move = null; return; }
     dropWeapon(f);
   }
+  // v0.9b the off hand closes on a two-handed weapon's haft once it is there (and lets go when down or switching)
+  updateGrip2() {
+    const f = this.f, w = f.weapon; if (!w || !w.def.two) return;
+    const want = !w.dropped && !f.down && !this.switching && this.wh === 'R' && !this.armRuined('L');
+    if (!want) { dropGrip2(f); return; }
+    if (!w.grip2 && vlen(vsub(f.body.parts.handL.pos, gripPoint2(w, w.def.two.slide ? f.body.parts.handL.pos : null))) < TWOHAND.near * this.hs) takeGrip2(f);
+    // sliding grip: the hand's anchor moves along the shaft to where the hand is (only the sideways pull holds)
+    if (w.grip2 && w.def.two.slide) w.grip2.lb = w.bodies[0].localPoint(gripPoint2(w, f.body.parts.handL.pos));
+  }
   // the off hand reaches for the handle; once there (or after switchT) it takes the grip
   updateSwitch(dt) {
     const sw = this.switching, f = this.f, w = f.weapon; if (!sw) return;
@@ -469,7 +478,7 @@ export class Puppet {
   fall(why, hit = false) {
     if (this.f.down) return;
     const f = this.f;
-    f.down = true; this.state = 'down'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
+    f.down = true; this.state = 'down'; dropGrip2(f); this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
@@ -502,6 +511,7 @@ export class Puppet {
       if (mv.t >= mv.def.end) this.move = null;
     }
     this.updateSwitch(dt);
+    this.updateGrip2();
     if (P6.anim.on && !this.anim) this.setAnim(true);
     // the meter refills after a quiet moment (slower on hurt legs or when tired); its top drops with leg wounds
     const S = P6.stab, legs = Math.min(this.limbUse('legL'), this.limbUse('legR'));
@@ -551,7 +561,7 @@ export class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * (1 - (this.shieldDef()?.slow ?? 0)) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -568,7 +578,7 @@ export class Puppet {
     // v0.9a the step behind a shield bash
     const bs = this.bash;
     if (bs && this.stagger <= 0 && bs.t < bs.def.active[1]) { const u = bs.t / bs.def.active[1]; want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), bs.def.adv / bs.def.active[1] * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
-    this.dodge = Math.max(0, (this.dodge ?? 0) - dt);
+    this.dodge = Math.max(0, (this.dodge ?? 0) - dt); this.rushT = Math.max(0, (this.rushT ?? 0) - dt);
     const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
@@ -760,6 +770,19 @@ export class Puppet {
       hands[to] = { p: gripPoint(f.weapon), dir: qrot(f.weapon.bodies[0].q, Za), pole: vnorm(qrot(R, to === 'L' ? v3(0.7, -1, -0.2) : v3(-0.7, -1, -0.2))) };
     }
     if (oh === 'L' && this.hasShield()) hands.L = this.shieldHand(R, dt, k);
+    // v0.9b a two-handed weapon: the off hand rides on the haft where the rig puts the weapon (and closes on it when there)
+    const W2 = f.weapon && !f.weapon.dropped && f.weapon.def.two;
+    if (W2 && wh === 'R' && !this.switching && !this.armRuined('L')) {
+      // (a lance's front hand slides along the shaft: it stays near its own place, the haft runs through it)
+      // (the hand goes to the real haft, which hangs and lags behind the pose: aiming at the pose's haft left it 20-30 cm off)
+      const pw = f.weapon, ax = qrot(pw.bodies[0].q, Za);
+      const lW = this.toW(arr(g.l), R);
+      const p = gripPoint2(pw, W2.slide ? lW : null);
+      // (smoothed: the haft trembles and the hand needn't chase every tremble; the hand turns freely on the haft, so its
+      // direction is the comfortable off-hand one, not the haft's: pointing it along a greatsword's grip twisted the arm)
+      this.l2 = this.l2 ? vlerp(this.l2, p, Math.min(1, dt / TWOHAND.smoothT)) : p;
+      hands.L = { p: this.l2, dir: qrot(R, vnorm(v3(0.2, 0.3, 1))), pole: vnorm(qrot(R, v3(0.8, -1, W2.at > 0 ? -0.6 : 0))) };
+    }
     if (this.armRuined(oh) && !(this.switching && this.switching.to === oh)) hands[oh] = { p: this.toW(v3(oh === 'L' ? 0.22 : -0.22, 0.88, 0.05), R), dir: qrot(R, v3(0, -0.2, 1)), pole: vnorm(qrot(R, v3(oh === 'L' ? 1 : -1, 0, -0.3))) };
     this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
     return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
@@ -867,6 +890,9 @@ export class Puppet {
       if (j.wFF && armSide) j.wFF = vscale(j.wFF, use);
       j.motorScale = (hang ? Wd.hangTone : this.tone[reg]) * (1 - this.dip[reg]) * (armSide === this.wh ? (f.bindScale ?? 1) : 1) * (Wd.motorMin + (1 - Wd.motorMin) * use);
       j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
+      // v0.9b the off hand on a two-handed haft follows the weapon (the weapon arm leads): a stiff second arm fought
+      // the first through the haft and shook both
+      if (armSide === 'L' && f.weapon && f.weapon.grip2) j.motorScale *= TWOHAND.offTone;
     }
   }
   // ---------------------------------------------------------------- the balance assist
