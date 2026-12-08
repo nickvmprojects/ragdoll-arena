@@ -211,7 +211,7 @@ arena) and `tools/par_group.sh N SECS A,B` (4 workers); `tools/v6_perf.mjs SECS 
 - Numbers (40 s cap): 2v1 x12: the pair wins 10 (was 6/12 before `free`), median ~12 s, hits from behind 2%.
   2v2 x12: 9 end, ~20 s. 5v5 x8: 7 end within 40 s (~24-40 s), hits from behind 9%, flanked 32% of the time,
   30 unseen blows, 63 turns to a seen attacker, real wounds ~32 per fight, friendly real wounds ~0 (fallen bodies only).
-  Side B won 12 of 21 finished 2v2/5v5 fights with mirrored kits (spawn geometry with right-handers; not tuned).
+  Side B won 12 of 16 finished 2v2/5v5 fights with mirrored kits (spawn geometry with right-handers; not tuned).
 - Weak / next: names overlap in tight knots; fighters walk over fallen bodies (no avoidance of the downed); no
   formation or line-keeping, everyone pairs off; a disarmed man doesn't pick up a weapon; 8v8 not reviewed beyond speed;
   second creature and set pieces not started.
