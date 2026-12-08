@@ -36,6 +36,13 @@ export const STANCES = {
     braced: { width: 0.32, stagger: 0.36, depth: 0.82, rearWeight: 0.55, leadToe: 0.15, rearToe: 0.6, lean: 0.1 },
     mobile: { width: 0.24, stagger: 0.3, depth: 0.86, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.55, lean: 0.07 },
   },
+  // v0.9c crossbow: left foot forward, side-on to shoot, a tall easy stance
+  crossbow: {
+    lead: 'L',
+    guard: { width: 0.28, stagger: 0.3, depth: 0.86, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.6, lean: 0.05 },
+    braced: { width: 0.32, stagger: 0.32, depth: 0.84, rearWeight: 0.5, leadToe: 0.2, rearToe: 0.6, lean: 0.08 },
+    mobile: { width: 0.26, stagger: 0.28, depth: 0.87, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.55, lean: 0.05 },
+  },
   // unarmed (tests, or after losing the weapon): balanced boxing-like stance
   none: {
     lead: 'L',

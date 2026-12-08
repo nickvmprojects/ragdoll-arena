@@ -329,6 +329,20 @@ Status: groundwork committed, nothing a player can see yet (VERSION stays v0.9b,
   6. Data review: hit rate by distance, wounds per bolt by armour, kills before contact, shield blocks of bolts,
      flail. Then bump VERSION to v0.9c, publish, push, docs.
 
+### v0.9c progress (Dec 8, second thread; paused for Nick's usage limit, NOT published, VERSION still v0.9b)
+Built (all in `src/v6/ranged.js`, puppet `xbow*`, brain `shoot`/`coverCheck`, sim6 bolts, render): bolts integrated by hand and
+ray-tested (entry point bisected for the surface normal), aim / loose / span cycle, crossbow club moves, shield men raise
+the board at a shooter, rear spawn (`kit.rear`), men charge at 1.8 m/s under crossbows, scenarios `range`, `rangeS`,
+`rangeP`, `8v8x` (new default). Probe: `node tools/v9_range.mjs SCEN SEED0 N SECS`.
+- Aim lesson: the stock can't reach the aim line through the rig (a weapon sits square to the forearm and the wrist
+  clamps). Fix: while aiming the grip joint turns the stock in the world (`targetWorld` = aim line, keeping the stock's
+  own roll; a roll target fought the grip's cone limit), the left hand goes to the aim line, idle fidgets off.
+- Numbers: vs mail 78% of 45 bolts hit, 74% of hits wound; vs plate (mace kit) 71% hit, 2 of 17 wound; vs shields 11 of 25
+  on the board; 8v8x: ~40 bolts a fight, 67/121 on bodies, 28 on shields, CPU ~1.1 s per sim s.
+- Left to do: check friendly fire count (`tot.friendly` in the probe), visual check (tools/snap.mjs; the bundle error
+  `export` in ranged.js is fixed but not yet re-checked), bump VERSION to v0.9c, publish, docs/lessons. Then the
+  performance path below.
+
 ## Approved next: performance path (Nick, Dec 8 4:29 PM PT, "I agree with your recommendation"). After the weapons
 Target: 100 fighters in real time in the browser (now 50v50 runs ~0.3x). In this order, measuring after each:
 1. Level of detail by distance: the full 18-part physics body only for fighters in contact, near the camera or

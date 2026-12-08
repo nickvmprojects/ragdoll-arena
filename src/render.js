@@ -88,6 +88,8 @@ export class Renderer {
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
+    // v0.9c crossbow bolts in flight, stuck in bodies and boards, and lying on the ground
+    if (arena.bolts) for (const [p, q] of arena.bolts.drawList()) { const seg = [p, q, 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: '#d8ccaa' }); }
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     for (const it of items) {

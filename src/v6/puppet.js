@@ -10,6 +10,7 @@ import { MOVES, GUARDS, PARRY, TARGETS } from './moves.js';
 import { stanceFor } from '../stances.js';
 import { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHAND } from '../combat.js';
 import { SHIELDS, SH, dropShield, shieldQ } from './shields.js';
+import { XB, xbowNut } from './ranged.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -61,7 +62,7 @@ export const P6 = {
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
   block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
-  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
   // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
@@ -144,6 +145,8 @@ export class Puppet {
     this.fOff = { L: v3(), R: v3() }; this.fg = null; this.fgNext = 0.4; this.adjNext = 0.8; this.fgN = { sink: 0, heel: 0, pivot: 0, adjust: 0 };
     let sd = 0; for (const c of f.name) sd = (sd * 31 + c.charCodeAt(0)) >>> 0; this.rs = sd || 1;
     this.stepCount = 0;
+    // v0.9c a crossbow: loaded, aiming or spanning (src/v6/ranged.js)
+    this.xbow = f.weapon && f.weapon.def.ranged ? { state: 'loaded', t: 0, prog: 0, shots: 0 } : null;
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
   // v0.7c guard from Nick's sparring reference (REFERENCE_footage.md §12; H = stature ~1.75 hs): feet 0.35-0.6 H
@@ -281,6 +284,18 @@ export class Puppet {
       hl = vadd(hl, v3(-0.05 * Math.max(0, k), 0, k));
       if (bs.t >= D.T) this.bash = null;
     }
+    // v0.9c a crossbowman is aiming at me: the board goes up between us (head and chest), its face toward him
+    const cv = this.cover;
+    this.coverW = clamp((this.coverW ?? 0) + dt * (cv && cv.until > this.time && !bk && !bs ? 1 : -1) / S.block.T, 0, 1);
+    if (this.coverW > 0 && cv && !cv.from.out) {
+      const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
+      const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs), C.z);
+      let hand = vsub(C, vscale(out, SH.grip));
+      const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
+      const u = smooth(this.coverW);
+      hl = vlerp(hl, this.toL(hand, R), u); n = vnorm(vlerp(n, vnorm(vadd(to, v3(0, 0.1, 0))), u));
+    }
     this.shieldN = n;
     return { p: this.toW(hl, R), dir: qrot(R, vnorm(arr(G.dir))), pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) };
   }
@@ -346,9 +361,86 @@ export class Puppet {
       f.events.push({ t: f.world.time, type: 'switch', who: f.name, text: `${f.name} takes the ${w.def.short} in his ${sw.to === 'L' ? 'left' : 'right'} hand.`, cls: 'warn' });
     }
   }
+  // ---------------------------------------------------------------- v0.9c crossbow
+  xbowReady() { const x = this.xbow, w = this.f.weapon; return !!(x && x.state === 'loaded' && w && !w.dropped && w.def.ranged && this.wh === 'R' && !this.armRuined('L') && !this.armRuined('R')); }
+  xbowBusy() { const x = this.xbow; return !!(x && (x.state === 'aim' || x.state === 'reload') && this.f.weapon && !this.f.weapon.dropped); }
+  startAim(target) {
+    if (!this.xbowReady() || !this.canAct() || this.move || this.unsteady() || this.f.down) return null;
+    const x = this.xbow; x.state = 'aim'; x.t = 0; x.on = 0; x.target = target; x.corr = x.keepCorr ?? v3(); this.aims = (this.aims ?? 0) + 1;
+    return x;
+  }
+  lowerAim() { const x = this.xbow; if (x && x.state === 'aim') { x.state = 'loaded'; x.t = 0; } }
+  // where to point: his chest, led for his walk over the flight time, held over for the drop
+  aimDir() {
+    const x = this.xbow, w = this.f.weapon, tg = x.target, { p } = xbowNut(w), R = w.def.ranged;
+    const T0 = tg.down ? tg.body.parts.chest.pos : vadd(tg.body.parts.chest.pos, v3(0, 0.05, 0));
+    // (the flight time to where he will be: two passes; drag takes a few % off the bolt's speed)
+    const tv = vscale(vflat(tg.body.parts.pelvis.vel), XB.leadK);
+    let tof = vlen(vsub(T0, p)) / R.speed;
+    for (let k = 0; k < 2; k++) { const D = vlen(vsub(vadd(T0, vscale(tv, tof)), p)); tof = D / (R.speed * (1 - XB.drag * D / 2)); }
+    const T = vadd(vadd(T0, vscale(tv, tof)), v3(0, 0.5 * G * tof * tof, 0));
+    return vnorm(vsub(T, p));
+  }
+  updateXbow(dt) {
+    const x = this.xbow, f = this.f, w = f.weapon; if (!x) return;
+    if (!w || w.dropped || !w.def.ranged) { x.state = 'empty'; return; }
+    x.t += dt;
+    if (x.state === 'reload') {
+      if (f.down) return; // nothing gets spanned on the ground
+      const rate = (0.4 + 0.6 * Math.min(this.limbUse('armL'), this.limbUse('armR'))) * (f.fatigueScale ?? 1);
+      x.prog += dt * rate;
+      if (x.prog >= w.def.ranged.reload) { x.state = 'loaded'; x.t = 0; f.events.push({ t: f.world.time, type: 'spanned', who: f.name, hidden: true }); }
+      return;
+    }
+    if (x.state !== 'aim') return;
+    const tg = x.target;
+    if (!tg || tg.out || f.down || !this.xbowReady2()) { this.lowerAim(); return; }
+    x.dir = this.aimDir();
+    // the eye along the stock: the shooter corrects for where the bow really points (the arms sag under its weight and
+    // the two hands pull on it), an integral correction on the pose's aim line
+    const ax = xbowNut(w).ax;
+    if (x.t > XB.raiseT * 0.6) { x.corr = vadd(x.corr ?? v3(), vscale(vsub(x.dir, ax), XB.corrK * dt)); const cl = vlen(x.corr); if (cl > XB.corrMax) x.corr = vscale(x.corr, XB.corrMax / cl); }
+    if (x.t < XB.raiseT) return;
+    const err = Math.acos(clamp(vdot(ax, x.dir), -1, 1));
+    x.err = err; x.on = err < XB.tol && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    if (x.on >= XB.holdT || x.t > XB.maxT) {
+      x.fire = true; x.state = 'reload'; x.prog = 0; x.t = 0; x.shots++; x.lastErr = err; x.firedAt = tg;
+      f.events.push({ t: f.world.time, type: 'loose', who: f.name, at: tg.name, err, aimT: x.t, hurried: x.on < XB.holdT, hidden: true });
+    }
+  }
+  // aiming, the hand turns the stock onto the aim line in the world (the wrist and fingers: in this body the stock would
+  // otherwise sit square to the forearm like a sword, and a shoulder-fired stock can't get there within the wrist's range)
+  driveXbow() {
+    const x = this.xbow, w = this.f.weapon; if (!x || !w || w.dropped || !w.grip) return;
+    if (x.state === 'aim' && x.dir && x.t > XB.raiseT * 0.5 && !this.f.down) {
+      const z = x.dir, y0 = qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters)
+      w.grip.targetWorld = qfromBasis(vcross(y, z), y, z);
+      w.grip.maxTorque = w.gripOpts.maxTorque * XB.gripK; w.grip.kp = XB.gripKp;
+      if (w.grip2) w.grip2.maxForce = XB.grip2F;
+    } else if (w.grip.targetWorld) { w.grip.targetWorld = null; w.grip.maxTorque = w.gripOpts.maxTorque; w.grip.kp = w.gripOpts.kp; if (w.grip2) w.grip2.maxForce = TWOHAND.maxForce; }
+  }
+  xbowReady2() { const w = this.f.weapon; return !!(w && !w.dropped && this.wh === 'R' && !this.armRuined('L') && !this.armRuined('R')); }
+  // a blow spoils the aim (flinch or worse) or the spanning (a stagger or fall starts it again, a flinch costs a little)
+  xbowHit(tier) {
+    const x = this.xbow; if (!x || tier === 'none' || tier === 'bump') return;
+    if (x.state === 'aim') { this.lowerAim(); this.aimSpoiled = (this.aimSpoiled ?? 0) + 1; }
+    if (x.state === 'reload') x.prog = tier === 'flinch' ? Math.max(0, x.prog - 1.5) : 0;
+  }
+  // the crossbow's keys: up at the shoulder on the aim line, or down at the feet while spanning
+  xbowKey(k, R, dt) {
+    const x = this.xbow, f = this.f; if (!f.weapon || f.weapon.dropped || this.wh !== 'R') return;
+    if (x.state === 'aim' && x.dir) {
+      const u = smooth(x.t / XB.raiseT), bL = qrot(qconj(R), vnorm(vadd(x.dir, x.corr ?? v3())));
+      k.h = vlerp(k.h, arr(XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
+    } else if (x.state === 'reload') {
+      const T = f.weapon.def.ranged.reload, u = smooth(Math.min(x.t / 0.4, (T - x.prog) / 0.4, 1));
+      const bob = 0.03 * Math.sin(x.prog * 2.2) * u; // hauling the string back: the body rocks over the bow
+      k.h = vlerp(k.h, vadd(arr(XB.reloadH), v3(0, bob, 0)), u); k.b = vnorm(vlerp(k.b, arr(XB.reloadB), u)); k.ln += XB.reloadLn * u; k.dp = (k.dp ?? 0) + (XB.reloadDp + bob) * u;
+    }
+  }
   // ---------------------------------------------------------------- actions (called by the brain)
   // (a parry that met his blade may turn straight into a riposte: the reaction loop, v0.7c)
-  canAct() { return !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
+  canAct() { return !this.xbowBusy() && !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
   ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
   startMove(name, target = null) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'];
@@ -364,6 +456,7 @@ export class Puppet {
   // recovery): the attacker whose blow was parried can still cover against the riposte. Not while the weapon is
   // knocked aside (that opening is what a beat or a strong parry buys).
   canParry() {
+    if (this.xbowBusy()) return false;
     if (this.canAct()) return true;
     const mv = this.move;
     if (this.switching || this.displaced > 0 || this.state !== 'stand' || this.stagger > 0 || this.settle > 0 || !mv || mv.parry || mv.name === 'knocked') return false;
@@ -443,6 +536,7 @@ export class Puppet {
     if (tier !== 'down' && mv && !mv.parry && mv.phase === 'windup' && J * (/arm|hand/.test(part) ? 0.6 : 1) > r.interruptJ) { this.rebase('hit'); this.spoiled = (this.spoiled ?? 0) + 1; }
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = r.flinchT; }
+    this.xbowHit(tier);
     this.lastTier = tier;
     return tier;
   }
@@ -478,7 +572,7 @@ export class Puppet {
   fall(why, hit = false) {
     if (this.f.down) return;
     const f = this.f;
-    f.down = true; this.state = 'down'; dropGrip2(f); this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
+    f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
@@ -512,6 +606,7 @@ export class Puppet {
     }
     this.updateSwitch(dt);
     this.updateGrip2();
+    this.updateXbow(dt);
     if (P6.anim.on && !this.anim) this.setAnim(true);
     // the meter refills after a quiet moment (slower on hurt legs or when tired); its top drops with leg wounds
     const S = P6.stab, legs = Math.min(this.limbUse('legL'), this.limbUse('legR'));
@@ -525,6 +620,7 @@ export class Puppet {
     const pose = this.buildPose(dt);
     this.drive(pose, dt);
     this.driveShield();
+    this.driveXbow();
     if (this.anim) { this.animateLegs(dt); this.trunkCheck(dt); }
     else { this.assist(dt, this.balance()); this.checkFall(dt); }
     this.measure(dt);
@@ -561,7 +657,7 @@ export class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -593,7 +689,7 @@ export class Puppet {
   fidget(dt) {
     const F = P6.fidget, H = 1.75; if (!F.on || !this.anim) return;
     const stepping = this.feet.L.step || this.feet.R.step;
-    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand' && !this.unsteady();
+    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand' && !this.unsteady() && !(this.xbow && this.xbow.state === 'aim');
     if (this.fg) { this.fg.t += dt; if (this.fg.t >= this.fg.T || !quiet) this.fg = null; }
     if (!quiet) { const k = Math.max(0, 1 - dt * F.fade); for (const s of ['L', 'R']) this.fOff[s] = vscale(this.fOff[s], k); return; }
     if (this.fg || this.time < this.fgNext) return;
@@ -695,6 +791,7 @@ export class Puppet {
       const s = mv.sample();
       k = { ...k, h: s.h, b: s.b, tw: s.tw, ln: s.ln + (st.lean ?? 0) * 0.5, dp: s.dp ?? 0 };
     }
+    if (this.xbow && !mv) this.xbowKey(k, R, dt);
     // weight shift: during a step the pelvis moves a little over the standing foot
     const stepping = ['L', 'R'].find((s) => this.feet[s].step);
     let shift = v3();
@@ -709,7 +806,7 @@ export class Puppet {
     const jInj = f.injury && f.injury.joint, legW = jInj ? Math.min(...['L', 'R'].map((sd) => Math.min(jInj['knee' + sd] ?? 1, jInj['hip' + sd] ?? 1))) : 1;
     const tall = P6.weakLeg.raise * clamp((1 - legW - 0.1) / 0.5, 0, 1);
     // alive while holding: bounce and weight shift fade in when nothing else moves the body
-    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping ? 1 : 0;
+    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping && !(this.xbow && this.xbow.state === 'aim') ? 1 : 0; // (v0.9c: a shooter holds still)
     this.life = (this.life ?? 0) + (idle - (this.life ?? 0)) * Math.min(1, dt * 3);
     const tl = this.time, bob = Sx.bob * Math.sin(2 * Math.PI * Sx.bobHz * tl) * this.life;
     const sh = Sx.shift * Math.sin(2 * Math.PI * Sx.shiftHz * tl + (this.f.name.length)) * this.life;
@@ -760,7 +857,7 @@ export class Puppet {
     // if its arm is ruined; while switching hands the off hand reaches for the handle
     const wh = this.wh, oh = wh === 'R' ? 'L' : 'R', m = wh === 'L' ? mirX : (v) => v;
     const blade = vnorm(qrot(R, m(k.b)));
-    const pole = vnorm(qrot(R, m(arr(g.pole))));
+    const pole = vnorm(qrot(R, m(k.pole ? k.pole : arr(g.pole))));
     const hands = {
       [wh]: { p: this.toW(m(k.h), R), blade, pole },
       [oh]: { p: this.toW(m(k.l), R), dir: qrot(R, vnorm(m(v3(-0.2, 0.3, 1)))), pole: vnorm(qrot(R, m(v3(0.7, -1, -0.2)))) },
@@ -777,7 +874,9 @@ export class Puppet {
       // (the hand goes to the real haft, which hangs and lags behind the pose: aiming at the pose's haft left it 20-30 cm off)
       const pw = f.weapon, ax = qrot(pw.bodies[0].q, Za);
       const lW = this.toW(arr(g.l), R);
-      const p = gripPoint2(pw, W2.slide ? lW : null);
+      // (v0.9c a crossbow: the left hand holds the fore-stock where the POSE puts it and carries its weight; following
+      // the real stock fed the stock's own droop back into the hand and the bow wandered 50-70 degrees off the aim)
+      const xa = this.xbow && this.xbow.state === 'aim' && this.xbow.dir, p = xa ? vadd(gripPoint(pw), vscale(this.xbow.dir, W2.at)) : f.weapon.def.ranged ? vadd(hands.R.p, vscale(hands.R.blade, W2.at)) : gripPoint2(pw, W2.slide ? lW : null);
       // (smoothed: the haft trembles and the hand needn't chase every tremble; the hand turns freely on the haft, so its
       // direction is the comfortable off-hand one, not the haft's: pointing it along a greatsword's grip twisted the arm)
       this.l2 = this.l2 ? vlerp(this.l2, p, Math.min(1, dt / TWOHAND.smoothT)) : p;
@@ -892,7 +991,7 @@ export class Puppet {
       j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
       // v0.9b the off hand on a two-handed haft follows the weapon (the weapon arm leads): a stiff second arm fought
       // the first through the haft and shook both
-      if (armSide === 'L' && f.weapon && f.weapon.grip2) j.motorScale *= TWOHAND.offTone;
+      if (armSide === 'L' && f.weapon && f.weapon.grip2) j.motorScale *= f.weapon.def.ranged ? XB.offTone : TWOHAND.offTone;
     }
   }
   // ---------------------------------------------------------------- the balance assist

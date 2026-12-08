@@ -15,6 +15,9 @@ export const GUARDS = {
   // low, right hand at the hip, point at his chest (the left hand is put on the haft at runtime)
   greatsword: { h: [-0.06, 1.1, 0.3], b: [0.12, 0.6, 0.79], l: [0.0, 1.0, 0.22], tw: 0.05, ln: 0.08, pole: [-0.6, -1, -0.2] },
   lance: { h: [0.0, 1.04, 0.06], b: [0.06, 0.16, 0.98], l: [0.05, 1.14, 0.5], tw: -0.3, ln: 0.08, pole: [-0.7, -1, -0.3] },
+  // v0.9c crossbow carried ready at the chest, nose up a little, left hand under the fore-stock (put there at runtime);
+  // the aim and spanning poses are built at runtime (src/v6/ranged.js XB)
+  crossbow: { h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], l: [0.05, 1.2, 0.5], tw: -0.2, ln: 0.06, pole: [-0.7, -1, -0.3] },
   none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
 };
 
@@ -160,6 +163,34 @@ export const MOVES = {
       ] },
   },
 };
+// v0.9c a crossbow in close is a club: an overhead smash with the bow end (both hands on it) and a ram with the nose
+moveCrossbow();
+function moveCrossbow() {
+  MOVES.crossbow = {
+    smash: { reach: 0.85, cost: 0.24, poise: 0.35, active: [0.36, 0.56], adv: [0.18, 0.5, 0.28], end: 1.25, target: 'head', alt: ['chest'],
+      keys: [
+        { t: 0.26, h: [-0.16, 1.5, 0.06], b: [0.2, 0.7, -0.68], tw: 0.1, ln: 0.0 },
+        { t: 0.38, h: [-0.08, 1.58, 0.22], b: [0.1, 0.95, -0.28], tw: 0.0, ln: 0.1 },
+        { t: 0.46, h: [-0.02, 1.32, 0.42], b: [0.1, 0.4, 0.91], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
+        { t: 0.56, h: [0.0, 1.05, 0.38], b: [0.15, -0.45, 0.88], tw: -0.2, ln: 0.25, dp: 0.05 },
+        { t: 0.92, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.1 },
+      ] },
+    ram: { reach: 0.8, cost: 0.16, poise: 0.3, active: [0.26, 0.46], adv: [0.12, 0.42, 0.3], end: 1.0, target: 'chest', alt: ['head'],
+      keys: [
+        { t: 0.18, h: [-0.12, 1.2, 0.08], b: [0.1, 0.25, 0.96], tw: -0.05, ln: 0.04 },
+        { t: 0.36, h: [-0.04, 1.3, 0.46], b: [0.05, 0.2, 0.98], tw: -0.25, ln: 0.22, dp: 0.05, aim: true },
+        { t: 0.46, h: [-0.04, 1.3, 0.46], b: [0.05, 0.2, 0.98], tw: -0.25, ln: 0.22, dp: 0.05 },
+        { t: 0.78, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.1 },
+      ] },
+    down: { reach: 0.9, cost: 0.18, poise: 0.3, active: [0.34, 0.58], end: 1.2, target: 'downChest', down: true,
+      keys: [
+        { t: 0.26, h: [-0.12, 1.55, 0.12], b: [0.15, 0.75, -0.64], tw: 0.05, ln: 0.05 },
+        { t: 0.46, h: [-0.04, 1.02, 0.42], b: [0.12, -0.6, 0.79], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.58, h: [-0.04, 1.0, 0.4], b: [0.12, -0.65, 0.75], tw: -0.1, ln: 0.45, dp: 0.15 },
+        { t: 0.95, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.12 },
+      ] },
+  };
+}
 // parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
 export const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it

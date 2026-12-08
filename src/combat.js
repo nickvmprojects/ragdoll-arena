@@ -60,13 +60,14 @@ export const WEAPONS = {
   // belt hook or goat's foot: 5-8 s); nut: where the bolt sits (m along the stock); spread: aim scatter (rad, 1 sigma).
   // Swung in close it is a club.
   crossbow: {
-    name: 'steel crossbow', short: 'crossbow', two: { at: 0.28 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head'], tip: 0,
-    ranged: { boltMass: 0.075, speed: 48, reload: 6, nut: 0.3, spread: 0.012 },
+    // (the butt reaches 0.26 m behind the trigger hand into the shoulder; the left hand 0.2 m in front of it)
+    name: 'steel crossbow', short: 'crossbow', two: { at: 0.2 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head', 'abdomen'], tip: 0,
+    ranged: { boltMass: 0.075, speed: 48, reload: 6, nut: 0.15, spread: 0.012 }, gripLim: 1.0, 
     parts: [
-      { part: 'stock', c: 0.18, hl: 0.3, r: 0.028, mass: 2.4, color: '#6e4b2e' },
-      { part: 'prod', c: 0.5, hl: 0.3, r: 0.015, mass: 1.1, color: '#8c9096', axis: [1, 0, 0] },
+      { part: 'stock', c: 0.08, hl: 0.34, r: 0.028, mass: 2.4, color: '#6e4b2e' },
+      { part: 'prod', c: 0.4, hl: 0.3, r: 0.015, mass: 1.1, color: '#8c9096', axis: [1, 0, 0] },
     ],
-    weld: 0.5, length: 0.55, sweet: 0.5,
+    weld: 0.4, length: 0.45, sweet: 0.4,
   },
 };
 // v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
@@ -161,7 +162,7 @@ export function makeWeapon(world, fighter, kind) {
   // the grip: hand muscles hold the weapon's orientation in the hand
   // a cone of about ±30° (WEAPON_SELF.gripLim rad): an impact can twist the weapon in the hand that far,
   // but the haft can't fold back toward the wielder (real fighters hold the wrist locked)
-  const gl = WEAPON_SELF.gripLim;
+  const gl = def.gripLim ?? WEAPON_SELF.gripLim;
   const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);

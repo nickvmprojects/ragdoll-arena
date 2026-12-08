@@ -29,7 +29,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
   <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.9b</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
@@ -847,6 +847,13 @@ const STANCES = {
     guard: { width: 0.26, stagger: 0.36, depth: 0.84, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.6, lean: 0.08 },
     braced: { width: 0.32, stagger: 0.36, depth: 0.82, rearWeight: 0.55, leadToe: 0.15, rearToe: 0.6, lean: 0.1 },
     mobile: { width: 0.24, stagger: 0.3, depth: 0.86, rearWeight: 0.5, leadToe: 0.1, rearToe: 0.55, lean: 0.07 },
+  },
+  // v0.9c crossbow: left foot forward, side-on to shoot, a tall easy stance
+  crossbow: {
+    lead: 'L',
+    guard: { width: 0.28, stagger: 0.3, depth: 0.86, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.6, lean: 0.05 },
+    braced: { width: 0.32, stagger: 0.32, depth: 0.84, rearWeight: 0.5, leadToe: 0.2, rearToe: 0.6, lean: 0.08 },
+    mobile: { width: 0.26, stagger: 0.28, depth: 0.87, rearWeight: 0.5, leadToe: 0.15, rearToe: 0.55, lean: 0.05 },
   },
   // unarmed (tests, or after losing the weapon): balanced boxing-like stance
   none: {
@@ -2632,6 +2639,20 @@ const WEAPONS = {
     ],
     weld: 1.73, length: 2.0, sweet: 1.9,
   },
+  // v0.9c a crossbow (steel-prod belt-and-claw type, ~3.5 kg): held at the shoulder, right hand at the trigger, left
+  // under the fore-stock. ranged: bolt mass (kg) and speed (m/s): 75 g at 48 m/s = 86 J; reload s (spanning with a
+  // belt hook or goat's foot: 5-8 s); nut: where the bolt sits (m along the stock); spread: aim scatter (rad, 1 sigma).
+  // Swung in close it is a club.
+  crossbow: {
+    // (the butt reaches 0.26 m behind the trigger hand into the shoulder; the left hand 0.2 m in front of it)
+    name: 'steel crossbow', short: 'crossbow', two: { at: 0.2 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head', 'abdomen'], tip: 0,
+    ranged: { boltMass: 0.075, speed: 48, reload: 6, nut: 0.15, spread: 0.012 }, gripLim: 1.0, 
+    parts: [
+      { part: 'stock', c: 0.08, hl: 0.34, r: 0.028, mass: 2.4, color: '#6e4b2e' },
+      { part: 'prod', c: 0.4, hl: 0.3, r: 0.015, mass: 1.1, color: '#8c9096', axis: [1, 0, 0] },
+    ],
+    weld: 0.4, length: 0.45, sweet: 0.4,
+  },
 };
 // v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
 // limited, so a hard blow or a fall tears it off and the hand takes the haft again when it can)
@@ -2702,7 +2723,7 @@ function makeWeapon(world, fighter, kind) {
   for (const p of def.parts) {
     const b = new Body({
       name: `${kind}-${p.part}`, mass: p.mass, group: hand.group, friction: 0.35,
-      shape: { type: 'capsule', r: p.r, hl: p.hl, axis: AXIS_Z },
+      shape: { type: 'capsule', r: p.r, hl: p.hl, axis: p.axis ? v3(...p.axis) : AXIS_Z },
       pos: vadd(hand.pos, vscale(axis, p.c)), q,
       userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
       angDamp: 0.02,
@@ -2725,7 +2746,7 @@ function makeWeapon(world, fighter, kind) {
   // the grip: hand muscles hold the weapon's orientation in the hand
   // a cone of about ±30° (WEAPON_SELF.gripLim rad): an impact can twist the weapon in the hand that far,
   // but the haft can't fold back toward the wielder (real fighters hold the wrist locked)
-  const gl = WEAPON_SELF.gripLim;
+  const gl = def.gripLim ?? WEAPON_SELF.gripLim;
   const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);
@@ -3847,6 +3868,8 @@ const FEATURES = {
   hand: { sharp: 0, area: 8, verb: 'punches', with: (w) => `his ${w}` },
   // v0.9a shield bashes: the board spreads the blow (a shove more than a blow); a buckler's boss is a steel fist
   shield: { sharp: 0, area: 60, verb: 'bashes', with: (w) => `his ${w}` },
+  // v0.9c a crossbow bolt (a square-headed point)
+  bolt: { sharp: 1, area: 0.12, point: true, verb: 'shoots', with: () => 'a crossbow bolt' },
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
@@ -3953,7 +3976,7 @@ const PHRASE = {
 };
 function describe(hit, F, effects, deflectedBy, stoppedBy, severed) {
   const a = hit.attacker, v = hit.victim, where = PART_NAMES[hit.struck.userData.part];
-  const weaponName = hit.striker.userData.weapon ? a.weapon.def.name : hit.striker.userData.shield ? a.shield.def.name : PART_NAMES[hit.striker.userData.part];
+  const weaponName = hit.striker.userData.bolt ? 'bolt' : hit.striker.userData.weapon ? a.weapon.def.name : hit.striker.userData.shield ? a.shield.def.name : PART_NAMES[hit.striker.userData.part];
   let s = hit.ground ? `${v.name} ${hit.speed > 4 ? 'slams' : 'falls on'} his ${where} ${hit.speed > 4 ? 'into' : 'on'} the ground` : `${a.name} ${F.verb} ${v.name} in the ${where} with ${F.with(weaponName)}`;
   if (deflectedBy && !effects.length) return hit.quiet ? null : `${s}, but the attack glances away from ${v.name}'s ${deflectedBy.name}!`;
   const armorOnly = effects.every((e) => e.layer.armor);
@@ -4423,7 +4446,7 @@ class Arena {
     const u = w.userData;
     if (u.kind === 'mace') return u.part === 'head' ? 'flanged head' : 'handle';
     if (u.part === 'hilt') return 'pommel';
-    if (u.part === 'shaft') return 'handle'; // v0.9b a lance's shaft
+    if (u.part === 'shaft' || u.part === 'stock' || u.part === 'prod') return 'handle'; // v0.9b a lance's shaft (v0.9c: the crossbow as a club)
     // which part of the blade: the point, the edge or the flat
     const axis = vnorm(qrot(w.q, v3(0, 0, 1)));
     const along = vdot(vsub(c.point, w.pos), axis);
@@ -4593,6 +4616,8 @@ class Renderer {
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
+    // v0.9c crossbow bolts in flight, stuck in bodies and boards, and lying on the ground
+    if (arena.bolts) for (const [p, q] of arena.bolts.drawList()) { const seg = [p, q, 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: '#d8ccaa' }); }
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     for (const it of items) {
@@ -4918,6 +4943,9 @@ const GUARDS = {
   // low, right hand at the hip, point at his chest (the left hand is put on the haft at runtime)
   greatsword: { h: [-0.06, 1.1, 0.3], b: [0.12, 0.6, 0.79], l: [0.0, 1.0, 0.22], tw: 0.05, ln: 0.08, pole: [-0.6, -1, -0.2] },
   lance: { h: [0.0, 1.04, 0.06], b: [0.06, 0.16, 0.98], l: [0.05, 1.14, 0.5], tw: -0.3, ln: 0.08, pole: [-0.7, -1, -0.3] },
+  // v0.9c crossbow carried ready at the chest, nose up a little, left hand under the fore-stock (put there at runtime);
+  // the aim and spanning poses are built at runtime (src/v6/ranged.js XB)
+  crossbow: { h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], l: [0.05, 1.2, 0.5], tw: -0.2, ln: 0.06, pole: [-0.7, -1, -0.3] },
   none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
 };
 
@@ -5063,6 +5091,34 @@ const MOVES = {
       ] },
   },
 };
+// v0.9c a crossbow in close is a club: an overhead smash with the bow end (both hands on it) and a ram with the nose
+moveCrossbow();
+function moveCrossbow() {
+  MOVES.crossbow = {
+    smash: { reach: 0.85, cost: 0.24, poise: 0.35, active: [0.36, 0.56], adv: [0.18, 0.5, 0.28], end: 1.25, target: 'head', alt: ['chest'],
+      keys: [
+        { t: 0.26, h: [-0.16, 1.5, 0.06], b: [0.2, 0.7, -0.68], tw: 0.1, ln: 0.0 },
+        { t: 0.38, h: [-0.08, 1.58, 0.22], b: [0.1, 0.95, -0.28], tw: 0.0, ln: 0.1 },
+        { t: 0.46, h: [-0.02, 1.32, 0.42], b: [0.1, 0.4, 0.91], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
+        { t: 0.56, h: [0.0, 1.05, 0.38], b: [0.15, -0.45, 0.88], tw: -0.2, ln: 0.25, dp: 0.05 },
+        { t: 0.92, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.1 },
+      ] },
+    ram: { reach: 0.8, cost: 0.16, poise: 0.3, active: [0.26, 0.46], adv: [0.12, 0.42, 0.3], end: 1.0, target: 'chest', alt: ['head'],
+      keys: [
+        { t: 0.18, h: [-0.12, 1.2, 0.08], b: [0.1, 0.25, 0.96], tw: -0.05, ln: 0.04 },
+        { t: 0.36, h: [-0.04, 1.3, 0.46], b: [0.05, 0.2, 0.98], tw: -0.25, ln: 0.22, dp: 0.05, aim: true },
+        { t: 0.46, h: [-0.04, 1.3, 0.46], b: [0.05, 0.2, 0.98], tw: -0.25, ln: 0.22, dp: 0.05 },
+        { t: 0.78, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.1 },
+      ] },
+    down: { reach: 0.9, cost: 0.18, poise: 0.3, active: [0.34, 0.58], end: 1.2, target: 'downChest', down: true,
+      keys: [
+        { t: 0.26, h: [-0.12, 1.55, 0.12], b: [0.15, 0.75, -0.64], tw: 0.05, ln: 0.05 },
+        { t: 0.46, h: [-0.04, 1.02, 0.42], b: [0.12, -0.6, 0.79], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.58, h: [-0.04, 1.0, 0.4], b: [0.12, -0.65, 0.75], tw: -0.1, ln: 0.45, dp: 0.15 },
+        { t: 0.95, h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], tw: -0.2, ln: 0.12 },
+      ] },
+  };
+}
 // parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
 const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
@@ -5201,6 +5257,159 @@ function wearShield(f, E, sharp) {
 __M.shieldQ = shieldQ; __M.SHIELDS = SHIELDS; __M.SH = SH; __M.makeShield = makeShield; __M.dropShield = dropShield; __M.wearShield = wearShield;
 }
 
+// ===== v6/ranged.js =====
+{
+// v0.9c crossbows (Nick, Dec 8: "especially crossbows"). A bolt at 48 m/s moves 0.2-0.4 m per step, more than a limb is
+// wide, so it is never a solver body (INTELLIGENCE §4u): each bolt is integrated by hand (gravity, a little drag) after
+// the world step, and the segment it travelled is tested against every body capsule and every shield plank; the
+// nearest hit wins. A hit on a body becomes a pending hit like a blow (src/v6/sim6.js settleHits: the bolt's own mass
+// and speed decide the energy, the layers decide the wound: plate turns it, mail and padding slow it, flesh doesn't).
+// A hit on a shield bites into the board (wood wear) and sticks there; steel rings it off. Bolts that went in stay
+// in the body and are drawn; spent bolts fall and lie on the ground.
+//
+// The shooter (src/v6/puppet.js xbow*): raises the crossbow to the shoulder, aims at his man's chest with lead for
+// his walk and holdover for the drop, and looses once the PHYSICAL stock has been on the aim line for a moment (a
+// shaken arm, a blow or a hurried shot misses); then spans it again, bow down at his feet, for ~6 s.
+const { closestSegSeg, v3, vadd, vsub, vscale, vdot, vlen, vnorm, vflat, qrot, qconj, clamp } = __M;
+const { wearShield } = __M;
+
+
+// aim: raiseT (s to bring it up), tol (rad: the stock within this of the aim line counts as on it), holdT (s on the
+// line before loosing), maxT (s: loose anyway), minD / maxD (m: shooting range), lineW (m: no ally this close to the
+// line of fire), leadK (share of his walk the shooter leads), drag (1/m), recoil (share of the bolt's momentum that
+// kicks the stock), reload pose and walking speed while spanning (slow), bolt life on the ground / in a body (s)
+const XB = {
+  raiseT: 0.45, tol: 0.035, steadyW: 1.0, holdT: 0.18, maxT: 2.2, minD: 2.5, maxD: 25, lineW: 0.6, leadK: 0.8, drag: 0.004, recoil: 0.3,
+  corrK: 2, corrMax: 0.6, gripK: 2, gripKp: 50, grip2F: 400, offTone: 0.6, slow: 0.5, groundLife: 20, stuckLife: 1e9, hitR: 0.004, closeD: 1.9, backOff: 6, backV: 0.7, rearGap: 4.5,
+  // root-frame keys (1.0-height rig): the guard carry, the aim (butt in the shoulder, cheek on the stock) and the
+  // spanning pose (nose down at the feet, bent over it)
+  aimH: [-0.15, 1.4, 0.36], aimPole: [-1, -0.2, 0], reloadH: [-0.05, 0.98, 0.34], reloadB: [0.0, -0.82, 0.57], reloadLn: 0.32, reloadDp: 0.07,
+};
+if (typeof process !== 'undefined' && process.env && process.env.XB) Object.assign(XB, JSON.parse(process.env.XB));
+const G = 9.81;
+let BOLT_ID = 0;
+
+// the nut (where the bolt sits) and the stock's axis, in the world
+function xbowNut(w) {
+  const b = w.bodies[0], ax = qrot(b.q, v3(0, 0, 1));
+  return { p: vadd(w.bodies[0].worldPoint(w.gripLb ?? v3(0, 0, 0)), vscale(ax, w.def.ranged.nut)), ax };
+}
+// a gaussian from the fighter's own rng (Box-Muller)
+function gauss(rng) { const u = Math.max(1e-9, rng()), v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+class Bolts {
+  constructor(arena) { this.A = arena; this.fly = []; this.stuck = []; this.stats = { shot: 0, hitBody: 0, hitShield: 0, ground: 0, wound: 0 }; }
+  // loose a bolt from f's crossbow along its physical stock (plus the spread), with the stock's own motion
+  fire(f, rng) {
+    const w = f.weapon, R = w.def.ranged, { p, ax } = xbowNut(w);
+    // scatter: two perpendicular deviations of spread (1 sigma)
+    const u = vnorm(Math.abs(ax.y) < 0.9 ? v3(-ax.z, 0, ax.x) : v3(1, 0, 0)), vv = vnorm(v3(ax.y * u.z - ax.z * u.y, ax.z * u.x - ax.x * u.z, ax.x * u.y - ax.y * u.x));
+    const dir = vnorm(vadd(ax, vadd(vscale(u, gauss(rng) * R.spread), vscale(vv, gauss(rng) * R.spread))));
+    const vel = vadd(vscale(dir, R.speed), vscale(w.bodies[0].vel, 0.5)); // (half the stock's own motion: the prod pushes against it)
+    const b = { id: ++BOLT_ID, p, v: vel, owner: f, team: f.team, age: 0, m: R.boltMass, live: true, target: f.puppet.xbow && f.puppet.xbow.target, from: p };
+    this.fly.push(b); this.stats.shot++;
+    // the stock kicks back a little
+    w.bodies[0].applyImpulse(vscale(dir, -R.boltMass * R.speed * XB.recoil), v3());
+    return b;
+  }
+  step(dt) {
+    const A = this.A, keep = [];
+    for (const b of this.fly) {
+      b.age += dt;
+      const sp = vlen(b.v);
+      b.v = vadd(b.v, v3(-b.v.x * XB.drag * sp * dt, (-G - b.v.y * XB.drag * sp) * dt, -b.v.z * XB.drag * sp * dt));
+      const p0 = b.p, p1 = vadd(p0, vscale(b.v, dt));
+      let best = null;
+      const test = (q0, q1, r, what) => {
+        const c = closestSegSeg(p0, p1, q0, q1);
+        if (c.d2 < (r + XB.hitR) ** 2 && (!best || c.s < best.s)) best = { s: c.s, c, what, q0, q1, r };
+      };
+      if (b.live) for (const f of A.fighters) {
+        if (f === b.owner && b.age < 0.3) continue;
+        // a quick reject: the segment's distance from his pelvis
+        const pc = closestSegSeg(p0, p1, f.body.parts.pelvis.pos, f.body.parts.pelvis.pos);
+        if (pc.d2 > 2.2 * 2.2) continue;
+        for (const pb of Object.values(f.body.parts)) { if (f.lost && f.lost.has(pb.userData.part)) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
+        if (f.shield) for (const [q0, q1, r] of f.shield.body.segments()) test(q0, q1, r, { f, body: f.shield.body, shield: true });
+      }
+      // the ground
+      if (p1.y <= 0 && (!best || (p0.y > 0 && p0.y / (p0.y - p1.y) < best.s))) best = { s: p0.y > 0 ? p0.y / (p0.y - p1.y) : 0, ground: true };
+      if (!best) { b.p = p1; if (b.age < 6) keep.push(b); continue; }
+      const at = vadd(p0, vscale(vsub(p1, p0), best.s));
+      if (best.ground) { this.stick(b, null, v3(at.x, 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
+      if (!b.live) { this.stick(b, null, v3(at.x, 0.01, at.z)); continue; } // a spent bolt just drops
+      const { f: victim, body, shield } = best.what;
+      if (shield) { this.onShield(b, victim, body, at); continue; }
+      this.onBody(b, victim, body, at, best);
+    }
+    this.fly = keep;
+    // stuck bolts go after a while (ground) or with a frozen corpse (never)
+    if (A.frame % 240 === 0) this.stuck = this.stuck.filter((s) => A.time - s.t < (s.body ? XB.stuckLife : XB.groundLife));
+  }
+  // a bolt that comes to rest: in a body or board (local frame), or lying on the ground
+  stick(b, body, at, dir = null) {
+    const d = vnorm(dir ?? b.v);
+    if (body) this.stuck.push({ body, lp: body.localPoint(at), ld: qrot(qconj(body.q), d), t: this.A.time });
+    else this.stuck.push({ body: null, p: at, d: vnorm(v3(d.x, 0, d.z)), t: this.A.time });
+  }
+  onShield(b, victim, board, at) {
+    const A = this.A, S = victim.shield.def, sp = vlen(vsub(b.v, board.pointVel(vsub(at, board.pos)))), E = 0.5 * b.m * sp * sp;
+    this.stats.hitShield++;
+    const wear = wearShield(victim, E, true);
+    const pp = victim.puppet; if (!victim.down) pp.push(b.m * sp, b.v);
+    const steel = S.mat === 'steel';
+    if (steel) { b.live = false; b.v = vscale(b.v, -0.15); b.p = at; this.fly.push(b); }
+    else this.stick(b, board, vadd(at, vscale(vnorm(b.v), 0.03)));
+    pp.boltsOnShield = (pp.boltsOnShield ?? 0) + 1;
+    A.emit({ type: 'boltShield', attacker: b.owner, victim, E, covered: !!pp.cover, dist: vlen(vflat(vsub(at, b.from))), text: `${b.owner.name}'s bolt ${steel ? 'rings off' : 'thuds into'} ${victim.name}'s ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
+  }
+  onBody(b, victim, body, at, best) {
+    const A = this.A;
+    const rv = vsub(b.v, body.pointVel(vsub(at, body.pos))), spd = vlen(rv);
+    // where the bolt meets the surface (bisect along its path for distance to the axis = radius) and the surface's
+    // normal there (from the axis out); the closest points of two crossing lines give no normal
+    const { q0, q1, r } = best, P0 = b.p, d = vsub(at, P0);
+    const dist = (u) => { const c = closestSegSeg(vadd(P0, vscale(d, u)), vadd(P0, vscale(d, u)), q0, q1); return Math.sqrt(c.d2); };
+    let lo = 0, hi = 1;
+    if (dist(0) > r) { for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; if (dist(mid) > r) lo = mid; else hi = mid; } }
+    const entry = vadd(P0, vscale(d, hi)), ce = closestSegSeg(entry, entry, q0, q1);
+    let n = vsub(entry, ce.c2); n = vlen(n) > 1e-5 ? vnorm(n) : vscale(vnorm(rv), -1);
+    at = entry;
+    const vn = Math.max(0, -vdot(rv, n)), vt = vlen(vsub(rv, vscale(n, -vn))), cos = clamp(vn / Math.max(spd, 1e-3), 0, 1);
+    // a glancing bolt carries less into the body (the effective speed falls with the angle; the tangential part slides)
+    const speed = spd * Math.sqrt(Math.max(cos, 0.3));
+    this.stats.hitBody++;
+    A.pending.set('bolt:' + b.id, { t0: A.time, attacker: b.owner, victim, striker: { userData: { bolt: true }, mass: b.m }, struck: body, feature: 'bolt', speed, slide: vt, point: at,
+      impulse: null, dir: vnorm(rv), bolt: b, boltMass: b.m, dist: vlen(vflat(vsub(at, b.from))) });
+    // it stays in if it got through the armour (decided when the hit settles), else it falls away: stick it now and
+    // let settleHits drop it (see boltSettled)
+    this.stick(b, body, vadd(at, vscale(vnorm(rv), 0.04)), rv);
+    b.stuck = this.stuck[this.stuck.length - 1];
+  }
+  // called by the arena once the hit is resolved: a bolt that didn't get through falls to the ground
+  boltSettled(h, r) {
+    const through = r && r.effects.some((e) => !e.layer.armor && ['through', 'tear', 'cutbone', 'tearOrgan'].includes(e.effect));
+    if (through) { this.stats.wound++; return; }
+    const s = h.bolt.stuck; if (!s) return;
+    const i = this.stuck.indexOf(s); if (i >= 0) this.stuck.splice(i, 1);
+    const at = s.body.worldPoint(s.lp);
+    this.fly.push({ ...h.bolt, p: at, v: vadd(vscale(vnorm(h.bolt.v), -3), v3(0, 1, 0)), live: false, age: 0 });
+  }
+  // world segments to draw: [tail, head] of every bolt in flight or stuck (0.38 m bolt; a stuck one shows its back part)
+  drawList() {
+    const out = [], L = 0.38;
+    for (const b of this.fly) { const d = vnorm(b.v); out.push([vsub(b.p, vscale(d, L)), b.p]); }
+    for (const s of this.stuck) {
+      if (s.body) { const p = s.body.worldPoint(s.lp), d = qrot(s.body.q, s.ld); out.push([vsub(p, vscale(d, L * 0.7)), p]); }
+      else out.push([vsub(s.p, vscale(s.d, L * 0.5)), vadd(s.p, vscale(s.d, L * 0.5))]);
+    }
+    return out;
+  }
+}
+
+__M.XB = XB; __M.xbowNut = xbowNut; __M.Bolts = Bolts;
+}
+
 // ===== v6/brain6.js =====
 {
 // v0.6 brain: picks moves from what it sees, like a Dark Souls enemy with a fencer's habits.
@@ -5210,11 +5419,12 @@ __M.shieldQ = shieldQ; __M.SHIELDS = SHIELDS; __M.SH = SH; __M.makeShield = make
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
 const { MOVES, TARGETS } = __M;
+const { XB } = __M;
 const { ARMOR_SETS } = __M;
 const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } = __M;
 
 // the opponent's weapon point (end of the last weapon body)
-function weaponTip(w) { const b = w.bodies[w.bodies.length - 1], s = b.shape; return vadd(b.pos, vscale(qrot(b.q, s.axis ?? v3(0, 0, 1)), s.hl ?? 0)); }
+function weaponTip(w) { const b = w.bodies[w.def.tip ?? w.bodies.length - 1], s = b.shape; return vadd(b.pos, vscale(qrot(b.q, s.axis ?? v3(0, 0, 1)), s.hl ?? 0)); }
 
 // v0.7c: an edge or point aims where his armour isn't (plate stops a sword; reference: armoured fencing goes for the
 // gaps). Weight of a blow at a part covered by plate; blunt weapons don't care.
@@ -5258,6 +5468,8 @@ const G6 = {
   lineW: 0.45, allyD: 1.3, allyK: 1.2, sideV: 0.6, flankD: 3.2, flankA: 0.9, flankV: 0.7, flankBack: 0.25, surroundA: 1.6, surroundV: 0.55, vMax: 1.5, farD: 3, farV: 1.1,
   // a man busy with someone else can't parry me: attack him more often, from closer in
   freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
+  // v0.9c closing speed under crossbows (m/s)
+  xbowV: 1.8,
 };
 if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
@@ -5271,13 +5483,84 @@ class Brain6 {
     this.cool -= dt; this.retreat -= dt;
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
     const f = this.f;
-    if (f.team == null || !f.arena) return this.fence();
+    this.coverCheck();
+    if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
     // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
     this.group();
     const v0 = f.puppet.wantV;
+    if (this.shoot()) return;
     this.fence();
     if (!f.down && !f.out && f.opponent) this.steer(v0);
+  }
+  // ---------------------------------------------------------------- v0.9c crossbows
+  foes() { const f = this.f; return f.arena && f.team != null ? f.arena.foesOf(f) : [f.opponent].filter((o) => o && !o.out); }
+  allies() { const f = this.f; return f.arena && f.team != null ? f.arena.alliesOf(f) : []; }
+  // a shield man raises the board toward a crossbowman who is aiming at him, unless a man in front of him is
+  // swinging at him (the board can't be in both places: that is the trade-off)
+  coverCheck() {
+    const f = this.f, pp = f.puppet; if (!pp.hasShield() || f.down) return;
+    let shooter = null;
+    for (const o of this.foes()) { const x = o.puppet.xbow; if (x && x.state === 'aim' && x.target === f && x.t > 0.1) { shooter = o; break; } }
+    if (!shooter) return;
+    const me = f.body.parts.pelvis.pos;
+    const pressed = this.foes().some((o) => o !== shooter && !o.down && o.puppet.move && !o.puppet.move.parry && o.puppet.move.foe === f && vlen(vflat(vsub(o.body.parts.pelvis.pos, me))) < 2.2);
+    if (pressed && this.rng() < 0.8) return;
+    pp.cover = { from: shooter, until: f.arena ? f.arena.time + 0.3 : f.world.time + 0.3 };
+    this.covers = (this.covers ?? 0) + 1;
+  }
+  // is the line from me to him clear of my own men (within XB.lineW of it)?
+  lineClear(o) {
+    const f = this.f, a = vflat(f.body.parts.chest.pos), b = vflat(o.body.parts.chest.pos), d = vsub(b, a), L = vlen(d); if (L < 1e-3) return true;
+    const u = vscale(d, 1 / L);
+    for (const al of this.allies()) {
+      if (al.down) continue;
+      const r = vsub(vflat(al.body.parts.chest.pos), a), along = vdot(r, u);
+      if (along > 0.3 && along < L - 0.3 && vlen(vsub(r, vscale(u, along))) < XB.lineW) return false;
+    }
+    return true;
+  }
+  // the crossbowman: shoot from range, back off while spanning, club in close. Returns true when it set the move.
+  shoot() {
+    const f = this.f, pp = f.puppet, x = pp.xbow;
+    if (!x || !f.weapon || f.weapon.dropped || !f.weapon.def.ranged || f.down || f.out || x.state === 'empty') return false;
+    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes();
+    if (!foes.length) { pp.lowerAim(); pp.wantV = v3(); return true; }
+    const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : v3(0, 0, 1) }; });
+    const standing = info.filter((i) => !i.o.down);
+    const near = (standing.length ? standing : info).reduce((a, b) => (b.d < a.d ? b : a));
+    const face = (i) => { pp.wantYaw = Math.atan2(i.dir.x, i.dir.z); f.opponent = i.o; };
+    // in close: lower the bow (a half-spanned bow is put aside) and fight with it as a club
+    if (near.d < XB.closeD && !near.o.down) { pp.lowerAim(); if (x.state === 'reload') x.state = 'unspanned'; this.shooting = false; return false; }
+    if (x.state === 'unspanned') x.state = 'reload';
+    if (x.state === 'reload') {
+      face(near);
+      // give ground from the nearest foe while spanning (slowly: the bow is at my feet), else stand and span
+      pp.wantV = near.d < XB.backOff && !near.o.down ? vscale(near.dir, -XB.backV) : v3();
+      this.spans = (this.spans ?? 0) + 1; return true;
+    }
+    if (x.state === 'aim') {
+      const tg = info.find((i) => i.o === x.target);
+      if (!tg || tg.d > XB.maxD + 2 || tg.d < XB.minD * 0.8 || !this.lineClear(tg.o)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
+      else { face(tg); pp.wantV = v3(); return true; }
+    }
+    // loaded: pick a mark (near, standing, with a clear line, not behind a shield facing me)
+    let best = null, bs = 1e9;
+    for (const i of info) {
+      if (i.d < XB.minD || i.d > XB.maxD) continue;
+      if (!this.lineClear(i.o)) continue;
+      const sh = i.o.shield && !i.o.shield.dropped && !i.o.down, facing = vdot(i.dir, v3(Math.sin(i.o.puppet.root.yaw), 0, Math.cos(i.o.puppet.root.yaw))) < -0.3;
+      const sc = i.d + (i.o.down ? 6 : 0) + (sh && facing ? 4 * (i.o.shield.def.blockP ?? 1) : 0) + (i.o === x.lastTarget ? -1 : 0);
+      if (sc < bs) { bs = sc; best = i; }
+    }
+    if (best && pp.canAct() && pp.startAim(best.o)) { face(best); pp.wantV = v3(); x.lastTarget = best.o; this.shooting = true; return true; }
+    if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
+    // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
+    face(near);
+    if (near.d > XB.maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
+    if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
+    // closer than minD but not yet in club range: back off to shooting range
+    pp.wantV = vscale(near.dir, -B6.walkV); return true;
   }
   // ---------------------------------------------------------------- v0.8 groups
   group() {
@@ -5346,8 +5629,10 @@ class Brain6 {
     }
     // far from the fight: close at a brisk walk
     if (dO > G6.farD && !opp.down) { const fw = vdot(v, dir); if (fw < G6.farV) v = vadd(v, vscale(dir, G6.farV - fw)); }
+    // v0.9c under crossbows: run in (no sense walking into bolts)
+    if (dO > G6.farD && !opp.down && A.foesOf(f).some((o) => o.puppet.xbow && o.puppet.xbow.state !== 'empty' && !o.down)) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir); if (fw < G6.xbowV) v = vadd(v, vscale(dir, G6.xbowV - fw)); this.charging = true; }
     v = vadd(v, add);
-    const L = vlen(v); if (L > G6.vMax) v = vscale(v, G6.vMax / L);
+    const L = vlen(v), vM = this.charging ? G6.xbowV : G6.vMax; this.charging = false; if (L > vM) v = vscale(v, vM / L);
     pp.wantV = v;
   }
   fence() {
@@ -5571,6 +5856,7 @@ const { MOVES, GUARDS, PARRY, TARGETS } = __M;
 const { stanceFor } = __M;
 const { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHAND } = __M;
 const { SHIELDS, SH, dropShield, shieldQ } = __M;
+const { XB, xbowNut } = __M;
 const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } = __M;
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -5622,7 +5908,7 @@ const P6 = {
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
   block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
-  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
   // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
@@ -5705,6 +5991,8 @@ class Puppet {
     this.fOff = { L: v3(), R: v3() }; this.fg = null; this.fgNext = 0.4; this.adjNext = 0.8; this.fgN = { sink: 0, heel: 0, pivot: 0, adjust: 0 };
     let sd = 0; for (const c of f.name) sd = (sd * 31 + c.charCodeAt(0)) >>> 0; this.rs = sd || 1;
     this.stepCount = 0;
+    // v0.9c a crossbow: loaded, aiming or spanning (src/v6/ranged.js)
+    this.xbow = f.weapon && f.weapon.def.ranged ? { state: 'loaded', t: 0, prog: 0, shots: 0 } : null;
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
   // v0.7c guard from Nick's sparring reference (REFERENCE_footage.md §12; H = stature ~1.75 hs): feet 0.35-0.6 H
@@ -5842,6 +6130,18 @@ class Puppet {
       hl = vadd(hl, v3(-0.05 * Math.max(0, k), 0, k));
       if (bs.t >= D.T) this.bash = null;
     }
+    // v0.9c a crossbowman is aiming at me: the board goes up between us (head and chest), its face toward him
+    const cv = this.cover;
+    this.coverW = clamp((this.coverW ?? 0) + dt * (cv && cv.until > this.time && !bk && !bs ? 1 : -1) / S.block.T, 0, 1);
+    if (this.coverW > 0 && cv && !cv.from.out) {
+      const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
+      const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs), C.z);
+      let hand = vsub(C, vscale(out, SH.grip));
+      const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
+      const u = smooth(this.coverW);
+      hl = vlerp(hl, this.toL(hand, R), u); n = vnorm(vlerp(n, vnorm(vadd(to, v3(0, 0.1, 0))), u));
+    }
     this.shieldN = n;
     return { p: this.toW(hl, R), dir: qrot(R, vnorm(arr(G.dir))), pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) };
   }
@@ -5907,9 +6207,86 @@ class Puppet {
       f.events.push({ t: f.world.time, type: 'switch', who: f.name, text: `${f.name} takes the ${w.def.short} in his ${sw.to === 'L' ? 'left' : 'right'} hand.`, cls: 'warn' });
     }
   }
+  // ---------------------------------------------------------------- v0.9c crossbow
+  xbowReady() { const x = this.xbow, w = this.f.weapon; return !!(x && x.state === 'loaded' && w && !w.dropped && w.def.ranged && this.wh === 'R' && !this.armRuined('L') && !this.armRuined('R')); }
+  xbowBusy() { const x = this.xbow; return !!(x && (x.state === 'aim' || x.state === 'reload') && this.f.weapon && !this.f.weapon.dropped); }
+  startAim(target) {
+    if (!this.xbowReady() || !this.canAct() || this.move || this.unsteady() || this.f.down) return null;
+    const x = this.xbow; x.state = 'aim'; x.t = 0; x.on = 0; x.target = target; x.corr = x.keepCorr ?? v3(); this.aims = (this.aims ?? 0) + 1;
+    return x;
+  }
+  lowerAim() { const x = this.xbow; if (x && x.state === 'aim') { x.state = 'loaded'; x.t = 0; } }
+  // where to point: his chest, led for his walk over the flight time, held over for the drop
+  aimDir() {
+    const x = this.xbow, w = this.f.weapon, tg = x.target, { p } = xbowNut(w), R = w.def.ranged;
+    const T0 = tg.down ? tg.body.parts.chest.pos : vadd(tg.body.parts.chest.pos, v3(0, 0.05, 0));
+    // (the flight time to where he will be: two passes; drag takes a few % off the bolt's speed)
+    const tv = vscale(vflat(tg.body.parts.pelvis.vel), XB.leadK);
+    let tof = vlen(vsub(T0, p)) / R.speed;
+    for (let k = 0; k < 2; k++) { const D = vlen(vsub(vadd(T0, vscale(tv, tof)), p)); tof = D / (R.speed * (1 - XB.drag * D / 2)); }
+    const T = vadd(vadd(T0, vscale(tv, tof)), v3(0, 0.5 * G * tof * tof, 0));
+    return vnorm(vsub(T, p));
+  }
+  updateXbow(dt) {
+    const x = this.xbow, f = this.f, w = f.weapon; if (!x) return;
+    if (!w || w.dropped || !w.def.ranged) { x.state = 'empty'; return; }
+    x.t += dt;
+    if (x.state === 'reload') {
+      if (f.down) return; // nothing gets spanned on the ground
+      const rate = (0.4 + 0.6 * Math.min(this.limbUse('armL'), this.limbUse('armR'))) * (f.fatigueScale ?? 1);
+      x.prog += dt * rate;
+      if (x.prog >= w.def.ranged.reload) { x.state = 'loaded'; x.t = 0; f.events.push({ t: f.world.time, type: 'spanned', who: f.name, hidden: true }); }
+      return;
+    }
+    if (x.state !== 'aim') return;
+    const tg = x.target;
+    if (!tg || tg.out || f.down || !this.xbowReady2()) { this.lowerAim(); return; }
+    x.dir = this.aimDir();
+    // the eye along the stock: the shooter corrects for where the bow really points (the arms sag under its weight and
+    // the two hands pull on it), an integral correction on the pose's aim line
+    const ax = xbowNut(w).ax;
+    if (x.t > XB.raiseT * 0.6) { x.corr = vadd(x.corr ?? v3(), vscale(vsub(x.dir, ax), XB.corrK * dt)); const cl = vlen(x.corr); if (cl > XB.corrMax) x.corr = vscale(x.corr, XB.corrMax / cl); }
+    if (x.t < XB.raiseT) return;
+    const err = Math.acos(clamp(vdot(ax, x.dir), -1, 1));
+    x.err = err; x.on = err < XB.tol && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    if (x.on >= XB.holdT || x.t > XB.maxT) {
+      x.fire = true; x.state = 'reload'; x.prog = 0; x.t = 0; x.shots++; x.lastErr = err; x.firedAt = tg;
+      f.events.push({ t: f.world.time, type: 'loose', who: f.name, at: tg.name, err, aimT: x.t, hurried: x.on < XB.holdT, hidden: true });
+    }
+  }
+  // aiming, the hand turns the stock onto the aim line in the world (the wrist and fingers: in this body the stock would
+  // otherwise sit square to the forearm like a sword, and a shoulder-fired stock can't get there within the wrist's range)
+  driveXbow() {
+    const x = this.xbow, w = this.f.weapon; if (!x || !w || w.dropped || !w.grip) return;
+    if (x.state === 'aim' && x.dir && x.t > XB.raiseT * 0.5 && !this.f.down) {
+      const z = x.dir, y0 = qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters)
+      w.grip.targetWorld = qfromBasis(vcross(y, z), y, z);
+      w.grip.maxTorque = w.gripOpts.maxTorque * XB.gripK; w.grip.kp = XB.gripKp;
+      if (w.grip2) w.grip2.maxForce = XB.grip2F;
+    } else if (w.grip.targetWorld) { w.grip.targetWorld = null; w.grip.maxTorque = w.gripOpts.maxTorque; w.grip.kp = w.gripOpts.kp; if (w.grip2) w.grip2.maxForce = TWOHAND.maxForce; }
+  }
+  xbowReady2() { const w = this.f.weapon; return !!(w && !w.dropped && this.wh === 'R' && !this.armRuined('L') && !this.armRuined('R')); }
+  // a blow spoils the aim (flinch or worse) or the spanning (a stagger or fall starts it again, a flinch costs a little)
+  xbowHit(tier) {
+    const x = this.xbow; if (!x || tier === 'none' || tier === 'bump') return;
+    if (x.state === 'aim') { this.lowerAim(); this.aimSpoiled = (this.aimSpoiled ?? 0) + 1; }
+    if (x.state === 'reload') x.prog = tier === 'flinch' ? Math.max(0, x.prog - 1.5) : 0;
+  }
+  // the crossbow's keys: up at the shoulder on the aim line, or down at the feet while spanning
+  xbowKey(k, R, dt) {
+    const x = this.xbow, f = this.f; if (!f.weapon || f.weapon.dropped || this.wh !== 'R') return;
+    if (x.state === 'aim' && x.dir) {
+      const u = smooth(x.t / XB.raiseT), bL = qrot(qconj(R), vnorm(vadd(x.dir, x.corr ?? v3())));
+      k.h = vlerp(k.h, arr(XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
+    } else if (x.state === 'reload') {
+      const T = f.weapon.def.ranged.reload, u = smooth(Math.min(x.t / 0.4, (T - x.prog) / 0.4, 1));
+      const bob = 0.03 * Math.sin(x.prog * 2.2) * u; // hauling the string back: the body rocks over the bow
+      k.h = vlerp(k.h, vadd(arr(XB.reloadH), v3(0, bob, 0)), u); k.b = vnorm(vlerp(k.b, arr(XB.reloadB), u)); k.ln += XB.reloadLn * u; k.dp = (k.dp ?? 0) + (XB.reloadDp + bob) * u;
+    }
+  }
   // ---------------------------------------------------------------- actions (called by the brain)
   // (a parry that met his blade may turn straight into a riposte: the reaction loop, v0.7c)
-  canAct() { return !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
+  canAct() { return !this.xbowBusy() && !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
   ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
   startMove(name, target = null) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'];
@@ -5925,6 +6302,7 @@ class Puppet {
   // recovery): the attacker whose blow was parried can still cover against the riposte. Not while the weapon is
   // knocked aside (that opening is what a beat or a strong parry buys).
   canParry() {
+    if (this.xbowBusy()) return false;
     if (this.canAct()) return true;
     const mv = this.move;
     if (this.switching || this.displaced > 0 || this.state !== 'stand' || this.stagger > 0 || this.settle > 0 || !mv || mv.parry || mv.name === 'knocked') return false;
@@ -6004,6 +6382,7 @@ class Puppet {
     if (tier !== 'down' && mv && !mv.parry && mv.phase === 'windup' && J * (/arm|hand/.test(part) ? 0.6 : 1) > r.interruptJ) { this.rebase('hit'); this.spoiled = (this.spoiled ?? 0) + 1; }
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = r.flinchT; }
+    this.xbowHit(tier);
     this.lastTier = tier;
     return tier;
   }
@@ -6039,7 +6418,7 @@ class Puppet {
   fall(why, hit = false) {
     if (this.f.down) return;
     const f = this.f;
-    f.down = true; this.state = 'down'; dropGrip2(f); this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
+    f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
@@ -6073,6 +6452,7 @@ class Puppet {
     }
     this.updateSwitch(dt);
     this.updateGrip2();
+    this.updateXbow(dt);
     if (P6.anim.on && !this.anim) this.setAnim(true);
     // the meter refills after a quiet moment (slower on hurt legs or when tired); its top drops with leg wounds
     const S = P6.stab, legs = Math.min(this.limbUse('legL'), this.limbUse('legR'));
@@ -6086,6 +6466,7 @@ class Puppet {
     const pose = this.buildPose(dt);
     this.drive(pose, dt);
     this.driveShield();
+    this.driveXbow();
     if (this.anim) { this.animateLegs(dt); this.trunkCheck(dt); }
     else { this.assist(dt, this.balance()); this.checkFall(dt); }
     this.measure(dt);
@@ -6122,7 +6503,7 @@ class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -6154,7 +6535,7 @@ class Puppet {
   fidget(dt) {
     const F = P6.fidget, H = 1.75; if (!F.on || !this.anim) return;
     const stepping = this.feet.L.step || this.feet.R.step;
-    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand' && !this.unsteady();
+    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand' && !this.unsteady() && !(this.xbow && this.xbow.state === 'aim');
     if (this.fg) { this.fg.t += dt; if (this.fg.t >= this.fg.T || !quiet) this.fg = null; }
     if (!quiet) { const k = Math.max(0, 1 - dt * F.fade); for (const s of ['L', 'R']) this.fOff[s] = vscale(this.fOff[s], k); return; }
     if (this.fg || this.time < this.fgNext) return;
@@ -6256,6 +6637,7 @@ class Puppet {
       const s = mv.sample();
       k = { ...k, h: s.h, b: s.b, tw: s.tw, ln: s.ln + (st.lean ?? 0) * 0.5, dp: s.dp ?? 0 };
     }
+    if (this.xbow && !mv) this.xbowKey(k, R, dt);
     // weight shift: during a step the pelvis moves a little over the standing foot
     const stepping = ['L', 'R'].find((s) => this.feet[s].step);
     let shift = v3();
@@ -6270,7 +6652,7 @@ class Puppet {
     const jInj = f.injury && f.injury.joint, legW = jInj ? Math.min(...['L', 'R'].map((sd) => Math.min(jInj['knee' + sd] ?? 1, jInj['hip' + sd] ?? 1))) : 1;
     const tall = P6.weakLeg.raise * clamp((1 - legW - 0.1) / 0.5, 0, 1);
     // alive while holding: bounce and weight shift fade in when nothing else moves the body
-    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping ? 1 : 0;
+    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping && !(this.xbow && this.xbow.state === 'aim') ? 1 : 0; // (v0.9c: a shooter holds still)
     this.life = (this.life ?? 0) + (idle - (this.life ?? 0)) * Math.min(1, dt * 3);
     const tl = this.time, bob = Sx.bob * Math.sin(2 * Math.PI * Sx.bobHz * tl) * this.life;
     const sh = Sx.shift * Math.sin(2 * Math.PI * Sx.shiftHz * tl + (this.f.name.length)) * this.life;
@@ -6321,7 +6703,7 @@ class Puppet {
     // if its arm is ruined; while switching hands the off hand reaches for the handle
     const wh = this.wh, oh = wh === 'R' ? 'L' : 'R', m = wh === 'L' ? mirX : (v) => v;
     const blade = vnorm(qrot(R, m(k.b)));
-    const pole = vnorm(qrot(R, m(arr(g.pole))));
+    const pole = vnorm(qrot(R, m(k.pole ? k.pole : arr(g.pole))));
     const hands = {
       [wh]: { p: this.toW(m(k.h), R), blade, pole },
       [oh]: { p: this.toW(m(k.l), R), dir: qrot(R, vnorm(m(v3(-0.2, 0.3, 1)))), pole: vnorm(qrot(R, m(v3(0.7, -1, -0.2)))) },
@@ -6338,7 +6720,9 @@ class Puppet {
       // (the hand goes to the real haft, which hangs and lags behind the pose: aiming at the pose's haft left it 20-30 cm off)
       const pw = f.weapon, ax = qrot(pw.bodies[0].q, Za);
       const lW = this.toW(arr(g.l), R);
-      const p = gripPoint2(pw, W2.slide ? lW : null);
+      // (v0.9c a crossbow: the left hand holds the fore-stock where the POSE puts it and carries its weight; following
+      // the real stock fed the stock's own droop back into the hand and the bow wandered 50-70 degrees off the aim)
+      const xa = this.xbow && this.xbow.state === 'aim' && this.xbow.dir, p = xa ? vadd(gripPoint(pw), vscale(this.xbow.dir, W2.at)) : f.weapon.def.ranged ? vadd(hands.R.p, vscale(hands.R.blade, W2.at)) : gripPoint2(pw, W2.slide ? lW : null);
       // (smoothed: the haft trembles and the hand needn't chase every tremble; the hand turns freely on the haft, so its
       // direction is the comfortable off-hand one, not the haft's: pointing it along a greatsword's grip twisted the arm)
       this.l2 = this.l2 ? vlerp(this.l2, p, Math.min(1, dt / TWOHAND.smoothT)) : p;
@@ -6453,7 +6837,7 @@ class Puppet {
       j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
       // v0.9b the off hand on a two-handed haft follows the weapon (the weapon arm leads): a stiff second arm fought
       // the first through the haft and shook both
-      if (armSide === 'L' && f.weapon && f.weapon.grip2) j.motorScale *= TWOHAND.offTone;
+      if (armSide === 'L' && f.weapon && f.weapon.grip2) j.motorScale *= f.weapon.def.ranged ? XB.offTone : TWOHAND.offTone;
     }
   }
   // ---------------------------------------------------------------- the balance assist
@@ -6646,6 +7030,7 @@ const { Puppet, P6 } = __M;
 const { RIG } = __M;
 const { Brain6 } = __M;
 const { makeShield, wearShield, SH } = __M;
+const { Bolts, XB } = __M;
 
 const DT6 = 1 / 240;
 let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
@@ -6665,12 +7050,19 @@ const KITS = {
   'mace+buckler': { ...K_MACE, shield: 'buckler' }, 'mace+round': { ...K_MACE, shield: 'round' }, 'mace+great': { ...K_MACE, shield: 'great' },
   // v0.9b two-handed (no shield): a greatsword in mail, a lance in a padded jacket and steel cap (spearmen were the light troops)
   greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
+  // v0.9c a crossbowman in a padded jacket and steel cap (stands behind his line: rear)
+  crossbow: { ...K_SWORD, weapon: 'crossbow', armor: 'padded', rear: true },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 const LINE_KITS = {
   plain: [[K_SWORD, K_MACE], [K_MACE, K_SWORD], [K_SWORD, K_MACE]],
   // v0.9b every kit so far in one line: lances behind the shields, greatswords on the wings
   mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
+  // v0.9c the same with two crossbowmen behind each line (6 in front + 2 behind)
+  mixedX: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'crossbow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'crossbow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'crossbow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
+  // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
+  xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
+  swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
 const TEAMS = [
@@ -6738,6 +7130,7 @@ class Arena6 {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
     this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.pendingBlock = new Map(); this.contacts = 0;
+    this.bolts = new Bolts(this);
   }
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
@@ -6750,16 +7143,20 @@ class Arena6 {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
       const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
-      const LK = opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      const LK = opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      // v0.9c rear kits (crossbows) stand XB.rearGap m behind their own line, spread along it
+      const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
+      const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
+      let iF = 0, iR = 0;
       for (let i = 0; i < n; i++) {
-        const kit = LK[i % LK.length], o = (i - (n - 1) / 2) * space;
+        const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
-          pos: v3(cx + o * rx + jit.x, 0, cz + o * rz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+          pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
-        f.team = t; f.arena = this; this.fighters.push(f);
+        f.team = t; f.arena = this; f.rear = rear; this.fighters.push(f);
       }
     }
     this.listen();
@@ -6936,19 +7333,21 @@ class Arena6 {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
+      if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       let tier = null;
       if (!h.ground) {
         // the reaction reads the blow's momentum, not the solver's whole 30 ms impulse (which also holds the
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
-        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
+        const mStr = h.bolt ? h.boltMass : h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
         // (a bash: the board's contact impulse undercounts the body leaning in behind it: its momentum, at most 3 m/s, counts)
-        h.Jr = h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        h.Jr = h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
-        const strikes = h.striker.userData.weapon || h.bash || /hand|foot/.test(h.striker.userData.part);
+        const strikes = h.striker.userData.weapon || h.bash || h.bolt || /hand|foot/.test(h.striker.userData.part);
         tier = strikes ? h.victim.puppet.onHit(h.Jr * (h.bash ? SH.bashHit : 1), h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
+        if (h.bolt) this.emit({ type: 'boltHit', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, tier, energy: r ? r.energy : 0, dist: h.dist, through: !!(r && r.effects.some((e) => !e.layer.armor)), hidden: true });
         if (h.bash) this.emit({ type: 'bashHit', attacker: h.attacker, victim: h.victim, Jr: h.Jr, tier, hidden: true });
         if (!strikes) { // a bump pushes both bodies (animated roots take it as velocity) and costs a little footing
           const vp = h.victim.puppet, ap = h.attacker.puppet;
@@ -6963,7 +7362,7 @@ class Arena6 {
       }
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
-        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
@@ -6986,13 +7385,16 @@ class Arena6 {
     if (this.onStep) this.onStep();
     this.separate();
     for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    // v0.9c a crossbow that was loosed this step
+    for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
     for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
     this.world.step(this.dt);
+    this.bolts.step(this.dt);
     this.measureBind();
     this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) updateInjury(f, this.dt, (e) => this.emit(e));
+    for (const f of this.fighters) { updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
     // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
     // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
     if (YIELD.on) for (const f of this.fighters) {
@@ -7081,6 +7483,12 @@ const SCENARIOS6 = {
   '5v5s': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'shields' }),
   // v0.9b every weapon: shields, lances, greatswords
   '6v6m': (seed) => new Arena6(seed, { teams: [6, 6], gap: 7, lineKits: 'mixed' }),
+  // v0.9c crossbows: the all-weapons fight with two crossbowmen behind each line; a range test (2 crossbowmen vs 3
+  // swordsmen walking in from 20 m)
+  '8v8x': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedX' }),
+  range: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']] }),
+  rangeS: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword+round', 'mace+great', 'sword+buckler']] }),
+  rangeP: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['mace']] }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
@@ -7121,7 +7529,7 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 
-let scenario = params.get('scenario') || '6v6m'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon)
+let scenario = params.get('scenario') || '8v8x'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };

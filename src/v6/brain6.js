@@ -5,6 +5,7 @@
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
 import { MOVES, TARGETS } from './moves.js';
+import { XB } from './ranged.js';
 import { ARMOR_SETS } from '../anatomy.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } from '../math.js';
 
@@ -53,6 +54,8 @@ export const G6 = {
   lineW: 0.45, allyD: 1.3, allyK: 1.2, sideV: 0.6, flankD: 3.2, flankA: 0.9, flankV: 0.7, flankBack: 0.25, surroundA: 1.6, surroundV: 0.55, vMax: 1.5, farD: 3, farV: 1.1,
   // a man busy with someone else can't parry me: attack him more often, from closer in
   freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
+  // v0.9c closing speed under crossbows (m/s)
+  xbowV: 1.8,
 };
 if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
@@ -66,13 +69,84 @@ export class Brain6 {
     this.cool -= dt; this.retreat -= dt;
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
     const f = this.f;
-    if (f.team == null || !f.arena) return this.fence();
+    this.coverCheck();
+    if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
     // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
     this.group();
     const v0 = f.puppet.wantV;
+    if (this.shoot()) return;
     this.fence();
     if (!f.down && !f.out && f.opponent) this.steer(v0);
+  }
+  // ---------------------------------------------------------------- v0.9c crossbows
+  foes() { const f = this.f; return f.arena && f.team != null ? f.arena.foesOf(f) : [f.opponent].filter((o) => o && !o.out); }
+  allies() { const f = this.f; return f.arena && f.team != null ? f.arena.alliesOf(f) : []; }
+  // a shield man raises the board toward a crossbowman who is aiming at him, unless a man in front of him is
+  // swinging at him (the board can't be in both places: that is the trade-off)
+  coverCheck() {
+    const f = this.f, pp = f.puppet; if (!pp.hasShield() || f.down) return;
+    let shooter = null;
+    for (const o of this.foes()) { const x = o.puppet.xbow; if (x && x.state === 'aim' && x.target === f && x.t > 0.1) { shooter = o; break; } }
+    if (!shooter) return;
+    const me = f.body.parts.pelvis.pos;
+    const pressed = this.foes().some((o) => o !== shooter && !o.down && o.puppet.move && !o.puppet.move.parry && o.puppet.move.foe === f && vlen(vflat(vsub(o.body.parts.pelvis.pos, me))) < 2.2);
+    if (pressed && this.rng() < 0.8) return;
+    pp.cover = { from: shooter, until: f.arena ? f.arena.time + 0.3 : f.world.time + 0.3 };
+    this.covers = (this.covers ?? 0) + 1;
+  }
+  // is the line from me to him clear of my own men (within XB.lineW of it)?
+  lineClear(o) {
+    const f = this.f, a = vflat(f.body.parts.chest.pos), b = vflat(o.body.parts.chest.pos), d = vsub(b, a), L = vlen(d); if (L < 1e-3) return true;
+    const u = vscale(d, 1 / L);
+    for (const al of this.allies()) {
+      if (al.down) continue;
+      const r = vsub(vflat(al.body.parts.chest.pos), a), along = vdot(r, u);
+      if (along > 0.3 && along < L - 0.3 && vlen(vsub(r, vscale(u, along))) < XB.lineW) return false;
+    }
+    return true;
+  }
+  // the crossbowman: shoot from range, back off while spanning, club in close. Returns true when it set the move.
+  shoot() {
+    const f = this.f, pp = f.puppet, x = pp.xbow;
+    if (!x || !f.weapon || f.weapon.dropped || !f.weapon.def.ranged || f.down || f.out || x.state === 'empty') return false;
+    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes();
+    if (!foes.length) { pp.lowerAim(); pp.wantV = v3(); return true; }
+    const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : v3(0, 0, 1) }; });
+    const standing = info.filter((i) => !i.o.down);
+    const near = (standing.length ? standing : info).reduce((a, b) => (b.d < a.d ? b : a));
+    const face = (i) => { pp.wantYaw = Math.atan2(i.dir.x, i.dir.z); f.opponent = i.o; };
+    // in close: lower the bow (a half-spanned bow is put aside) and fight with it as a club
+    if (near.d < XB.closeD && !near.o.down) { pp.lowerAim(); if (x.state === 'reload') x.state = 'unspanned'; this.shooting = false; return false; }
+    if (x.state === 'unspanned') x.state = 'reload';
+    if (x.state === 'reload') {
+      face(near);
+      // give ground from the nearest foe while spanning (slowly: the bow is at my feet), else stand and span
+      pp.wantV = near.d < XB.backOff && !near.o.down ? vscale(near.dir, -XB.backV) : v3();
+      this.spans = (this.spans ?? 0) + 1; return true;
+    }
+    if (x.state === 'aim') {
+      const tg = info.find((i) => i.o === x.target);
+      if (!tg || tg.d > XB.maxD + 2 || tg.d < XB.minD * 0.8 || !this.lineClear(tg.o)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
+      else { face(tg); pp.wantV = v3(); return true; }
+    }
+    // loaded: pick a mark (near, standing, with a clear line, not behind a shield facing me)
+    let best = null, bs = 1e9;
+    for (const i of info) {
+      if (i.d < XB.minD || i.d > XB.maxD) continue;
+      if (!this.lineClear(i.o)) continue;
+      const sh = i.o.shield && !i.o.shield.dropped && !i.o.down, facing = vdot(i.dir, v3(Math.sin(i.o.puppet.root.yaw), 0, Math.cos(i.o.puppet.root.yaw))) < -0.3;
+      const sc = i.d + (i.o.down ? 6 : 0) + (sh && facing ? 4 * (i.o.shield.def.blockP ?? 1) : 0) + (i.o === x.lastTarget ? -1 : 0);
+      if (sc < bs) { bs = sc; best = i; }
+    }
+    if (best && pp.canAct() && pp.startAim(best.o)) { face(best); pp.wantV = v3(); x.lastTarget = best.o; this.shooting = true; return true; }
+    if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
+    // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
+    face(near);
+    if (near.d > XB.maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
+    if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
+    // closer than minD but not yet in club range: back off to shooting range
+    pp.wantV = vscale(near.dir, -B6.walkV); return true;
   }
   // ---------------------------------------------------------------- v0.8 groups
   group() {
@@ -141,8 +215,10 @@ export class Brain6 {
     }
     // far from the fight: close at a brisk walk
     if (dO > G6.farD && !opp.down) { const fw = vdot(v, dir); if (fw < G6.farV) v = vadd(v, vscale(dir, G6.farV - fw)); }
+    // v0.9c under crossbows: run in (no sense walking into bolts)
+    if (dO > G6.farD && !opp.down && A.foesOf(f).some((o) => o.puppet.xbow && o.puppet.xbow.state !== 'empty' && !o.down)) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir); if (fw < G6.xbowV) v = vadd(v, vscale(dir, G6.xbowV - fw)); this.charging = true; }
     v = vadd(v, add);
-    const L = vlen(v); if (L > G6.vMax) v = vscale(v, G6.vMax / L);
+    const L = vlen(v), vM = this.charging ? G6.xbowV : G6.vMax; this.charging = false; if (L > vM) v = vscale(v, vM / L);
     pp.wantV = v;
   }
   fence() {

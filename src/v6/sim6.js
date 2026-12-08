@@ -12,6 +12,7 @@ import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6 } from './brain6.js';
 import { makeShield, wearShield, SH } from './shields.js';
+import { Bolts, XB } from './ranged.js';
 
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
@@ -31,12 +32,19 @@ export const KITS = {
   'mace+buckler': { ...K_MACE, shield: 'buckler' }, 'mace+round': { ...K_MACE, shield: 'round' }, 'mace+great': { ...K_MACE, shield: 'great' },
   // v0.9b two-handed (no shield): a greatsword in mail, a lance in a padded jacket and steel cap (spearmen were the light troops)
   greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
+  // v0.9c a crossbowman in a padded jacket and steel cap (stands behind his line: rear)
+  crossbow: { ...K_SWORD, weapon: 'crossbow', armor: 'padded', rear: true },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
   plain: [[K_SWORD, K_MACE], [K_MACE, K_SWORD], [K_SWORD, K_MACE]],
   // v0.9b every kit so far in one line: lances behind the shields, greatswords on the wings
   mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
+  // v0.9c the same with two crossbowmen behind each line (6 in front + 2 behind)
+  mixedX: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'crossbow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'crossbow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'crossbow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
+  // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
+  xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
+  swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
 export const TEAMS = [
@@ -104,6 +112,7 @@ export class Arena6 {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
     this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.pendingBlock = new Map(); this.contacts = 0;
+    this.bolts = new Bolts(this);
   }
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
@@ -116,16 +125,20 @@ export class Arena6 {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
       const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
-      const LK = opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      const LK = opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      // v0.9c rear kits (crossbows) stand XB.rearGap m behind their own line, spread along it
+      const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
+      const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
+      let iF = 0, iR = 0;
       for (let i = 0; i < n; i++) {
-        const kit = LK[i % LK.length], o = (i - (n - 1) / 2) * space;
+        const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
-          pos: v3(cx + o * rx + jit.x, 0, cz + o * rz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+          pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
-        f.team = t; f.arena = this; this.fighters.push(f);
+        f.team = t; f.arena = this; f.rear = rear; this.fighters.push(f);
       }
     }
     this.listen();
@@ -302,19 +315,21 @@ export class Arena6 {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
+      if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       let tier = null;
       if (!h.ground) {
         // the reaction reads the blow's momentum, not the solver's whole 30 ms impulse (which also holds the
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
-        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
+        const mStr = h.bolt ? h.boltMass : h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
         // (a bash: the board's contact impulse undercounts the body leaning in behind it: its momentum, at most 3 m/s, counts)
-        h.Jr = h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        h.Jr = h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
-        const strikes = h.striker.userData.weapon || h.bash || /hand|foot/.test(h.striker.userData.part);
+        const strikes = h.striker.userData.weapon || h.bash || h.bolt || /hand|foot/.test(h.striker.userData.part);
         tier = strikes ? h.victim.puppet.onHit(h.Jr * (h.bash ? SH.bashHit : 1), h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
+        if (h.bolt) this.emit({ type: 'boltHit', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, tier, energy: r ? r.energy : 0, dist: h.dist, through: !!(r && r.effects.some((e) => !e.layer.armor)), hidden: true });
         if (h.bash) this.emit({ type: 'bashHit', attacker: h.attacker, victim: h.victim, Jr: h.Jr, tier, hidden: true });
         if (!strikes) { // a bump pushes both bodies (animated roots take it as velocity) and costs a little footing
           const vp = h.victim.puppet, ap = h.attacker.puppet;
@@ -329,7 +344,7 @@ export class Arena6 {
       }
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
-        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
@@ -352,13 +367,16 @@ export class Arena6 {
     if (this.onStep) this.onStep();
     this.separate();
     for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    // v0.9c a crossbow that was loosed this step
+    for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
     for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
     this.world.step(this.dt);
+    this.bolts.step(this.dt);
     this.measureBind();
     this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) updateInjury(f, this.dt, (e) => this.emit(e));
+    for (const f of this.fighters) { updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
     // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
     // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
     if (YIELD.on) for (const f of this.fighters) {
@@ -447,6 +465,12 @@ export const SCENARIOS6 = {
   '5v5s': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'shields' }),
   // v0.9b every weapon: shields, lances, greatswords
   '6v6m': (seed) => new Arena6(seed, { teams: [6, 6], gap: 7, lineKits: 'mixed' }),
+  // v0.9c crossbows: the all-weapons fight with two crossbowmen behind each line; a range test (2 crossbowmen vs 3
+  // swordsmen walking in from 20 m)
+  '8v8x': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedX' }),
+  range: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']] }),
+  rangeS: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword+round', 'mace+great', 'sword+buckler']] }),
+  rangeP: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['mace']] }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
