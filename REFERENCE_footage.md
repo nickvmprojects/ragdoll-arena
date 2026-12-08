@@ -17,7 +17,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 8 | "Sword & Buckler Sparring, Malcolm vs Nick" (318 s, 360p; Academy of Historical Fencing) | Unarmored **arming sword and buckler** sparring in masks and jackets. Handheld camera, close and slightly oblique, **feet in frame almost all the time**, normal speed. | **Footwork detail** (§12) |
 | 9 | "How to Animate a Sword Fight: Full Creative Process" (15.6 min, 360p, with English subtitles; Winged Canvas) | A 2D animator blocks a sword sequence from *Crouching Tiger, Hidden Dragon* (film choreography, not sparring) and explains the method. | **Animation craft for steps** (§13) |
 | 10 | "Footwork for Sword Fighting and How to Practice it" (11 min; **auto-subtitles only, no video**) | A HEMA instructor explains stance and the main step types aloud. | **Step catalogue** (§14) |
-| 11 | `47212_1` and `_2` (about 5.4 min each, 480p, with Japanese auto-subtitles) | A Japanese swordsmanship teacher (Ittō-ryū lineage) handles a HEMA feder longsword for the first time, then tries it against a bokken in paired forms (kata) and freeplay. Feet are mostly hidden by the hakama. | **Blade-contact counterpoint, not footwork** (§15) |
+| 11 | `47212_1` to `_4` (about 14 min in total, 480p, with Japanese auto-subtitles) | A Japanese swordsmanship teacher (Ittō-ryū lineage) handles a HEMA feder longsword for the first time, then tries it against a bokken in paired forms (kata) and freeplay. Feet are mostly hidden by the hakama. | **Blade-contact counterpoint, not footwork** (§15) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -232,6 +232,8 @@ I read the Japanese auto-subtitles (which are rough) and looked at stills every 
 - **The crossguard gives much more stable blocks than a tsuba**, but it **gets in the way of the wrist** in a high shoulder chamber, and it snags on clothing.
 - His view of European blades: straight, double-edged, mostly **for thrusting into armour gaps**, and long and heavy enough that "**one hit is enough**".
 - Reach: he keeps remarking how far it reaches (blade about 85 cm or more).
+
+- **Parts 3 and 4** (the last 3.5 min) are talk and demonstration, with no exchanges. The burned-in captions confirm the points above: "receiving and winding parries can't be done, because the crossguard is in the way" (part 3, 0:00 to 0:09); European armour put "defence before mobility", so the sword is built for "one hit and it's over" (0:22 to 0:30); "because there's a ridge down the middle… the angle you meet it at" decides whether it slides off (0:35 to 0:48); and it's "a sword you'd rather not meet head-on" (0:52). Part 4 is the wrap-up and asks HEMA viewers how the crossguard is kept out of the way.
 
 **What this adds for the sim:** (a) for blade-on-blade contact, the **angle** decides it: oblique contact deflects along the blade, square contact transfers the beat (this fits the clash split by weapon momentum in v0.7); (b) a heavier weapon that is beaten aside should take **longer to recover** its line, which opens a window; (c) "beat with the flat, then thrust" is a good AI combo for the sword; (d) don't copy Japanese stances for these weapons.
 
