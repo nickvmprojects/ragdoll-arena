@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied eleven clips (clip 10 as subtitles only) (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied twelve clips (clip 10 as subtitles only) (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -18,6 +18,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 9 | "How to Animate a Sword Fight: Full Creative Process" (15.6 min, 360p, with English subtitles; Winged Canvas) | A 2D animator blocks a sword sequence from *Crouching Tiger, Hidden Dragon* (film choreography, not sparring) and explains the method. | **Animation craft for steps** (§13) |
 | 10 | "Footwork for Sword Fighting and How to Practice it" (11 min; **auto-subtitles only, no video**) | A HEMA instructor explains stance and the main step types aloud. | **Step catalogue** (§14) |
 | 11 | `47212_1` to `_4` (about 14 min in total, 480p, with Japanese auto-subtitles) | A Japanese swordsmanship teacher (Ittō-ryū lineage) handles a HEMA feder longsword for the first time, then tries it against a bokken in paired forms (kata) and freeplay. Feet are mostly hidden by the hakama. | **Blade-contact counterpoint, not footwork** (§15) |
+| 12 | "Brutal armored combat axe fight, full contact steel weapons" (234 s, 480p; Dallas, Texas) | Two men in full harness with one-handed axes (some two-handed use), several rounds, full contact. High corner camera, feet usually visible but small, with some cuts and pans. | **Armoured footwork, clinch, falls** (§16) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -237,6 +238,22 @@ I read the Japanese auto-subtitles (which are rough) and looked at stills every 
 
 **What this adds for the sim:** (a) for blade-on-blade contact, the **angle** decides it: oblique contact deflects along the blade, square contact transfers the beat (this fits the clash split by weapon momentum in v0.7); (b) a heavier weapon that is beaten aside should take **longer to recover** its line, which opens a window; (c) "beat with the flat, then thrust" is a good AI combo for the sword; (d) don't copy Japanese stances for these weapons.
 
+## 16. Clip 12: armoured axe duel, full contact (added Dec 8)
+
+Stills every 7.8 s for the whole clip, plus 5 fps windows at 64 to 72, 96 to 104, 120 to 128 and 184 to 192 s. The camera is high and far, so distances are ±25%. This is **full-intent contact**, unlike the sparring clips.
+
+**Armoured footwork is plainer than unarmoured HEMA**
+- **Stance is upright and short**: about **0.3 to 0.4 H** front to back, feet about shoulder width apart sideways, knees only slightly bent, and the trunk near vertical or leaning 10° forward. This matches clip 2 (§5) and is much shorter than §12's 0.45 to 0.6 H. **So stance length should depend on armour**: heavy harness gives a short, upright stance, and light or no armour gives a long, low one.
+- **The approach is a walk.** Closing from range is ordinary walking with heel strikes, **about 0.4 to 0.5 s per step** (67 to 70 s, 187 to 191 s). There's no advance-and-follow fencing step.
+- **Circling uses side steps and walking turns** (187 to 192 s): both fighters keep facing each other while stepping sideways about 0.1 to 0.2 H per step, every 0.4 to 0.5 s. There's no stillness: someone's feet are always moving.
+- **When striking or receiving a hard blow, the base widens** to about **0.5 to 0.6 H**, often more to the side than front to back (100.6 to 101.0 s). Swings are driven by hip and trunk rotation, with the back foot pivoting.
+
+**Fight rhythm**
+- Approach at walking pace (2 to 4 s), a short exchange of 2 to 3 blows in **about 1 s**, then **straight into the clinch** (120 to 128 s: approach 0 to 4.4 s, blows 4.4 to 5.4 s, clinch from 5.8 s). In the clinch the heads are together, the feet are wide and staggered, and they push and twist. This matches §1 and §8.
+- **Falls are common**: at least 4 to 5 in under 4 min (around 64 s, 2:12, 2:36, 3:38), coming out of the clinch or a wide stumble. At 64 to 66 s a fighter folds about 90° at the hips with his feet wide and staggers for about 2 s before recovering. That's the "stagger, then catch-step" behaviour of a stability meter that is low but not empty.
+
+**What this adds for the sim:** (a) scale stance length and depth with armour weight, using §12 for light or no armour and this section for full harness; (b) closing from far away should look like a walk (heel-strike gait, about 0.45 s per step), switching to fencing steps (§14) only near measure; (c) widen the base sideways during a committed swing or when bracing for a blow; (d) a stumble can last a couple of seconds with the trunk folded before the fighter recovers or goes down.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -264,3 +281,6 @@ I read the Japanese auto-subtitles (which are rough) and looked at stills every 
 - `docs/refs/animtut_blocking_keys.jpg`: clip 9, 2:00 to 6:50, every 10 s. The line-of-action notes, then the blocked keys with the planted feet marked (red arrows at about 4:50).
 - `docs/refs/jp_longsword_vs_bokken.jpg`: clip 11 part 1, 2:40 to 2:52 at 2.5 fps. The first exchanges of longsword vs bokken, with an upright, short stance and a small step with the cut.
 - `docs/refs/jp_longsword_overview.jpg`: clip 11 part 2, every 11 s. Paired forms and experiments with the flat.
+- `docs/refs/axe_approach_clinch.jpg`: clip 12, 120 to 128 s at 5 fps. A walking approach, a short exchange, then the clinch.
+- `docs/refs/axe_exchange_circling.jpg`: clip 12, 184 to 192 s at 5 fps. An exchange, separation, then both circle with side steps.
+- `docs/refs/axe_close_range_feet.jpg`: clip 12, 96 to 104 s at 5 fps. Close-range footwork and a widened base during swings.
