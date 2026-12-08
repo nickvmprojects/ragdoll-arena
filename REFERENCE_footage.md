@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied nine clips (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied ten clips (clip 10 as subtitles only) (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -16,6 +16,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 7 | "MACE ANIMATION SET (Unity Asset Store)" (280 s, 720p) | Game motion-capture or keyframed animations of a single character with no opponent: mace attacks (light, charged, running, jumping, dual), locomotion, hit reactions, death. | **Strike intent and hit-reaction shapes only** (§11) |
 | 8 | "Sword & Buckler Sparring, Malcolm vs Nick" (318 s, 360p; Academy of Historical Fencing) | Unarmored **arming sword and buckler** sparring in masks and jackets. Handheld camera, close and slightly oblique, **feet in frame almost all the time**, normal speed. | **Footwork detail** (§12) |
 | 9 | "How to Animate a Sword Fight: Full Creative Process" (15.6 min, 360p, with English subtitles; Winged Canvas) | A 2D animator blocks a sword sequence from *Crouching Tiger, Hidden Dragon* (film choreography, not sparring) and explains the method. | **Animation craft for steps** (§13) |
+| 10 | "Footwork for Sword Fighting and How to Practice it" (11 min; **auto-subtitles only, no video**) | A HEMA instructor explains stance and the main step types aloud. | **Step catalogue** (§14) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -192,6 +193,30 @@ Read from the subtitles plus stills every 4 to 10 s. The source is film choreogr
 - **Contrast holds with fast moves** (11:57 to 12:48). Guard and windup keys are held (3 in-betweens), and the swing in between is fast (2 in-betweens, with no extra poses drawn). The holds are what make the fast parts read. This fits the sim's loaded guard, with a quick delivery.
 
 **What this adds for the sim:** (a) foot pinning is the first thing to check if feet look like they skate; (b) tie the pelvis bob to each foot's contact, down and up phases rather than a free-running idle bob; (c) add a landing squash after hops and lunges; (d) keep the trunk leaning along the direction of travel during a step.
+
+## 14. Clip 10: footwork explained aloud (subtitles only, added Dec 8)
+
+I only had the auto-generated subtitles, so this is the instructor's own description, with no measurements. It works as a spec for which step types the sim needs.
+
+**Base stance** (0:58 to 2:25)
+- Start with the feet shoulder-width apart, then take one fairly long step back. The rear toes point out **about 45°** (more is fine, but never straight ahead). Sink into the stance with the **body upright**.
+- The **front toes point slightly outward** too, so the knee doesn't collapse inward. **Toes, knee and thigh stay in one line** on both legs.
+- **Weight on the balls of the feet**: the heels may touch the floor, but they carry little load. Neutral is **50/50 front and back**, shifting forward or back with the guard or technique.
+
+**Step catalogue**
+1. **Passing step** (2:25 to 4:25): the rear foot passes the front, like a controlled walk in a low stance. It's **driven by the hips**, which rotate to swing the leg through, rather than the leg reaching out alone. Afterward the **new rear foot turns out to 45°**. His preference is to step first and then pivot the foot, which gives "a little extra snap" and doesn't telegraph the step.
+2. **Advance and retreat** (4:25 to 5:25): **push off with the rear calf**, the front foot steps, then the rear foot follows ("one two"). Retreat is the mirror image. This is not a controlled fall like walking. The **upper body doesn't lurch**. It can be very fast.
+3. **Gathering step** (5:25 to 6:40): the **rear foot comes in first**, then the front foot goes forward. You can **change your mind mid-gather**: go sideways or abort. **Gather into a lunge** covers a lot of distance, then you return to a neutral stance.
+4. **Triangle step** (6:40 to 7:25): step out sideways or diagonally, the other foot follows, and **pivot on the heels to face the opponent again**. Used to circle around the opponent.
+5. **Crossing step** (7:25 to 8:15): the same as the triangle step, but the legs cross. It covers more ground and can go forward then pivot out. During the cross the fighter is **easier to push over or trip**, so do it fast.
+
+**Flow** (8:15 to 9:10): good footwork chains these together smoothly (pass, advance, triangle, gather, pass…). Half-steps and slight crosses are fine as long as balance holds.
+
+**Head level** (5:40 to 6:00): "don't straighten out in the middle of it… keep your head level, just bend the legs". **This conflicts with §13's contact-down-up bob.** §12 measured a 2 to 4% pelvis bob in real sparring, so use that: a small pelvis bob, with the legs absorbing most of it so the head stays nearly level. Don't use the animator's walk-cycle bob.
+
+**Hips** (9:55 to 10:40): drive passing steps by twisting the hips through the core, but **don't over-rotate**: the chest keeps facing the target during a cut.
+
+**What this adds for the sim:** (a) a concrete set of five step types, with which foot moves first in each; (b) a heel pivot after each step that re-faces the opponent and re-angles the rear foot to 45°; (c) steps can be aborted or redirected halfway; (d) the crossing step is a natural window for a higher knockdown chance; (e) keep the head nearly level during steps.
 
 ## Stills
 
