@@ -19,6 +19,15 @@ export const YIELD = { on: 1, T: 3 };
 export const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
+// v0.8 group fights: two sides, each alternating sword and mace kits (Urist's and Domas's), warm vs cool colours
+const K_SWORD = { weapon: 'sword', armor: 'mailPadded', stats: ROSTER[0].stats }, K_MACE = { weapon: 'mace', armor: 'leatherPlate', stats: ROSTER[1].stats };
+export const TEAMS = [
+  { name: 'the Dawn Company', kits: [K_SWORD, K_MACE], names: ['Urist', 'Kib', 'Mosus', 'Litast', 'Zon', 'Fikod', 'Rigoth', 'Ast'],
+    colors: ['#c9a36b', '#c48a5c', '#d0ae7a', '#b98256', '#cfa060', '#bf9670', '#d4b484', '#b47a4c'], force: ['#4cd964', '#ffd84a', '#ff9f40', '#ff6060', '#f0f080', '#a0ff70', '#ffb0d0', '#ffe0a0'] },
+  { name: 'the Iron Pact', kits: [K_MACE, K_SWORD], names: ['Domas', 'Olon', 'Vabok', 'Edem', 'Tosid', 'Sibrek', 'Lokum', 'Iden'],
+    colors: ['#8fa3b8', '#7f98ad', '#98b0c4', '#7290a8', '#8aa8b0', '#9aa0c0', '#7c9cb8', '#a0b4c8'], force: ['#4aa3ff', '#e060e0', '#40e0e0', '#9080ff', '#60c0ff', '#c080ff', '#80ffd0', '#a0c8ff'] },
+];
+
 export class Fighter6 {
   constructor(world, opts) {
     this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
@@ -45,6 +54,8 @@ export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
+    // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
+    if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
     const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
     for (let i = 0; i < count; i++) {
@@ -56,11 +67,36 @@ export class Arena6 {
         pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
+    this.listen();
+    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
+  }
+  listen() {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
     this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.contacts = 0;
-    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
+  // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
+  spawnTeams(opts) {
+    const [nA, nB] = opts.teams, gap = opts.gap ?? 4.5, space = opts.space ?? 1.7;
+    let gi = 0;
+    for (const [t, n] of [[0, nA], [1, nB]]) {
+      const T = TEAMS[t], z = t === 0 ? -gap / 2 : gap / 2, yaw = t === 0 ? 0 : Math.PI;
+      for (let i = 0; i < n; i++) {
+        const kit = T.kits[i % T.kits.length], x = (i - (n - 1) / 2) * space;
+        const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
+        const f = new Fighter6(this.world, {
+          name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
+          pos: v3(x + jit.x, 0, z + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+        });
+        f.team = t; f.arena = this; this.fighters.push(f);
+      }
+    }
+    this.listen();
+  }
+  teamName(t) { const n = TEAMS[t].name; return n[0].toUpperCase() + n.slice(1); }
+  foesOf(f) { return this.fighters.filter((o) => o !== f && o.team !== f.team && !o.out); }
+  alliesOf(f) { return this.fighters.filter((o) => o !== f && o.team === f.team && !o.out); }
   onImpact(c) {
     let A = c.a, B = c.b;
     const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
@@ -211,6 +247,15 @@ export class Arena6 {
         this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
       }
     }
+    // v0.8: a side with nobody left on his feet and fighting has lost
+    if (this.fighters[0] && this.fighters[0].arena === this && !this.over) for (const t of [0, 1]) {
+      if (this.fighters.filter((f) => f.team === t).every((f) => f.out)) {
+        this.over = { winner: 1 - t, t: this.time };
+        const up = this.fighters.filter((f) => f.team === 1 - t && !f.out).map((f) => f.name);
+        this.emit({ type: 'victory', team: 1 - t, text: `${this.teamName(1 - t)} win the field (${up.join(', ')} still standing).`, cls: 'sys' });
+        break;
+      }
+    }
     this.frame++;
     for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
   }
@@ -252,6 +297,11 @@ for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind',
 
 export const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
+  '2v1': (seed) => new Arena6(seed, { teams: [2, 1] }),
+  '2v2': (seed) => new Arena6(seed, { teams: [2, 2] }),
+  '3v3': (seed) => new Arena6(seed, { teams: [3, 3] }),
+  '5v5': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6 }),
+  '8v8': (seed) => new Arena6(seed, { teams: [8, 8], gap: 7 }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {

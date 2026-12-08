@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.7e</title>
+<title>Ragdoll Arena v0.8a</title>
 <meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -29,8 +29,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.7e</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="5v5">5 vs 5</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.8a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -370,6 +370,18 @@ class Joint {
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
 }
 
+// v0.8: allocation-light impulses for the joint solve (same arithmetic as Body.applyImpulse / applyAngImpulse)
+function angImp(B, lx, ly, lz) {
+  if (B.invMass === 0) return;
+  const m = B.invIw, w = B.angVel;
+  B.angVel = { x: w.x + (m[0] * lx + m[1] * ly + m[2] * lz), y: w.y + (m[3] * lx + m[4] * ly + m[5] * lz), z: w.z + (m[6] * lx + m[7] * ly + m[8] * lz) };
+}
+function imp(B, jx, jy, jz, r) {
+  if (B.invMass === 0) return;
+  const v = B.vel, im = B.invMass; B.vel = { x: v.x + jx * im, y: v.y + jy * im, z: v.z + jz * im };
+  const cx = r.y * jz - r.z * jy, cy = r.z * jx - r.x * jz, cz = r.x * jy - r.y * jx;
+  angImp(B, cx, cy, cz);
+}
 class World {
   constructor() {
     this.bodies = [];
@@ -483,11 +495,28 @@ class World {
     // body-body (different groups only), capsule core segments
     const n = bodies.length;
     const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.segment()));
+    // v0.8 (crowds): a box round each group (one fighter and his weapon); pairs from groups whose boxes are apart
+    // are skipped without looking at their bodies
+    const gb = new Map();
     for (let i = 0; i < n; i++) {
-      const A = bodies[i]; if (!segs[i]) continue;
-      for (let k = i + 1; k < n; k++) {
-        const B = bodies[k]; if (!segs[k]) continue;
-        if (A.group === B.group || A.noCollide.has(B) || B.noCollide.has(A)) continue;
+      const b = bodies[i]; if (!segs[i]) continue;
+      const e = b.extent + 0.15; let g = gb.get(b.group);
+      if (!g) gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, near: null });
+      if (b.pos.x - e < g.x0) g.x0 = b.pos.x - e; if (b.pos.x + e > g.x1) g.x1 = b.pos.x + e;
+      if (b.pos.y - e < g.y0) g.y0 = b.pos.y - e; if (b.pos.y + e > g.y1) g.y1 = b.pos.y + e;
+      if (b.pos.z - e < g.z0) g.z0 = b.pos.z - e; if (b.pos.z + e > g.z1) g.z1 = b.pos.z + e;
+    }
+    const near = (ga, gb_) => { if (ga === gb_) return false; const a = gb.get(ga), b = gb.get(gb_); return !!a && !!b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 && a.z0 <= b.z1 && b.z0 <= a.z1; };
+    const idx = new Map(); // group -> indices of its bodies
+    for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
+    const gs = [...idx.keys()];
+    const pairs = [];
+    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
+    pairs.sort((x, y) => x - y); // the order the full double loop had
+    for (const pk of pairs) {
+      const i = Math.floor(pk / 4096), k = pk % 4096;
+      { const A = bodies[i], B = bodies[k];
+        if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
@@ -607,43 +636,46 @@ class World {
     j.h = h;
   }
   solveJoint(j, h, it) {
-    const { a, b } = j;
+    // v0.8 (crowds): the same solve as before in scalar form (it was a third of a 5v5's CPU, mostly temporaries)
+    const a = j.a, b = j.b, aw = a.angVel, bw = b.angVel;
     // muscle motor (block solve, impulse magnitude limited by strength)
     {
-      const wrel = vsub(b.angVel, a.angVel);
-      const dv = vsub(j.wDes, wrel);
-      let d = mMulV(j.Kang, dv);
+      const K = j.Kang, wd = j.wDes;
+      const dx = wd.x - (bw.x - aw.x), dy = wd.y - (bw.y - aw.y), dz = wd.z - (bw.z - aw.z);
       const old = j.motorLambda;
-      let nl = vadd(old, d);
-      const L = vlen(nl);
-      if (L > j.motorMax) nl = vscale(nl, j.motorMax / L);
-      d = vsub(nl, old); j.motorLambda = nl;
-      a.applyAngImpulse(vscale(d, -1)); b.applyAngImpulse(d);
+      let nx = old.x + (K[0] * dx + K[1] * dy + K[2] * dz), ny = old.y + (K[3] * dx + K[4] * dy + K[5] * dz), nz = old.z + (K[6] * dx + K[7] * dy + K[8] * dz);
+      const L = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (L > j.motorMax) { const s = j.motorMax / L; nx *= s; ny *= s; nz *= s; }
+      j.motorLambda = { x: nx, y: ny, z: nz };
+      angImp(a, old.x - nx, old.y - ny, old.z - nz); angImp(b, nx - old.x, ny - old.y, nz - old.z);
     }
     // limits
     for (const r of j.limRows) {
-      const wrel = vsub(b.angVel, a.angVel);
-      const w = vdot(wrel, r.e);
+      const e = r.e, ba = b.angVel, aa = a.angVel;
+      const w = (ba.x - aa.x) * e.x + (ba.y - aa.y) * e.y + (ba.z - aa.z) * e.z;
       let d = (r.bias - w) * r.m;
       const old = j.limitLambda[r.k];
       let nl = old + d;
       nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
       d = nl - old; j.limitLambda[r.k] = nl;
-      const L = vscale(r.e, d);
-      a.applyAngImpulse(vscale(L, -1)); b.applyAngImpulse(L);
+      angImp(a, -e.x * d, -e.y * d, -e.z * d); angImp(b, e.x * d, e.y * d, e.z * d);
     }
     // point constraint (block)
     {
-      const vrel = vsub(b.pointVel(j.rB), a.pointVel(j.rA));
-      const bias = vscale(j.C, 0.25 / h);
-      let lam = mMulV(j.Kinv, vscale(vadd(vrel, bias), -1));
+      const rA = j.rA, rB = j.rB, av = a.vel, bv = b.vel, aa = a.angVel, ba = b.angVel, C = j.C, k = 0.25 / h, M = j.Kinv;
+      // vrel = (vB + wB x rB) - (vA + wA x rA), plus the position bias
+      const vx = bv.x + (ba.y * rB.z - ba.z * rB.y) - (av.x + (aa.y * rA.z - aa.z * rA.y)) + C.x * k;
+      const vy = bv.y + (ba.z * rB.x - ba.x * rB.z) - (av.y + (aa.z * rA.x - aa.x * rA.z)) + C.y * k;
+      const vz = bv.z + (ba.x * rB.y - ba.y * rB.x) - (av.z + (aa.x * rA.y - aa.y * rA.x)) + C.z * k;
+      let lx = -(M[0] * vx + M[1] * vy + M[2] * vz), ly = -(M[3] * vx + M[4] * vy + M[5] * vz), lz = -(M[6] * vx + M[7] * vy + M[8] * vz);
+      const jl = j.lambda;
       if (j.maxForce) {
         // a grip, not a weld: the hand holds at most maxForce (N); past that it slips
-        const nl = vadd(j.lambda, lam), L = vlen(nl), cap = j.maxForce * h;
-        if (L > cap) { lam = vsub(vscale(nl, cap / L), j.lambda); j.saturated = true; }
+        const nx = jl.x + lx, ny = jl.y + ly, nz = jl.z + lz, L = Math.sqrt(nx * nx + ny * ny + nz * nz), cap = j.maxForce * h;
+        if (L > cap) { const s = cap / L; lx = nx * s - jl.x; ly = ny * s - jl.y; lz = nz * s - jl.z; j.saturated = true; }
       }
-      j.lambda = vadd(j.lambda, lam);
-      a.applyImpulse(vscale(lam, -1), j.rA); b.applyImpulse(lam, j.rB);
+      j.lambda = { x: jl.x + lx, y: jl.y + ly, z: jl.z + lz };
+      imp(a, -lx, -ly, -lz, rA); imp(b, lx, ly, lz, rB);
     }
     if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h + (j.tauApplied || 0);
   }
@@ -4521,7 +4553,22 @@ class Renderer {
       ctx.globalAlpha = 1;
       // legend: who pushes in which colour
       ctx.font = '11px monospace'; let ly = ry + h - 8;
-      for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+      if (arena.fighters.length <= 4) for (const fi of [...arena.fighters].reverse()) { ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText('→ ' + fi.name + "'s force", rx + 6, ly); ly -= 14; }
+    }
+    // v0.8 groups: each fighter's name over his head (his force colour; dim once he is out), sides in the corner
+    if (arena.fighters.length > 2 && arena.fighters.some((f) => f.team != null)) {
+      ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      for (const fi of arena.fighters) {
+        const hp = fi.body.parts.head.pos, s = proj(v3(hp.x, hp.y + 0.28, hp.z)); if (!s) continue;
+        ctx.globalAlpha = fi.out ? 0.35 : 1; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(fi.name, s.x + 1, s.y + 1);
+        ctx.fillStyle = fi.forceColor || fi.color; ctx.fillText(fi.name, s.x, s.y);
+      }
+      ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.font = '11px monospace';
+      let ly = ry + h - 8;
+      for (const t of [1, 0]) {
+        const fs = arena.fighters.filter((f) => f.team === t), up = fs.filter((f) => !f.out).length;
+        ctx.fillStyle = fs[0] ? fs[0].color : '#aaa'; ctx.fillText(`${arena.teamName ? arena.teamName(t) : 'side ' + t}: ${up} of ${fs.length} standing`, rx + 6, ly); ly -= 14;
+      }
     }
     // debug overlay: capture point (red), support centre (green), goal (blue)
     if (this.showDebug || opts.debug) {
@@ -4604,7 +4651,8 @@ const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const PC = {}, JP = {}, JN = {};
 for (const d of PART_DEFS) PC[d.name] = v3(...d.c);
 for (const d of JOINT_DEFS) { JP[d.name] = v3(...d.p); JN[d.name] = d; }
-const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08, swivelStay: 0.25, swivelRate: 0.08, twistRate: 0.12 };
+const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08, swivelStay: 0.25, swivelRate: 0.08, twistRate: 0.12, searchEvery: 4 };
+if (typeof process !== 'undefined' && process.env && process.env.RIG) Object.assign(RIG, JSON.parse(process.env.RIG));
 const RIG_JOINTS = JOINT_DEFS.map((d) => d.name);
 const orth = (v, axis, fb) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-4 ? vnorm(r) : fb; };
 const basisYZ = (Yw, Zw) => qfromBasis(vcross(Yw, Zw), Yw, Zw);
@@ -4661,13 +4709,20 @@ class Rig {
       // (the swivel stays near last step's: jumping between elbow solutions jerks the arm and can trap it)
       let best = null;
       const last = (this.sw ??= {})[s] ?? 0;
-      for (const sw of [last, ...RIG.swivels]) {
+      // v0.8 (crowds): the full search runs every `searchEvery` solves; in between the elbow keeps walking toward the
+      // swivel last found (the arm moves at most swivelRate per solve anyway). This was 18% of a 5v5's CPU.
+      const k = (this.solveN ??= {})[s] = ((this.solveN[s] ?? -1) + 1) % RIG.searchEvery, tgt = (this.swT ??= {})[s];
+      if (k !== 0 && tgt != null) {
+        const sw = Math.abs(tgt - last) > RIG.swivelRate ? last + Math.sign(tgt - last) * RIG.swivelRate : tgt;
+        best = this.arm(s, S, hd.p, dirB, sw ? rotAbout(hd.pole, ax, sw) : hd.pole); best.sw = sw;
+      } else for (const sw of [last, ...RIG.swivels]) {
         const pole = sw ? rotAbout(hd.pole, ax, sw) : hd.pole;
         const r = this.arm(s, S, hd.p, dirB, pole);
         r.cost = r.over + RIG.swivelCost * Math.abs(sw) + RIG.swivelStay * Math.abs(sw - last);
         r.sw = sw;
         if (!best || r.cost < best.cost) best = r;
       }
+      this.swT[s] = k === 0 || tgt == null ? best.sw : tgt;
       // move toward the best swivel gradually (at most swivelRate rad per solve)
       if (Math.abs(best.sw - last) > RIG.swivelRate) {
         const sw = last + Math.sign(best.sw - last) * RIG.swivelRate;
@@ -4868,6 +4923,14 @@ const B6 = {
   margin: 0.15, minD: 0.75, pointGap: 0.35, entry: 0.25, entryV: 0.9, pointAvoid: 0.3, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
+// v0.8 group tunables: target choice (score ~ metres), perception, ally room, flanks, two-on-one
+const G6 = {
+  pick: 0.6, viewCos: -0.2, stick: 0.8, behindW: 1.2, crowdW: 0.9, threatW: 0.6, downW: 0.8,
+  lineW: 0.45, allyD: 1.3, allyK: 1.2, sideV: 0.6, flankD: 3.2, flankA: 0.9, flankV: 0.7, flankBack: 0.25, surroundA: 1.6, surroundV: 0.55, vMax: 1.5, farD: 3, farV: 1.1,
+  // a man busy with someone else can't parry me: attack him more often, from closer in
+  freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
+};
+if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
 class Brain6 {
   constructor(f, rng) {
@@ -4876,9 +4939,90 @@ class Brain6 {
   }
   moveSet() { return MOVES[this.f.weapon ? this.f.weapon.kind : 'none'] || {}; }
   think(dt) {
-    const f = this.f, pp = f.puppet, opp = f.opponent;
     this.cool -= dt; this.retreat -= dt;
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
+    const f = this.f;
+    if (f.team == null || !f.arena) return this.fence();
+    // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
+    // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
+    this.group();
+    const v0 = f.puppet.wantV;
+    this.fence();
+    if (!f.down && !f.out && f.opponent) this.steer(v0);
+  }
+  // ---------------------------------------------------------------- v0.8 groups
+  group() {
+    const f = this.f, A = f.arena, pp = f.puppet, now = A.time;
+    const foes = A.foesOf(f);
+    if (!foes.length || f.down || f.out) { if (!foes.length) f.opponent = null; this.blocked = null; return; }
+    const me = vflat(f.body.parts.pelvis.pos), fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw));
+    const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : fwd, cos: d > 1e-6 ? vdot(fwd, t) / d : 1 }; });
+    const mm = pp.move;
+    // a foe winding a blow at me: seen (in front of me, or the man I already watch) he is turned to and read
+    let threat = null, soon = 9;
+    for (const x of info) {
+      const m = x.o.puppet.move;
+      if (!m || m.parry || m.name === 'knocked' || m.phase === 'recover' || m.foe !== f || x.o.down) continue;
+      if (x.d > m.def.reach + (m.def.adv ? m.def.adv[2] : 0) + 0.4) continue;
+      if (x.o !== f.opponent && x.cos < G6.viewCos) { this.unseen = (this.unseen ?? 0) + (this.unseenId === m.id ? 0 : 1); this.unseenId = m.id; continue; }
+      const left = m.def.active[0] - m.t; if (left < soon) { soon = left; threat = x.o; }
+    }
+    if (threat && threat !== f.opponent && (!mm || mm.parry || mm.phase === 'recover')) {
+      f.opponent = threat; this.pickT = now; this.lastD = null; this.switches = (this.switches ?? 0) + 1; this.threatSwitch = (this.threatSwitch ?? 0) + 1;
+    } else if (!f.opponent || f.opponent.out || now - (this.pickT ?? -9) > G6.pick) {
+      // who to fight: near, in front of me, already mine, attacking me, not already taken by my allies, (a downed foe in reach)
+      const allies = A.alliesOf(f);
+      let best = null, bs = 1e9;
+      for (const x of info) {
+        const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
+        const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
+          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0);
+        if (sc < bs) { bs = sc; best = x.o; }
+      }
+      if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
+      f.opponent = best; this.pickT = now;
+    }
+    const opp = f.opponent; if (!opp) return;
+    const tx = info.find((x) => x.o === opp);
+    // an ally between me and my man: no blow (friendly fire), step round him
+    this.blocked = null;
+    for (const a of A.alliesOf(f)) {
+      if (a.down) continue;
+      const r = vsub(vflat(a.body.parts.pelvis.pos), me), along = vdot(r, tx.dir);
+      if (along > 0.15 && along < tx.d + 0.1 && vlen(vsub(r, vscale(tx.dir, along))) < G6.lineW) { this.blocked = a; break; }
+    }
+    // the nearest other foe on my flank (standing, near): step so he lines up behind my man
+    this.flank = null;
+    for (const x of info) if (x.o !== opp && !x.o.down && x.d < G6.flankD && vdot(x.dir, tx.dir) < Math.cos(G6.flankA) && (!this.flank || x.d < this.flank.d)) this.flank = x;
+  }
+  steer(v0) {
+    const f = this.f, pp = f.puppet, A = f.arena, opp = f.opponent, mm = pp.move;
+    if (this.voidT > 0 || (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover')) return;
+    const me = vflat(f.body.parts.pelvis.pos), toO = vsub(vflat(opp.body.parts.pelvis.pos), me), dO = vlen(toO), dir = dO > 1e-6 ? vscale(toO, 1 / dO) : v3(0, 0, 1), side = v3(dir.z, 0, -dir.x);
+    let v = pp.wantV, add = v3();
+    for (const a of A.alliesOf(f)) { // room for my allies
+      const r = vsub(me, vflat(a.body.parts.pelvis.pos)), d = vlen(r);
+      if (d < G6.allyD && d > 1e-3) add = vadd(add, vscale(r, G6.allyK * (G6.allyD - d) / d));
+      // two on one: spread round him (the man in front holds him, the other comes from the side)
+      if (a.opponent === opp && !a.down && !opp.down && dO < 3) {
+        const ra = vsub(vflat(a.body.parts.pelvis.pos), vflat(opp.body.parts.pelvis.pos));
+        const cosAt = vdot(vscale(toO, -1), ra) / Math.max(1e-3, dO * vlen(ra));
+        if (cosAt > Math.cos(G6.surroundA)) { const sg = vdot(side, vsub(vflat(a.body.parts.pelvis.pos), me)) > 0 ? -1 : 1; add = vadd(add, vscale(side, sg * G6.surroundV)); }
+      }
+    }
+    if (this.blocked) { const sg = vdot(side, vsub(vflat(this.blocked.body.parts.pelvis.pos), me)) > 0 ? -1 : 1; add = vadd(add, vscale(side, sg * G6.sideV)); }
+    if (this.flank) { // don't stand between two foes: step away from the flanker's side and give a little ground
+      const sg = vdot(side, this.flank.dir) > 0 ? -1 : 1, k = clamp((G6.flankD - this.flank.d) / 1.5, 0.3, 1);
+      add = vadd(add, vadd(vscale(side, sg * G6.flankV * k), vscale(dir, -G6.flankBack * k)));
+    }
+    // far from the fight: close at a brisk walk
+    if (dO > G6.farD && !opp.down) { const fw = vdot(v, dir); if (fw < G6.farV) v = vadd(v, vscale(dir, G6.farV - fw)); }
+    v = vadd(v, add);
+    const L = vlen(v); if (L > G6.vMax) v = vscale(v, G6.vMax / L);
+    pp.wantV = v;
+  }
+  fence() {
+    const f = this.f, pp = f.puppet, opp = f.opponent;
     if (!opp || f.down || f.out) { pp.wantV = v3(); return; }
     const me = vflat(f.body.parts.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
     const toward = vsub(them, me), d = vlen(toward), dir = vnorm(toward);
@@ -4906,7 +5050,7 @@ class Brain6 {
     if (opp.down) {
       const want = B6.downD;
       pp.wantV = d > want + 0.1 ? vscale(dir, B6.walkV * 0.8) : d < want - 0.15 ? vscale(dir, -0.4) : v3();
-      if (d < want + 0.2 && pp.canAct() && this.cool <= 0 && set.down) { if (pp.startMove('down')) { this.cool = 0.6; this.attacks++; } }
+      if (d < want + 0.2 && !this.blocked && pp.canAct() && this.cool <= 0 && set.down) { if (pp.startMove('down')) { this.cool = 0.6; this.attacks++; } }
       return;
     }
     // reading his wind-up (once per move, after a reaction time). v0.7d (Nick: "react to each other's stances to
@@ -4956,7 +5100,7 @@ class Brain6 {
     // the answer: after a parry that met his blade, after a void that made him miss, or while his weapon is knocked
     // aside by a clash, the quickest blow that reaches (with an entry step if needed) goes in at once
     const opening = opp.puppet.displaced > B6.openAt && opp.puppet.move && opp.puppet.move.name === 'knocked';
-    if (pp.ripostable() || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct()) || (opening && pp.canAct())) {
+    if (!this.blocked && (pp.ripostable() || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct()) || (opening && pp.canAct()))) {
       const was = pp.ripostable() ? 'parry' : opening ? 'open' : 'void';
       this.voidVs = null;
       if (this.rng() < (was === 'open' ? B6.openP : B6.riposteP)) {
@@ -4978,7 +5122,7 @@ class Brain6 {
     // v0.7d attack into his approach: the longer weapon thrusts as he steps into its reach (before his blow starts,
     // a stop-hit after it has started is too late: a mace lands 0.3 s after it starts, a thrust 0.26 s + travel)
     const closing = this.lastD != null ? (this.lastD - d) / B6.think : 0; this.lastD = d;
-    if (myReach > oppReach + 0.08 && set.thrust && !om && closing > B6.intoV && d <= set.thrust.reach + (set.thrust.adv ? set.thrust.adv[2] : 0) && d > oppReach - 0.1
+    if (!this.blocked && myReach > oppReach + 0.08 && set.thrust && !om && closing > B6.intoV && d <= set.thrust.reach + (set.thrust.adv ? set.thrust.adv[2] : 0) && d > oppReach - 0.1
       && pp.canAct() && this.cool <= 0 && pp.stamina > set.thrust.cost && this.rng() < B6.intoP) {
       if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
     }
@@ -4996,12 +5140,14 @@ class Brain6 {
     let choices = Object.entries(set).filter(([, m]) => !m.down && inRange(m) && pp.stamina > m.cost * 0.7);
     let entering = false;
     if (!choices.length && d > safeD - 0.1) { choices = Object.entries(set).filter(([, m]) => !m.down && entryOK(m) && pp.stamina > m.cost * 0.7); entering = choices.length > 0; }
-    if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
+    // v0.8: his attention is on someone else (he faces another man or is in a blow at him)
+    const free = f.arena && f.team != null && opp.opponent !== f && !opp.down;
+    if (choices.length && !this.blocked && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * (free ? G6.freeK : 1) * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
       const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0).w);
       let r = this.rng() * wts.reduce((a, b) => a + b, 0), ci = 0; while (ci < wts.length - 1 && r > wts[ci]) { r -= wts[ci]; ci++; }
       const [name, cm] = choices[ci];
       if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
-        this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
+        this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]) * (free ? G6.freeCool : 1); if (free) this.freeBlows = (this.freeBlows ?? 0) + 1;
         if (this.rng() < (myReach > oppReach + 0.08 ? B6.longRetreatP : B6.retreatP)) this.pendingRetreat = true;
         return;
       }
@@ -5017,6 +5163,7 @@ class Brain6 {
       return;
     }
     if (tip && pointFwd > 0.3) hold = Math.max(hold, safeD);
+    if (free) hold = Math.max(B6.minD, Math.min(hold, myReach - G6.freeIn)); // his point is on someone else: come in
     if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
     // circling in bursts: a quick lateral step, a pause (someone's feet are always moving)
     this.burst = (this.burst ?? 0) - B6.think;
@@ -5032,7 +5179,7 @@ class Brain6 {
   }
 }
 
-__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.pickTarget = pickTarget; __M.B6 = B6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.pickTarget = pickTarget; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -5299,6 +5446,7 @@ class Puppet {
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5 || (this.unsteady() && !def.down && !this.ripostable())) return null;
     this.stamina -= def.cost;
     this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
+    this.move.foe = f.opponent; // v0.8: the blow stays on the man it was started at, whoever the brain looks at next
     return this.move;
   }
   // v0.7d: a parry can also come out of the tail of my own blow (after it was met or landed, or late in its
@@ -5315,6 +5463,7 @@ class Puppet {
     this.stamina -= PARRY.cost;
     const def = { reach: 0, cost: PARRY.cost, poise: 0.3, active: [PARRY.t * 0.6, PARRY.hold], end: PARRY.end, keys: [] };
     this.move = new MoveRun('parry', def, this.currentKey(), { guardKey: this.guardKey(), parry: true });
+    this.move.foe = this.f.opponent;
     return this.move;
   }
   guardKey() { const g = this.guard(); return { h: arr(g.h), b: vnorm(arr(g.b)), tw: g.tw, ln: g.ln, dp: 0 }; }
@@ -5708,7 +5857,7 @@ class Puppet {
   }
   // the blow is re-aimed during the wind-up so the sweet spot meets the target (with a little lead)
   aim(mv) {
-    const f = this.f, opp = f.opponent; if (!opp || !f.weapon) return;
+    const f = this.f, opp = mv.foe ?? f.opponent; if (!opp || !f.weapon) return;
     const tp = this.targetPoint(opp, mv.def.target);
     const lead = Math.max(0, mv.aimKey.t - mv.t);
     const T = vadd(tp, vscale(vflat(opp.body.parts.pelvis.vel), lead));
@@ -5737,7 +5886,7 @@ class Puppet {
   }
   // a parry: put the middle of the blade across the line of the incoming weapon
   parryKeys(mv) {
-    const f = this.f, opp = f.opponent, R = this.R();
+    const f = this.f, opp = mv.foe ?? f.opponent, R = this.R();
     if (!opp || !opp.weapon || !f.weapon) return;
     const om = opp.puppet.move;
     if (P6.block.on && om && !om.parry && om.def.target && om.phase !== 'recover') {
@@ -6007,6 +6156,15 @@ const YIELD = { on: 1, T: 3 };
 const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
+// v0.8 group fights: two sides, each alternating sword and mace kits (Urist's and Domas's), warm vs cool colours
+const K_SWORD = { weapon: 'sword', armor: 'mailPadded', stats: ROSTER[0].stats }, K_MACE = { weapon: 'mace', armor: 'leatherPlate', stats: ROSTER[1].stats };
+const TEAMS = [
+  { name: 'the Dawn Company', kits: [K_SWORD, K_MACE], names: ['Urist', 'Kib', 'Mosus', 'Litast', 'Zon', 'Fikod', 'Rigoth', 'Ast'],
+    colors: ['#c9a36b', '#c48a5c', '#d0ae7a', '#b98256', '#cfa060', '#bf9670', '#d4b484', '#b47a4c'], force: ['#4cd964', '#ffd84a', '#ff9f40', '#ff6060', '#f0f080', '#a0ff70', '#ffb0d0', '#ffe0a0'] },
+  { name: 'the Iron Pact', kits: [K_MACE, K_SWORD], names: ['Domas', 'Olon', 'Vabok', 'Edem', 'Tosid', 'Sibrek', 'Lokum', 'Iden'],
+    colors: ['#8fa3b8', '#7f98ad', '#98b0c4', '#7290a8', '#8aa8b0', '#9aa0c0', '#7c9cb8', '#a0b4c8'], force: ['#4aa3ff', '#e060e0', '#40e0e0', '#9080ff', '#60c0ff', '#c080ff', '#80ffd0', '#a0c8ff'] },
+];
+
 class Fighter6 {
   constructor(world, opts) {
     this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
@@ -6033,6 +6191,8 @@ class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
+    // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
+    if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
     const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
     for (let i = 0; i < count; i++) {
@@ -6044,11 +6204,36 @@ class Arena6 {
         pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
+    this.listen();
+    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
+  }
+  listen() {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
     this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.contacts = 0;
-    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
+  // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
+  spawnTeams(opts) {
+    const [nA, nB] = opts.teams, gap = opts.gap ?? 4.5, space = opts.space ?? 1.7;
+    let gi = 0;
+    for (const [t, n] of [[0, nA], [1, nB]]) {
+      const T = TEAMS[t], z = t === 0 ? -gap / 2 : gap / 2, yaw = t === 0 ? 0 : Math.PI;
+      for (let i = 0; i < n; i++) {
+        const kit = T.kits[i % T.kits.length], x = (i - (n - 1) / 2) * space;
+        const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
+        const f = new Fighter6(this.world, {
+          name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
+          pos: v3(x + jit.x, 0, z + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+        });
+        f.team = t; f.arena = this; this.fighters.push(f);
+      }
+    }
+    this.listen();
+  }
+  teamName(t) { const n = TEAMS[t].name; return n[0].toUpperCase() + n.slice(1); }
+  foesOf(f) { return this.fighters.filter((o) => o !== f && o.team !== f.team && !o.out); }
+  alliesOf(f) { return this.fighters.filter((o) => o !== f && o.team === f.team && !o.out); }
   onImpact(c) {
     let A = c.a, B = c.b;
     const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
@@ -6199,6 +6384,15 @@ class Arena6 {
         this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
       }
     }
+    // v0.8: a side with nobody left on his feet and fighting has lost
+    if (this.fighters[0] && this.fighters[0].arena === this && !this.over) for (const t of [0, 1]) {
+      if (this.fighters.filter((f) => f.team === t).every((f) => f.out)) {
+        this.over = { winner: 1 - t, t: this.time };
+        const up = this.fighters.filter((f) => f.team === 1 - t && !f.out).map((f) => f.name);
+        this.emit({ type: 'victory', team: 1 - t, text: `${this.teamName(1 - t)} win the field (${up.join(', ')} still standing).`, cls: 'sys' });
+        break;
+      }
+    }
     this.frame++;
     for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
   }
@@ -6240,6 +6434,11 @@ for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind',
 
 const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
+  '2v1': (seed) => new Arena6(seed, { teams: [2, 1] }),
+  '2v2': (seed) => new Arena6(seed, { teams: [2, 2] }),
+  '3v3': (seed) => new Arena6(seed, { teams: [3, 3] }),
+  '5v5': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6 }),
+  '8v8': (seed) => new Arena6(seed, { teams: [8, 8], gap: 7 }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {
@@ -6256,7 +6455,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
@@ -6279,6 +6478,7 @@ renderer.showForces = params.get('forces') !== '0'; // force arrows on by defaul
 let scenario = params.get('scenario') || 'duel';
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
+const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 
 function setCam(name) {
   const c = renderer.cam;
@@ -6291,6 +6491,10 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; // for automated checks
+  // v0.8: force arrows crowd a group fight: off there unless asked for
+  renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
+  document.getElementById('frc').classList.toggle('off', !renderer.showForces);
+  perf.t0 = 0; perf.real = 0; perf.sim = 0;
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
@@ -6395,7 +6599,7 @@ if (params.get('sheet')) {
   start(seed);
   let last = performance.now();
   const loop = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     if (!paused) {
       acc += dt * speed;
       let n = 0;
@@ -6409,7 +6613,10 @@ if (params.get('sheet')) {
     }
     renderer.follow(arena, dt);
     renderer.draw(arena);
-    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
+    perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
+    if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }
+    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
     bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
     requestAnimationFrame(loop);
   };
