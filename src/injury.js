@@ -18,12 +18,15 @@ export const Injury = {
     on: true,
     // muscle strength left in a part, by the worst state of its muscle / bone
     muscle: { ok: 1, bruised: 0.85, torn: 0.55, cut: 0.3 },
+    // v0.7e: hands and forearms are mostly tendon: a cut into them cripples the grip and wrist more
+    muscleHand: { torn: 0.35, cut: 0.1 },
     bone: { ok: 1, bruised: 0.9, broken: 0.12 },
     ribs: 0.7,          // broken ribs: it hurts to twist and breathe, but the arms still work
     painPer: 0.025,     // global strength lost per point of pain ...
     painCap: 0.3,       // ... at most
     // bleeding, fraction of blood volume per second, by layer and state
-    bleed: { skin: { cut: 0.0004, torn: 0.0001 }, fat: { cut: 0.0004 }, muscle: { cut: 0.0025, torn: 0.0008 } },
+    // v0.7e: deep cuts bleed faster (a cut through a thigh muscle: weak in ~15 s, out in ~40 s)
+    bleed: { skin: { cut: 0.0006, torn: 0.0002 }, fat: { cut: 0.0006 }, muscle: { cut: 0.005, torn: 0.0018 } },
     organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01 },
     severedBleed: 0.02,
     bigLimb: 2.0,       // thighs and upper arms bleed this much more (big vessels)
@@ -57,7 +60,7 @@ function partFactor(key, p) {
   let f = 1;
   for (const l of p.layers) {
     if (l.armor) continue;
-    if (l.mat === 'muscle') f = Math.min(f, K.muscle[l.state] ?? 1);
+    if (l.mat === 'muscle') f = Math.min(f, (/^(hand|forearm)/.test(key) && K.muscleHand[l.state]) || (K.muscle[l.state] ?? 1));
     else if (l.mat === 'bone') f = Math.min(f, l.name === 'ribs' && l.state === 'broken' ? K.ribs : (K.bone[l.state] ?? 1));
   }
   return f;

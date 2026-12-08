@@ -513,3 +513,6 @@ Half of the falls happen with no attack at all, during approach footwork.
 - A probe aggregator that concats arrays must tolerate a worker that never created the array (par_v6.sh crashed
   once no fall happened in one worker).
 - Don't start a background batch and then edit the sources: later workers load the edited code.
+- (4s, v0.7e) "Use the range" needs measuring (v6_range.mjs): the swordsman was in a move 72% of the time the mace
+  was close, so a give-ground rule that only ran while idle did nothing. Footwork rules must also run in recoveries.
+- (4s, v0.7e) Nick: don't balance the 1v1 by win rate (not representative of battles). Fix mechanics, report wins only.

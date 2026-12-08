@@ -15,6 +15,7 @@ import { Brain6 } from './brain6.js';
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
+export const YIELD = { on: 1, T: 3 };
 export const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
@@ -198,6 +199,18 @@ export class Arena6 {
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
+    // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
+    // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
+    if (YIELD.on) for (const f of this.fighters) {
+      if (f.out) continue;
+      const pp = f.puppet, noArms = (!f.weapon || f.weapon.dropped) && pp.armRuined('L') && pp.armRuined('R');
+      const noLegs = f.down && f.cannotStand();
+      f.helplessT = noArms || noLegs ? (f.helplessT ?? 0) + DT6 : 0;
+      if (f.helplessT > YIELD.T) {
+        f.out = true; f.yielded = true;
+        this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
+      }
+    }
     this.frame++;
     for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
   }

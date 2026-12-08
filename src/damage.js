@@ -17,7 +17,10 @@ import { PART_NAMES } from './combat.js';
 import { v3, vsub, qrot, qconj, vdot } from './math.js';
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
-export const DMG = { transfer: 0.5 };
+// v0.7e (Nick: "sword cuts disable faster"): an edge or point counts more of its closing energy (edgeTransfer): a
+// cut at the centre of percussion delivers most of the blade's energy into the cut (sword blows had a median ~21 J
+// counted vs 60-130 J real)
+export const DMG = { transfer: 0.5, edgeTransfer: 0.8 };
 if (typeof process !== 'undefined' && process.env && process.env.DMG) Object.assign(DMG, JSON.parse(process.env.DMG));
 
 export const FEATURES = {
@@ -60,7 +63,7 @@ export function resolveHit(hit, opts = {}) {
   // grip, so the blade at its sweet spot reacts like ~0.3 kg and is knocked aside within a step (median
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
-  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? DMG.transfer : 0) * Ekin)) : Ekin;
+  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = hit.ground && opts.area ? opts.area : F.area;

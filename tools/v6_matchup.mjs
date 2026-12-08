@@ -33,7 +33,7 @@ for (let seed = S0; seed < S0 + N; seed++) {
     }
     const out = A.fighters.filter((f) => f.out);
     if (out.length || i === SECS * 240 - 1) for (const f of A.fighters) { const s = fx(f.name); s.dodges = (s.dodges ?? 0) + (f.brain?.dodges ?? 0); s.brainRip = (s.brainRip ?? 0) + (f.brain?.ripostes ?? 0); s.spoiled = (s.spoiled ?? 0) + (f.puppet.spoiled ?? 0); s.intos = (s.intos ?? 0) + (f.brain?.intos ?? 0); s.ripBy ??= {}; s.def ??= {}; for (const r of f.brain?.reads ?? []) { const pk = r.s.pick, k = r.vs + ':' + (r.pick !== pk ? r.pick + '>' : '') + pk + (r.s.did || pk === 'back' || pk === 'none' ? '' : '-miss'); const o = (s.def[k] ??= [0, 0]); o[0]++; if (landed.has(r.id)) o[1]++; } if (f.brain) f.brain.reads = []; for (const [k, v] of Object.entries(f.brain?.ripBy ?? {})) s.ripBy[k] = (s.ripBy[k] ?? 0) + v; }
-    if (out.length) { const w = A.fighters.find((f) => !f.out); if (w) fx(w.name).wins++; for (const o of out) { const c = o.injury?.knockout ? ((o.concussJ ?? 0) > 0 ? 'concuss' : 'brain') : 'blood'; const s = fx(o.name); s.lostBy ??= {}; s.lostBy[c] = (s.lostBy[c] ?? 0) + 1; s.endT ??= []; s.endT.push(+A.time.toFixed(1)); } done = true; }
+    if (out.length) { const w = A.fighters.find((f) => !f.out); if (w) fx(w.name).wins++; for (const o of out) { const c = o.yielded ? 'yield' : o.injury?.knockout ? ((o.concussJ ?? 0) > 0 ? 'concuss' : 'brain') : 'blood'; const s = fx(o.name); s.lostBy ??= {}; s.lostBy[c] = (s.lostBy[c] ?? 0) + 1; s.endT ??= []; s.endT.push(+A.time.toFixed(1)); } done = true; }
   }
 }
 for (const [k, s] of Object.entries(F)) console.log(k, JSON.stringify(s));

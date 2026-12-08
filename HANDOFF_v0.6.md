@@ -169,3 +169,21 @@ approach (`intos`), what ended each duel (`lostBy`) and real wounds by part (`re
   cap (asked Nick). With counters on, Domas's extra ripostes are all head smashes. Ended duels dropped a little (some
   stalemates: Urist can't finish). `openP` (attack a knocked-aside weapon) was strong for the mace (32 of its 50
   ripostes) and is near off. Thrust-to-belly needs its own low thrust keys.
+
+## v0.7e (Dec 8, Nick picked "sword cuts disable faster"; "all damage more impactful, but don't spend time balancing this one matchup: the 1v1 isn't representative of the battles"; "fighters must use their weapon's full range, Urist needs better swordsmanship")
+Live: "Ragdoll Arena v0.7e". New probe `tools/v6_range.mjs N SECS [SEED0]` (distance at blow start vs full reach,
+time spent inside the opponent's reach).
+- **Damage** (`damage.js DMG.edgeTransfer` 0.8): an edge or point counts at least 80% of its closing energy (was 50%;
+  sword blows counted ~21 J vs 60-130 J real). `injury.js`: deep cuts bleed ~2x (muscle cut 0.005/s, torn 0.0018);
+  hand and forearm muscle is mostly tendon (`K.muscleHand` torn 0.35, cut 0.1 of strength); a cut-through forearm or
+  hand muscle ruins the arm (`P6.wound.tendons`, v0.7d).
+- **Yield** (`sim6 YIELD` T 3 s): a fighter with no usable hand for a weapon, or down on legs that can't carry him,
+  gives up (out, not dead; logged "can fight no more and yields"). Crippling now ends duels like a knock-out.
+- **Range** (brain6): the longer weapon gives ground back and sideways (quick feet, `longSide` 1.2) when the shorter one
+  steps inside his own reach (`longIn`), also out of a recovery or a parry; after a blow it steps out 80% of the time
+  (`longRetreatP`); longer lunges (thrust entry 0.32 -> 0.42, cutHigh 0.28 -> 0.36).
+- 64 duels x 40 s vs v0.7d: 63 end (48), median ~12 s (8.5; Urist keeps away), meter falls 11 (17), flail 0.75 rad/s
+  (0.82), landed ~14/min. Urist's time inside the mace's reach 39% -> 28%. Wins (not tuned, for information): Urist 19,
+  Domas 13 (v0.7d 2:21); Domas's losses are mostly yields (crippled weapon hand).
+- Weak / next: Urist still starts blows ~0.16 m inside his full reach; Domas still closes 28% of the time (entries
+  walk at 0.9 m/s, backing up is 0.8). Thrust to the belly needs low thrust keys. Step types (pass/gather/triangle) not built.

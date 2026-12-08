@@ -25,7 +25,7 @@ export function pickTarget(opp, m, kind, rng) {
   return { target: ts[i], w: Math.max(...w) };
 }
 export const B6 = {
-  altW: 0.4,
+  altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
   think: 0.05, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
   // v0.7c reaction loop (Nick: block, sidestep and counter; feet move faster than weapons): a blow read in time is
@@ -169,13 +169,20 @@ export class Brain6 {
       const [name, cm] = choices[ci];
       if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
         this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
-        if (this.rng() < B6.retreatP) this.pendingRetreat = true;
+        if (this.rng() < (myReach > oppReach + 0.08 ? B6.longRetreatP : B6.retreatP)) this.pendingRetreat = true;
         return;
       }
     }
     if (this.pendingRetreat && !pp.move) { this.pendingRetreat = false; this.retreat = this.rng.range(0.3, 0.7); }
     // footwork: hold just outside his reach (inside mine if I'm longer), circle a little
     let hold = Math.max(B6.minD, Math.min(myReach - 0.05, oppReach + B6.margin));
+    // v0.7e (Nick: "use the weapon's range to its full potential"): the longer weapon keeps him at the end of its
+    // point and gives ground (back and to the side, quick feet) as soon as he steps inside his own reach
+    const longer = myReach > oppReach + 0.08;
+    if (longer && (!mm || mm.phase === 'recover' || mm.parry) && d < oppReach + B6.longIn && pp.stamina > B6.lowStam) {
+      pp.wantV = vadd(vscale(dir, -B6.walkV), vscale(side, Math.sign(this.circle || 1) * B6.longSide)); pp.dodge = Math.max(pp.dodge ?? 0, 0.1);
+      return;
+    }
     if (tip && pointFwd > 0.3) hold = Math.max(hold, safeD);
     if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
     // circling in bursts: a quick lateral step, a pause (someone's feet are always moving)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.7d</title>
+<title>Ragdoll Arena v0.7e</title>
 <meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -30,7 +30,7 @@
 <canvas id="view"></canvas>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.7d</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.7e</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -3704,7 +3704,10 @@ const { PART_NAMES } = __M;
 const { v3, vsub, qrot, qconj, vdot } = __M;
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
-const DMG = { transfer: 0.5 };
+// v0.7e (Nick: "sword cuts disable faster"): an edge or point counts more of its closing energy (edgeTransfer): a
+// cut at the centre of percussion delivers most of the blade's energy into the cut (sword blows had a median ~21 J
+// counted vs 60-130 J real)
+const DMG = { transfer: 0.5, edgeTransfer: 0.8 };
 if (typeof process !== 'undefined' && process.env && process.env.DMG) Object.assign(DMG, JSON.parse(process.env.DMG));
 
 const FEATURES = {
@@ -3747,7 +3750,7 @@ function resolveHit(hit, opts = {}) {
   // grip, so the blade at its sweet spot reacts like ~0.3 kg and is knocked aside within a step (median
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
-  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? DMG.transfer : 0) * Ekin)) : Ekin;
+  let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = hit.ground && opts.area ? opts.area : F.area;
@@ -3992,12 +3995,15 @@ const Injury = {
     on: true,
     // muscle strength left in a part, by the worst state of its muscle / bone
     muscle: { ok: 1, bruised: 0.85, torn: 0.55, cut: 0.3 },
+    // v0.7e: hands and forearms are mostly tendon: a cut into them cripples the grip and wrist more
+    muscleHand: { torn: 0.35, cut: 0.1 },
     bone: { ok: 1, bruised: 0.9, broken: 0.12 },
     ribs: 0.7,          // broken ribs: it hurts to twist and breathe, but the arms still work
     painPer: 0.025,     // global strength lost per point of pain ...
     painCap: 0.3,       // ... at most
     // bleeding, fraction of blood volume per second, by layer and state
-    bleed: { skin: { cut: 0.0004, torn: 0.0001 }, fat: { cut: 0.0004 }, muscle: { cut: 0.0025, torn: 0.0008 } },
+    // v0.7e: deep cuts bleed faster (a cut through a thigh muscle: weak in ~15 s, out in ~40 s)
+    bleed: { skin: { cut: 0.0006, torn: 0.0002 }, fat: { cut: 0.0006 }, muscle: { cut: 0.005, torn: 0.0018 } },
     organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01 },
     severedBleed: 0.02,
     bigLimb: 2.0,       // thighs and upper arms bleed this much more (big vessels)
@@ -4031,7 +4037,7 @@ function partFactor(key, p) {
   let f = 1;
   for (const l of p.layers) {
     if (l.armor) continue;
-    if (l.mat === 'muscle') f = Math.min(f, K.muscle[l.state] ?? 1);
+    if (l.mat === 'muscle') f = Math.min(f, (/^(hand|forearm)/.test(key) && K.muscleHand[l.state]) || (K.muscle[l.state] ?? 1));
     else if (l.mat === 'bone') f = Math.min(f, l.name === 'ribs' && l.state === 'broken' ? K.ribs : (K.bone[l.state] ?? 1));
   }
   return f;
@@ -4742,7 +4748,7 @@ const GUARDS = {
 const MOVES = {
   sword: {
     // diagonal descending cut from the right shoulder (oberhau)
-    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head', alt: ['arm'],
+    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.36], end: 1.20, target: 'head', alt: ['arm'],
       keys: [
         { t: 0.28, h: [-0.24, 1.48, 0.12], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
         { t: 0.38, h: [-0.12, 1.5, 0.3], b: [0.36, 0.91, 0.2], tw: 0.15, ln: 0.08 },
@@ -4753,7 +4759,7 @@ const MOVES = {
     // straight thrust with a step (the point leads)
     // (v0.7d: alt targets: the brain may aim the same blow at a gap in his armour: the forearm of his weapon arm,
     // the nearest target and bare under most armour; the thrust's keys can't reach down to the belly)
-    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest', alt: ['arm'],
+    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.42], end: 1.05, target: 'chest', alt: ['arm'],
       keys: [
         { t: 0.2, h: [-0.16, 1.18, 0.2], b: [0.25, 0.62, 0.75], tw: 0.25, ln: 0.04 },
         { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.03, 0.51, 0.86], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
@@ -4852,7 +4858,7 @@ function pickTarget(opp, m, kind, rng) {
   return { target: ts[i], w: Math.max(...w) };
 }
 const B6 = {
-  altW: 0.4,
+  altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
   think: 0.05, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
   // v0.7c reaction loop (Nick: block, sidestep and counter; feet move faster than weapons): a blow read in time is
@@ -4996,13 +5002,20 @@ class Brain6 {
       const [name, cm] = choices[ci];
       if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
         this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
-        if (this.rng() < B6.retreatP) this.pendingRetreat = true;
+        if (this.rng() < (myReach > oppReach + 0.08 ? B6.longRetreatP : B6.retreatP)) this.pendingRetreat = true;
         return;
       }
     }
     if (this.pendingRetreat && !pp.move) { this.pendingRetreat = false; this.retreat = this.rng.range(0.3, 0.7); }
     // footwork: hold just outside his reach (inside mine if I'm longer), circle a little
     let hold = Math.max(B6.minD, Math.min(myReach - 0.05, oppReach + B6.margin));
+    // v0.7e (Nick: "use the weapon's range to its full potential"): the longer weapon keeps him at the end of its
+    // point and gives ground (back and to the side, quick feet) as soon as he steps inside his own reach
+    const longer = myReach > oppReach + 0.08;
+    if (longer && (!mm || mm.phase === 'recover' || mm.parry) && d < oppReach + B6.longIn && pp.stamina > B6.lowStam) {
+      pp.wantV = vadd(vscale(dir, -B6.walkV), vscale(side, Math.sign(this.circle || 1) * B6.longSide)); pp.dodge = Math.max(pp.dodge ?? 0, 0.1);
+      return;
+    }
     if (tip && pointFwd > 0.3) hold = Math.max(hold, safeD);
     if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
     // circling in bursts: a quick lateral step, a pause (someone's feet are always moving)
@@ -5990,6 +6003,7 @@ const { Brain6 } = __M;
 const DT6 = 1 / 240;
 let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
+const YIELD = { on: 1, T: 3 };
 const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
@@ -6173,6 +6187,18 @@ class Arena6 {
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
     for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
+    // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
+    // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
+    if (YIELD.on) for (const f of this.fighters) {
+      if (f.out) continue;
+      const pp = f.puppet, noArms = (!f.weapon || f.weapon.dropped) && pp.armRuined('L') && pp.armRuined('R');
+      const noLegs = f.down && f.cannotStand();
+      f.helplessT = noArms || noLegs ? (f.helplessT ?? 0) + DT6 : 0;
+      if (f.helplessT > YIELD.T) {
+        f.out = true; f.yielded = true;
+        this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
+      }
+    }
     this.frame++;
     for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
   }
@@ -6230,7 +6256,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
