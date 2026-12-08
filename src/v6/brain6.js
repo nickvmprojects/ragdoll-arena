@@ -9,7 +9,7 @@ import { ARMOR_SETS } from '../anatomy.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } from '../math.js';
 
 // the opponent's weapon point (end of the last weapon body)
-export function weaponTip(w) { const b = w.bodies[w.bodies.length - 1], s = b.shape; return vadd(b.pos, vscale(qrot(b.q, s.axis ?? v3(0, 0, 1)), s.hl ?? 0)); }
+export function weaponTip(w) { const b = w.bodies[w.def.tip ?? w.bodies.length - 1], s = b.shape; return vadd(b.pos, vscale(qrot(b.q, s.axis ?? v3(0, 0, 1)), s.hl ?? 0)); }
 
 // v0.7c: an edge or point aims where his armour isn't (plate stops a sword; reference: armoured fencing goes for the
 // gaps). Weight of a blow at a part covered by plate; blunt weapons don't care.

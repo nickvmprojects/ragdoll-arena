@@ -33,6 +33,8 @@ export const FEATURES = {
   hand: { sharp: 0, area: 8, verb: 'punches', with: (w) => `his ${w}` },
   // v0.9a shield bashes: the board spreads the blow (a shove more than a blow); a buckler's boss is a steel fist
   shield: { sharp: 0, area: 60, verb: 'bashes', with: (w) => `his ${w}` },
+  // v0.9c a crossbow bolt (a square-headed point)
+  bolt: { sharp: 1, area: 0.12, point: true, verb: 'shoots', with: () => 'a crossbow bolt' },
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
@@ -139,7 +141,7 @@ const PHRASE = {
 };
 function describe(hit, F, effects, deflectedBy, stoppedBy, severed) {
   const a = hit.attacker, v = hit.victim, where = PART_NAMES[hit.struck.userData.part];
-  const weaponName = hit.striker.userData.weapon ? a.weapon.def.name : hit.striker.userData.shield ? a.shield.def.name : PART_NAMES[hit.striker.userData.part];
+  const weaponName = hit.striker.userData.bolt ? 'bolt' : hit.striker.userData.weapon ? a.weapon.def.name : hit.striker.userData.shield ? a.shield.def.name : PART_NAMES[hit.striker.userData.part];
   let s = hit.ground ? `${v.name} ${hit.speed > 4 ? 'slams' : 'falls on'} his ${where} ${hit.speed > 4 ? 'into' : 'on'} the ground` : `${a.name} ${F.verb} ${v.name} in the ${where} with ${F.with(weaponName)}`;
   if (deflectedBy && !effects.length) return hit.quiet ? null : `${s}, but the attack glances away from ${v.name}'s ${deflectedBy.name}!`;
   const armorOnly = effects.every((e) => e.layer.armor);

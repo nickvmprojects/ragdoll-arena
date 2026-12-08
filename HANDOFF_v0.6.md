@@ -300,3 +300,40 @@ Live: "Ragdoll Arena v0.9b" (opens on "6 vs 6 all weapons": `6v6m`, `LINE_KITS.m
   probe); the lance's front forearm swings with the shaft (~1.4 rad/s rig swing vs 0.5 for a free off hand).
 - Weak / next: the lance's front arm moves a lot (it follows the shaft); no half-swording, pommel strikes or binds
   with the greatsword; no set-against-charge (brace the butt) yet; no horses (the couched lance).
+
+## v0.9c (in progress, Dec 8): crossbows. Thread stopped here for a fresh one (context hygiene)
+Status: groundwork committed, nothing a player can see yet (VERSION stays v0.9b, live artifact unchanged).
+- Done: `WEAPONS.crossbow` (`combat.js`: stock along Z + prod across X via the new per-part `axis` in `makeWeapon`;
+  `two {at:0.28}` puts the left hand under the fore-stock; `ranged {boltMass 0.075, speed 48 (86 J), reload 6 s,
+  nut 0.3, spread 0.012 rad}`; `tip:0` so `weaponTip` (brain6) reads the stock's end; `selfSkip` arms/chest/head as it
+  rides at the shoulder). `weaponFeature` (`sim.js`) treats stock and prod as a club ('handle'). `FEATURES.bolt`
+  (`damage.js`: sharp point, area 0.12) and "shoots X in the Y with a crossbow bolt" in `describe`.
+  Smoke check after these edits: greatsword vs lance and round shield vs mace duels run as before.
+- Plan for the rest (new `src/v6/ranged.js`, add to `tools/build6.mjs` ORDER before sim6):
+  1. Bolts are not solver bodies: integrate each by hand (gravity, a little drag) after `world.step`, ray-test the
+     step segment against every body capsule and every shield plank (`segments()`), nearest hit wins.
+  2. A hit on flesh/armour pushes a pending hit `{attacker, victim, striker:{userData:{bolt:true}, mass:0.075},
+     struck, feature:'bolt', speed, slide, point, impulse:m*v, dir, bolt:true}`; `settleHits` passes
+     `{strikerMass}` for bolts so `resolveHit` uses the bolt's energy, not the weapon's. Plate should usually turn it
+     at range (glance off curved plate), mail/padding less so. A hit on a shield: `wearShield`, the bolt sticks
+     (draw it). Stuck bolts drawn on bodies too (render.js).
+  3. Puppet: `aiming` pose (stock at the right shoulder, aim dir = target chest + lead for his velocity + drop
+     compensation; the bolt leaves along the PHYSICAL stock axis + spread, so a shaken arm misses), then `reloading`
+     (~6 s, bow down at the feet; walking slower; can't shoot; hit while reloading = spoiled, starts again).
+  4. Brain: shoot at 2.5-25 m with a clear line (no ally within 0.6 m of the line), back off behind friends while
+     reloading, in close swing the crossbow as a club (or drop it and fight with a sidearm later). Shield men raise
+     the board toward a shooter who is aiming at them (new trade-off: a covered man can't attack the melee man in
+     front of him as well).
+  5. Kit `crossbow` (padded armour), line role `rear` (crossbowmen stand 4-6 m behind their line), scenario
+     `range` (2 crossbowmen vs 3 swordsmen walking in from 20 m) and `6v6m` gets 2 crossbows a side.
+  6. Data review: hit rate by distance, wounds per bolt by armour, kills before contact, shield blocks of bolts,
+     flail. Then bump VERSION to v0.9c, publish, push, docs.
+
+## Approved next: performance path (Nick, Dec 8 4:29 PM PT, "I agree with your recommendation"). After the weapons
+Target: 100 fighters in real time in the browser (now 50v50 runs ~0.3x). In this order, measuring after each:
+1. Level of detail by distance: the full 18-part physics body only for fighters in contact, near the camera or
+   falling; everyone else is a cheap 3-5 part physical body (pelvis/trunk/head + weapon) on the animated legs, and
+   swaps to the full body (pose copied across) when he engages.
+2. Sleep idle bodies and settled corpses (already frozen dead in v0.8b; extend to waiting men in the rear).
+3. Only if 100+ still struggles: move the physics to Rapier WASM in a Web Worker.
+Not GPU physics.

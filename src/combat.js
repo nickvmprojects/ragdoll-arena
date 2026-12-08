@@ -55,6 +55,19 @@ export const WEAPONS = {
     ],
     weld: 1.73, length: 2.0, sweet: 1.9,
   },
+  // v0.9c a crossbow (steel-prod belt-and-claw type, ~3.5 kg): held at the shoulder, right hand at the trigger, left
+  // under the fore-stock. ranged: bolt mass (kg) and speed (m/s): 75 g at 48 m/s = 86 J; reload s (spanning with a
+  // belt hook or goat's foot: 5-8 s); nut: where the bolt sits (m along the stock); spread: aim scatter (rad, 1 sigma).
+  // Swung in close it is a club.
+  crossbow: {
+    name: 'steel crossbow', short: 'crossbow', two: { at: 0.28 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head'], tip: 0,
+    ranged: { boltMass: 0.075, speed: 48, reload: 6, nut: 0.3, spread: 0.012 },
+    parts: [
+      { part: 'stock', c: 0.18, hl: 0.3, r: 0.028, mass: 2.4, color: '#6e4b2e' },
+      { part: 'prod', c: 0.5, hl: 0.3, r: 0.015, mass: 1.1, color: '#8c9096', axis: [1, 0, 0] },
+    ],
+    weld: 0.5, length: 0.55, sweet: 0.5,
+  },
 };
 // v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
 // limited, so a hard blow or a fall tears it off and the hand takes the haft again when it can)
@@ -125,7 +138,7 @@ export function makeWeapon(world, fighter, kind) {
   for (const p of def.parts) {
     const b = new Body({
       name: `${kind}-${p.part}`, mass: p.mass, group: hand.group, friction: 0.35,
-      shape: { type: 'capsule', r: p.r, hl: p.hl, axis: AXIS_Z },
+      shape: { type: 'capsule', r: p.r, hl: p.hl, axis: p.axis ? v3(...p.axis) : AXIS_Z },
       pos: vadd(hand.pos, vscale(axis, p.c)), q,
       userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
       angDamp: 0.02,

@@ -554,3 +554,5 @@ Half of the falls happen with no attack at all, during approach footwork.
   twist alone was 2.4 rad/s of forearm spin.
 - (4u, v0.9b) A long reach only matters if the other man can't get past it: with an open field the lance kited the
   sword forever until the brain learned to rush in once the point was spent.
+- (4u, v0.9c) A projectile at 48 m/s moves 0.4 m per 120 Hz step, more than a limb's width: never give it to the
+  contact solver as a body; integrate it by hand and ray-test each step's segment (nearest hit wins).
