@@ -1,6 +1,6 @@
 # Reference footage study (Dec 7 2026)
 
-Nick supplied ten clips (clip 10 as subtitles only) (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
+Nick supplied eleven clips (clip 10 as subtitles only) (clip 6 in five parts). I only looked at stills pulled with ffmpeg, at 0.5 to 12.5 fps, and couldn't hear any narration.
 > **Caveat from Nick:** clips 2 and 4 to 6 are *sparring*. The blows are deliberately pulled, softer and less vicious than real intent, and the sim should be harder. Use the clips for spacing, footwork, timing *structure* and contact behaviour. Don't use them for blow force or speed limits: real blows would be at least as fast, and heavier.
 
 The measurements are hand estimates taken in pixels and converted to multiples of fighter stature **H** (about 1.75 m; in the sim, `hs = 1` is about 1.7 m to the top of the head).
@@ -17,6 +17,7 @@ Assume ±15% error: the camera angle is oblique, and the footage is wide-angle.
 | 8 | "Sword & Buckler Sparring, Malcolm vs Nick" (318 s, 360p; Academy of Historical Fencing) | Unarmored **arming sword and buckler** sparring in masks and jackets. Handheld camera, close and slightly oblique, **feet in frame almost all the time**, normal speed. | **Footwork detail** (§12) |
 | 9 | "How to Animate a Sword Fight: Full Creative Process" (15.6 min, 360p, with English subtitles; Winged Canvas) | A 2D animator blocks a sword sequence from *Crouching Tiger, Hidden Dragon* (film choreography, not sparring) and explains the method. | **Animation craft for steps** (§13) |
 | 10 | "Footwork for Sword Fighting and How to Practice it" (11 min; **auto-subtitles only, no video**) | A HEMA instructor explains stance and the main step types aloud. | **Step catalogue** (§14) |
+| 11 | `47212_1` and `_2` (about 5.4 min each, 480p, with Japanese auto-subtitles) | A Japanese swordsmanship teacher (Ittō-ryū lineage) handles a HEMA feder longsword for the first time, then tries it against a bokken in paired forms (kata) and freeplay. Feet are mostly hidden by the hakama. | **Blade-contact counterpoint, not footwork** (§15) |
 | 3 | "Legionnaires vs Knight, realistic non-choreographed..." (173 s, 720p) | A knight with a longsword vs 2 to 3 legionnaires with gladius + scutum. Heavily edited, handheld, often through foliage. | Longsword range, kicks on shields, fighting on after falls |
 
 The stills are in `docs/refs/`. Each one's caption gives what to look at.
@@ -218,6 +219,22 @@ I only had the auto-generated subtitles, so this is the instructor's own descrip
 
 **What this adds for the sim:** (a) a concrete set of five step types, with which foot moves first in each; (b) a heel pivot after each step that re-faces the opponent and re-angles the rear foot to 45°; (c) steps can be aborted or redirected halfway; (d) the crossing step is a natural window for a higher knockdown chance; (e) keep the head nearly level during steps.
 
+## 15. Clip 11: a Japanese swordsman tries the longsword (added Dec 8)
+
+I read the Japanese auto-subtitles (which are rough) and looked at stills every 10 s, plus 2.5 fps around two exchanges. This **isn't sparring**: it's a first-handling session and some slow paired forms. The hakama hide the feet, so **it adds nothing measurable on footwork**. What it does give is a contrast in how blades meet.
+
+**Movement (what little is visible)**
+- The guard is upright and relaxed, with a short stance, about **0.25 to 0.3 H** front to back, and the trunk vertical. The cut goes with **one small step forward and a slight hip drop**, at about 0.4 s per exchange (part 1, 2:48 to 2:51). Nothing like the wide HEMA stances in §12. Japanese and European styles really differ here, so the HEMA numbers stay the sim's default for its European weapons.
+
+**Blade contact (from the subtitles)**
+- **No katana-style deflecting parry.** He says the longsword can't do the katana's flowing parry. Because the blade is straight with a raised centre ridge, **an angled contact makes the incoming blade slide off on its own**, and contact square-on helps the attacker beat it aside (part 2, 0:36 to 0:44 and 1:18 to 1:36 roughly). He finds "**hit with the flat, then slip in**" works well: slap the opponent's blade with the flat and thrust or cut along it.
+- **Beat, then strike** ("弾いて打つ") is the natural use. The sword is heavy and **"the weight really rides on it"**, so a beat carries force. But **if your own blade is beaten aside, the opening is large** because it's slow to bring back.
+- **The crossguard gives much more stable blocks than a tsuba**, but it **gets in the way of the wrist** in a high shoulder chamber, and it snags on clothing.
+- His view of European blades: straight, double-edged, mostly **for thrusting into armour gaps**, and long and heavy enough that "**one hit is enough**".
+- Reach: he keeps remarking how far it reaches (blade about 85 cm or more).
+
+**What this adds for the sim:** (a) for blade-on-blade contact, the **angle** decides it: oblique contact deflects along the blade, square contact transfers the beat (this fits the clash split by weapon momentum in v0.7); (b) a heavier weapon that is beaten aside should take **longer to recover** its line, which opens a window; (c) "beat with the flat, then thrust" is a good AI combo for the sword; (d) don't copy Japanese stances for these weapons.
+
 ## Stills
 
 - `docs/refs/mace_spacing_keys.jpg`: clip 2, t = 29 to 38 s. Top row: out of range and chambering. Bottom row: entry, blow, collapse into the clinch.
@@ -243,3 +260,5 @@ I only had the auto-generated subtitles, so this is the instructor's own descrip
 - `docs/refs/buckler_guard_hold_feet.jpg`: clip 8, 16.6 to 18.5 s at 10 fps, feet only. A "still" guard with heel lifts and pivots, and a retreat-and-out step by the opponent.
 - `docs/refs/buckler_footwork_5fps.jpg`: clip 8, 12 to 20 s at 5 fps. Entries, lunges and returns to guard.
 - `docs/refs/animtut_blocking_keys.jpg`: clip 9, 2:00 to 6:50, every 10 s. The line-of-action notes, then the blocked keys with the planted feet marked (red arrows at about 4:50).
+- `docs/refs/jp_longsword_vs_bokken.jpg`: clip 11 part 1, 2:40 to 2:52 at 2.5 fps. The first exchanges of longsword vs bokken, with an upright, short stance and a small step with the cut.
+- `docs/refs/jp_longsword_overview.jpg`: clip 11 part 2, every 11 s. Paired forms and experiments with the flat.
