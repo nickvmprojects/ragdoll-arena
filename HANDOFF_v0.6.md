@@ -215,3 +215,23 @@ arena) and `tools/par_group.sh N SECS A,B` (4 workers); `tools/v6_perf.mjs SECS 
 - Weak / next: names overlap in tight knots; fighters walk over fallen bodies (no avoidance of the downed); no
   formation or line-keeping, everyone pairs off; a disarmed man doesn't pick up a weapon; 8v8 not reviewed beyond speed;
   second creature and set pieces not started.
+
+## v0.8b (Dec 8, Nick: "try a 10v10v10"; "if 30 work well, try 100")
+Live: "Ragdoll Arena v0.8b". Menu adds 3 vs 3 vs 3, 10 vs 10 vs 10, 50 vs 50 (slow motion).
+- **Any number of sides**: `opts.teams` of length K > 2 puts each line on a circle facing in (`TEAMS[2]` "the Moss Clan").
+  Each beaten side gets a log line; the last side with anyone up wins (`A.over.winner`, -1 if nobody).
+- **Crowd mode** (`opts.dt` 1/120 for 10v10v10 and 50v50; `opts.iters`): everything per step reads `Arena6.dt`
+  (`world.h`, puppet `readLoads`, `measureBind`, rig swivel/twist rates scale with `rig.dtK`). Duel stats at 120 Hz match
+  240 Hz within noise (16 duels each). Probes take env `DT=120`, `ITERS`.
+- **Frozen dead** (`sim6 FREEZE`): an out fighter whose parts have been still for 1 s becomes kinematic (no muscles,
+  no joints to solve). Weapons still hit it (damage still resolves).
+- **Lying bodies** (`body.lying`, physics): animated (kinematic) feet and legs pass through the bodies of downed
+  fighters and dropped weapons. Before, they crushed them into the floor: 700-1,100 >40 m/s "glitch" impacts per
+  30-fighter fight, at both step rates; now 0. The duel changes slightly (a man stepping over a fallen opponent).
+- **Speed** (CPU per simulated second, Chromium, mid-fight): 5v5 ~0.49 s, 10v10v10 ~0.80 s (real time with ~20% room),
+  50v50 ~3.4 s at the start (about 0.3x speed, slower once they close; headless ~7.9 s once fighting).
+  Remaining cost is spread out (joint solve ~18%, GC ~16%, rig ~13%, broadphase ~10%): 100 in real time needs a
+  different tier (cheaper puppets for far fighters, fewer bodies per fighter, or a worker/WASM engine).
+- 10v10v10 (4 fights, 90 s cap): 2 end at ~68 s, ~45 real wounds per fight, 8-11% of hits from behind, ~40 unread
+  blows from behind per fight, flanked ~30% of the time. The Moss Clan (third side) won both finished fights (spawn
+  corners touch first between the other two; not tuned). Names over heads only up to 12 fighters.

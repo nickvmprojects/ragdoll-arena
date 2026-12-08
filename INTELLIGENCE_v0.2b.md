@@ -530,3 +530,9 @@ Half of the falls happen with no attack at all, during approach footwork.
 - The flail metric (flail / guard time, counted only outside moves) is biased by how much of the time fighters are
   idle; per-sample forearm speed showed groups no worse than duels. Don't chase that number across scenarios.
 - Keep a blow on the man it was started at (MoveRun.foe): the brain re-targets during a wind-up in crowds.
+- (4t, v0.8b) "Glitch" counters are worth reading by cause: the >40 m/s impacts in big fights were animated feet
+  (kinematic, infinite mass) crushing fallen bodies into the floor. Kinematic parts must not collide with lying ones.
+- (4t, v0.8b) A 120 Hz step held up for the duel once every per-step constant was made per-second (rig rates, force =
+  impulse / h, bind smoothing); search for literal 240s before changing the step.
+- (4t, v0.8b) After the easy wins the cost is flat across solve, GC, rig and broadphase: crowds past ~30 need a
+  level-of-detail tier, not more micro-optimisation.
