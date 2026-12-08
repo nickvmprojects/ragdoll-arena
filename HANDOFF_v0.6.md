@@ -97,3 +97,15 @@ clash share sword 0.70 / mace 0.30; after a clash the sword can act again in 0.6
 3.7/min; 8 severs/switch/drops events per 32 duels ~ 0.5 switches, 7.5 drops (6 of them disarms).
 Weak / next: fights end very fast (knock-outs at ~8 s); disarms may be too common; no weapon pick-up; a fighter
 missing a leg just lies there (kneel / crawl planned); stances are animated but still the same deep guard.
+
+## v0.7b (Dec 8, Nick: names coloured in the log; short 1v1 fights are intended; footwork still stiff)
+- Log: fighters' names (and "Name's") in their force-arrow colours (main6 addLog).
+- Footwork (`P6.stance`): guard 4 cm taller (balance no longer limits it), rear heel raised 0.35 rad (pitch about
+  the toe), stepping foot heel-off then heel-strike, the pelvis rises through a step and settles at landing, hips
+  turn with the step. Bug found: with animated legs the plan must not re-read the physical feet (physPlant) or the
+  physical pelvis; the raised heel fed back into the plan and tripled stepping. The root and foot plan are the truth.
+- Fight length: Nick wants 1v1 short (a couple of good blows decide it); groups bring the chaos. Don't lengthen.
+- Reference clips requested (thread "Gather footwork reference clips"): side-on sparring footwork, 45° view,
+  slow-mo passing and gathering steps, idle guard. Next footwork pass should be built from those.
+Numbers (64 duels x 40 s): falls 48.5 per 32 duels (25.5 meter + 22.5 knock-outs), 0 folding; ended 52/64;
+blows landed 9.4/min; clash share sword 0.64; sword recovers 0.56 s vs mace 0.45 s.

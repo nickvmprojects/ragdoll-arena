@@ -52,7 +52,8 @@ export const P6 = {
   clash: { on: 1, armJ: 4, armMax: 0.8, leanK: 0.035, leanMax: 0.25, poiseK: 0.15, staggerJ: 14, staggerT: 0.2, disarmJ: 26, dispK: 0.08, dispMax: 0.7 },
   // v0.6b (Nick: stances stiff): a less crouched guard, and a living stance while holding (a slow weight shift
   // between the feet and a small bounce), so the fighter is never a statue
-  stance: { depthAdd: 0, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
+  // v0.7b footwork (Nick: still stiff): with animated legs a taller stance costs no balance any more
+  stance: { depthAdd: 0.04, rearHeel: 0.35, toe: 0.17, stepBob: 0.014, stepYaw: 0.07, heelOff: 0.35, heelStrike: 0.2, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
   react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
@@ -400,7 +401,8 @@ export class Puppet {
     const k = this.stagger > 0 ? P6.follow.stagger : P6.follow.stand;
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
     const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
-    if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
+    // (animated legs: the root is the truth; following the pelvis would feed the hips' own step sway back into the plan)
+    if (eL > dz && !this.anim) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
@@ -457,7 +459,7 @@ export class Puppet {
       const ft = this.feet[s], sp = ft.step;
       if (!sp) {
         // a planted foot is wherever the real foot is: the stance leg's targets then push the pelvis through it
-        if (ft.load > 60 || this.time - (this.lastStepEnd ?? -1) < 0.05) { const pp = this.physPlant(s); if (vlen(vsub(pp.p, ft.p)) > W.slip) { ft.p = pp.p; ft.yaw = pp.yaw; } }
+        if (!this.anim && (ft.load > 60 || this.time - (this.lastStepEnd ?? -1) < 0.05)) { const pp = this.physPlant(s); if (vlen(vsub(pp.p, ft.p)) > W.slip) { ft.p = pp.p; ft.yaw = pp.yaw; } }
         continue;
       }
       sp.t += dt;
@@ -481,7 +483,7 @@ export class Puppet {
       p.y = Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vsub(sp.to, sp.from))) * hs;
       ft.p = p; ft.yaw = sp.fromYaw + wrapAngle(sp.toYaw - sp.fromYaw) * s2;
       ft.pitch = 0.25 * Math.sin(Math.PI * u);
-      if (u >= 1) { ft.step = null; const pp = this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; }
+      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, 0, sp.to.z), yaw: sp.toYaw } : this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; }
     }
   }
   physPlant(s) {
@@ -520,10 +522,14 @@ export class Puppet {
     const tl = this.time, bob = Sx.bob * Math.sin(2 * Math.PI * Sx.bobHz * tl) * this.life;
     const sh = Sx.shift * Math.sin(2 * Math.PI * Sx.shiftHz * tl + (this.f.name.length)) * this.life;
     const fwdV = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw));
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
+    // through a step the pelvis rises over the standing leg and settles as the foot lands; the hips turn with the step
+    let stepBob = 0, stepYaw = 0;
+    if (stepping && this.anim) { const sp = this.feet[stepping].step, u = clamp(sp.t / sp.T, 0, 1); stepBob = Sx.stepBob * Math.sin(Math.PI * u) - 0.5 * Sx.stepBob * Math.sin(Math.PI * clamp((u - 0.7) / 0.3, 0, 1)); const fz = vdot(vsub(this.feet[stepping].p, sp.from), v3(Math.sin(root.yaw), 0, Math.cos(root.yaw))); stepYaw = (stepping === 'L' ? -1 : 1) * Math.sign(fz) * Sx.stepYaw * Math.sin(Math.PI * u); }
+    this.stepYaw = stepYaw;
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
-    const pelYaw = root.yaw + twS * k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
+    const pelYaw = root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
     const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
     const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? 0.25 : -0.2);
     const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1));
@@ -531,7 +537,20 @@ export class Puppet {
     const opp = f.opponent;
     const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
     const feet = {}, knee = {};
-    for (const s of ['L', 'R']) { const ft = this.feet[s]; feet[s] = { p: ft.p, yaw: ft.yaw, pitch: ft.pitch || 0 }; knee[s] = qrot(qyaw(ft.yaw), Za); }
+    // feet: the rear heel rides up (weight on the ball of the rear foot, a straighter rear leg); a stepping foot peels
+    // off heel first and lands heel first. Pitch turns about the toe so the toe stays on the ground.
+    for (const s of ['L', 'R']) {
+      const ft = this.feet[s], sp = ft.step;
+      let pitch = ft.pitch || 0;
+      if (this.anim) {
+        const rear = s !== st.lead;
+        if (sp) { const u = clamp(sp.t / sp.T, 0, 1); pitch += Sx.heelOff * Math.sin(Math.PI * clamp(u / 0.4, 0, 1)) * (u < 0.4 ? 1 : 0) - Sx.heelStrike * Math.sin(Math.PI * clamp((u - 0.65) / 0.35, 0, 1)); }
+        else if (rear) pitch += Sx.rearHeel;
+      }
+      let p = ft.p;
+      if (pitch > 0) { const fw = v3(Math.sin(ft.yaw), 0, Math.cos(ft.yaw)), L = Sx.toe * hs; p = vadd(p, vadd(vscale(fw, L * (1 - Math.cos(pitch))), v3(0, L * Math.sin(pitch), 0))); }
+      feet[s] = { p, yaw: ft.yaw, pitch }; knee[s] = qrot(qyaw(ft.yaw), Za);
+    }
     // the weapon hand follows the keys (mirrored for the left hand); the other hand keeps its guard place, or hangs
     // if its arm is ruined; while switching hands the off hand reaches for the handle
     const wh = this.wh, oh = wh === 'R' ? 'L' : 'R', m = wh === 'L' ? mirX : (v) => v;

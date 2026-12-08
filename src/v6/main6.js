@@ -35,7 +35,17 @@ function start(newSeed) {
 }
 function addLog(text, cls = '') {
   const d = document.createElement('div');
-  d.className = 'l ' + cls; d.textContent = text;
+  d.className = 'l ' + cls;
+  // fighters' names in their own colours (the force-arrow colours), the rest of the line as before
+  const names = arena ? arena.fighters.map((f) => [f.name, f.forceColor || f.color]) : [];
+  const re = names.length ? new RegExp(`\\b(${names.map((n) => n[0]).join('|')})('s)?\\b`, 'g') : null;
+  let last = 0;
+  if (re) for (const m of text.matchAll(re)) {
+    if (m.index > last) d.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const sp = document.createElement('span'); sp.textContent = m[0]; sp.style.color = names.find((n) => n[0] === m[1])[1]; sp.style.fontWeight = '600';
+    d.appendChild(sp); last = m.index + m[0].length;
+  }
+  if (last < text.length) d.appendChild(document.createTextNode(text.slice(last)));
   logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
 }
 function resize() {
