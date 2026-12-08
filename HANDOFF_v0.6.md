@@ -75,3 +75,25 @@ hurt 0.46 m/s; 5 hand switches, 10 drops (4 disarms); clashes ~2.8 N·s, hand kn
 reactions off), trunk 6.3° (5.0). Cost: falls 40 -> ~59 per 32 duels (mostly 'low'); isolating stagger, lean,
 poise and arm give each stayed within the ±8 seed noise, clash reactions off gave 50 on the same block. Duels
 ended 27/64 (35). Next: balance under perturbation is the weak link (legs fold), and a weapon pick-up.
+
+## v0.7 (Dec 8, Nick approved animated legs; also asked: severed parts must come off; mace vs sword asymmetry)
+Design: DESIGN_v0.6.md "v0.7 change" and "Losing parts" (limb-loss table).
+- `physics.js`: `Body.setKinematic(on)`: animated bodies (no mass for the solver, collide with dynamic bodies, skip
+  ground and gravity, integrate their given velocity); joints and contacts between two animated bodies are skipped.
+- `puppet.js`: `P6.anim`, `P6.stab`; `setAnim`, `animateLegs` (rate-limited velocities onto the rig), `footing`,
+  `drain(amount, src, dir)`, `push`, `trunkCheck`, `onHitStab`, `knock(hold)` (a struck weapon held aside, then
+  back to guard). While standing the balance assist and the fold checks are off.
+- `sim6.js`: `separate()` keeps the two roots apart; bumps push both roots and drain a little; `sever(f, part)`;
+  clash share from each weapon's momentum into the contact (effective mass = inertia about the hand / r², capped
+  at its mass); `clashJ` events carry shA/shB.
+- Mace 1.8 -> 1.4 kg (head 1.2 -> 0.9): its inertia about the hand was 2.3x the sword's (now ~1.7x).
+- Metrics: probe `fallSrc` (which drain emptied the meter), `drainsPerMin`, look.clashByWeapon {share, handCm
+  (hand moved vs chest in 1 s), recoverS (until he can act again)}, look.severs. weightShiftPct reads 0 now
+  (animated feet carry no contact load).
+
+Numbers (64 duels x 40 s): falls 53 per 32 duels = 27 meter + 26 knock-outs, **0 from folding legs** (v0.6c: ~59,
+mostly folding); duels ended 55/64 (median 8-9 s); blows landed 10.2/min; arm tracking error 8.5° (v0.6c 20°);
+clash share sword 0.70 / mace 0.30; after a clash the sword can act again in 0.62 s, the mace in 0.36 s; walk-ins
+3.7/min; 8 severs/switch/drops events per 32 duels ~ 0.5 switches, 7.5 drops (6 of them disarms).
+Weak / next: fights end very fast (knock-outs at ~8 s); disarms may be too common; no weapon pick-up; a fighter
+missing a leg just lies there (kneel / crawl planned); stances are animated but still the same deep guard.

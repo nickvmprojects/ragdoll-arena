@@ -3,12 +3,12 @@
 import { World } from '../physics.js';
 import { buildBody } from '../body.js';
 import { Arena, ROSTER, FallDmg, Bind } from '../sim.js';
-import { makeWeapon, weaponSelfCollide, settleGrip, PART_NAMES } from '../combat.js';
+import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } from '../combat.js';
 import { makeHealth } from '../anatomy.js';
 import { resolveHit } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand } from '../injury.js';
-import { v3, vlen, vscale, makeRng } from '../math.js';
-import { Puppet } from './puppet.js';
+import { v3, vlen, vscale, vsub, vadd, vflat, vdot, makeRng } from '../math.js';
+import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6 } from './brain6.js';
 
@@ -76,7 +76,19 @@ export class Arena6 {
         // +n goes to c.a: after the swap above A may be c.b
         const nA = swapped ? vscale(c.n, -1) : c.n;
         if (pc) { pc.J += impulse; pc.speed = Math.max(pc.speed, speed); }
-        else this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA });
+        else {
+          // who struck whom: each weapon's momentum into the contact, from its speed there and its effective mass
+          // (inertia about the gripping hand / distance², at most its mass). The weaker side is knocked aside.
+          const mom = (body, f, n) => {
+            const w = f.weapon, hand = f.body.parts['hand' + (f.puppet.wh ?? 'R')];
+            const I = w.bodies.reduce((s, b) => s + b.mass * Math.max(0.01, vlen(vsub(b.pos, hand.pos))) ** 2, 0), M = w.bodies.reduce((s, b) => s + b.mass, 0);
+            const r = Math.max(0.1, vlen(vsub(c.point, hand.pos)));
+            const v = vdot(body.pointVel(vsub(c.point, body.pos)), n);
+            return Math.max(0, v) * Math.min(M, I / (r * r)) + 0.05;
+          };
+          const pA = mom(A, fa, vscale(nA, -1)), pB = mom(B, fb, nA); // each pushes into the other
+          this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA, pA, pB });
+        }
       }
       const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
       if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
@@ -112,8 +124,9 @@ export class Arena6 {
       this.pendingClash.delete(k);
       // the contact impulse can't be more than the weapon's momentum (the solver also holds arms pressing on)
       const J = Math.min(c.J, REACT.clashMass * c.speed);
-      c.fa.puppet.onClash(0, J, c.nA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1));
-      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, hidden: true });
+      const shA = c.pB / (c.pA + c.pB), shB = 1 - shA; // the share of the clash each side takes
+      c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
+      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, hidden: true });
     }
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
@@ -131,6 +144,12 @@ export class Arena6 {
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
         const strikes = h.striker.userData.weapon || /hand|foot/.test(h.striker.userData.part);
         tier = strikes ? h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
+        if (!strikes) { // a bump pushes both bodies (animated roots take it as velocity) and costs a little footing
+          const vp = h.victim.puppet, ap = h.attacker.puppet;
+          vp.push(h.Jr, h.dir); ap.push(h.Jr, vscale(h.dir, -1));
+          if (vp.anim) vp.drain(P6.stab.pushK * h.Jr / (P6.stab.J * vp.footing()), 'push', h.dir);
+          if (ap.anim) ap.drain(P6.stab.pushK * h.Jr / (P6.stab.J * ap.footing()), 'push', vscale(h.dir, -1));
+        }
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
@@ -140,6 +159,7 @@ export class Arena6 {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
+      if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
     }
   }
@@ -149,6 +169,7 @@ export class Arena6 {
   }
   step() {
     if (this.onStep) this.onStep();
+    this.separate();
     for (const f of this.fighters) { if (f.brain) f.brain.think(DT6); this.bindYield(f); f.puppet.update(DT6); }
     for (const f of this.fighters) { weaponSelfCollide(f); settleGrip(f); }
     this.world.step(DT6);
@@ -159,6 +180,37 @@ export class Arena6 {
     for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
     this.frame++;
     for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
+  }
+  // v0.7 (Nick: severed parts must come off): the joint into the cut part is removed and the part, with everything
+  // beyond it (a cut forearm takes the hand), becomes a loose body. Its joints go slack; a weapon in a cut-off hand
+  // falls. The fighter's health marks the whole piece severed, so the injury model, the arms and the legs see it.
+  sever(f, part) {
+    const P = f.body.parts, J = f.body.joints, root = P[part];
+    if (!root || (f.lost && f.lost.has(part))) return;
+    const cut = Object.values(J).find((j) => j.b === root);
+    if (cut) { this.world.removeJoint(cut); cut.cut = true; }
+    const lost = new Set([part]);
+    for (let grow = true; grow;) { grow = false; for (const j of Object.values(J)) { const a = j.a.userData.part, b = j.b.userData.part; if (lost.has(a) && !lost.has(b) && P[b] === j.b) { lost.add(b); grow = true; } } }
+    f.lost = new Set([...(f.lost ?? []), ...lost]);
+    this.loose = (this.loose ?? 0) + 1;
+    for (const k of lost) {
+      const b = P[k]; if (b.kinematic) b.setKinematic(false);
+      b.group = 6000 + this.loose; // a loose piece: hits its former owner, the other fighter and the ground
+      if (f.health.parts[k]) f.health.parts[k].severed = true;
+    }
+    if (f.weapon && !f.weapon.dropped && lost.has('hand' + (f.puppet.wh ?? 'R'))) dropWeapon(f);
+    this.emit({ type: 'sever', who: f.name, part, lost: [...lost], hidden: true });
+  }
+  // v0.7: two animated lower bodies don't collide with each other; the roots are kept apart instead (and shove a little)
+  separate() {
+    const F = this.fighters;
+    for (let i = 0; i < F.length; i++) for (let k = i + 1; k < F.length; k++) {
+      const a = F[i].puppet, b = F[k].puppet; if (!a.anim || !b.anim) continue;
+      const d = vsub(vflat(F[k].body.parts.pelvis.pos), vflat(F[i].body.parts.pelvis.pos)), L = vlen(d), sep = P6.stab.sep * (a.hs + b.hs) / 2;
+      if (L > sep || L < 1e-6) continue;
+      const n = vscale(d, 1 / L), o = (sep - L) / 2;
+      a.root.p = vsub(a.root.p, vscale(n, o)); b.root.p = vadd(b.root.p, vscale(n, o));
+    }
   }
   get time() { return this.world.time; }
 }

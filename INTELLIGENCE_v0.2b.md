@@ -445,6 +445,12 @@ Half of the falls happen with no attack at all, during approach footwork.
   looser tracking, hand switch, limp), not only the torque cap.
 - **Clash reactions cost balance**: making clashes push back through arm and trunk raised falls ~40 -> ~59 per 32
   duels, and no single part of the reaction explained it. Every added perturbation finds the weak balance.
+- **Animated legs ended the folding falls** (v0.7): kinematic pelvis + legs and a stability meter turned the top fall
+  cause of every build since v0.2 into zero, and arm tracking improved 20 -> 8.5° because the trunk now sits on a
+  steady base. The meter is very sensitive to its scale (J 40 -> 80 took meter falls from 59 to 2 per 16 duels).
+- **Clashes need a winner.** Equal and opposite contact impulses with equal reactions made a mace blow on a sword
+  look like nothing. Split the reaction by each weapon's momentum into the contact, and hold the struck weapon
+  aside for a moment: recovery time is the number players feel, not the impulse.
 
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**

@@ -83,3 +83,42 @@ moves against named chains so a second body plan does not need new controller co
 - stance: foot spacing and trunk tilt while standing;
 - pose tracking: mean angular error of each region vs the rig (degrees), weapon tip speed at contact;
 - assist: mean and peak assist force and torque, and its share of the body's weight.
+
+## v0.7 change (Nick, Dec 8): animated legs and a stability meter
+Physically balancing on two simulated legs ate most of the tuning time and still failed as "legs folding" (the
+largest fall cause in every build from v0.2 to v0.6c). Most physics-combat games animate the legs. Replaces point 6
+above (the balance assist) and the knockdown half of point 8.
+- **Legs are animated.** While standing, the pelvis, thighs, shins and feet are *kinematic* bodies
+  (`Body.setKinematic`): each step they are moved exactly onto the stepping rig's pose. They still hit and push
+  dynamic bodies (the opponent's trunk and arms, weapons) but are never pushed back. Two animated lower bodies don't
+  collide with each other; the arena keeps the two roots apart instead (`Arena6.separate`).
+- **The upper body stays physical**: abdomen, chest, head and arms hang from the animated pelvis on muscle joints,
+  so blows and clashes still knock the trunk and arms about.
+- **Balance is a stability meter** (`Puppet.stab`, `P6.stab`), 1 = steady. It drains by impulse over *footing*:
+  weapon blows (head 1.3x, legs 1.3x, arms 0.35x), clashes, body bumps, the physical trunk knocked far past the
+  rig's trunk, and the strength a leg wound takes. Footing = 1 with both feet down, less while stepping, mid-blow,
+  on hurt legs or tired. The meter refills after 0.5 s quiet; its top drops with leg wounds.
+  Below 0.3 the fighter is driven back a few steps (an animated stagger); at 0 the whole body goes ragdoll and falls.
+- **Pushes move the root**: a blow or bump adds its impulse / body mass to the root's velocity.
+- **Getting up** stays the physical sequence (legs dynamic, assist on); once up, the legs are animated again
+  (rate-limited, so the hand-over blends in) and the meter starts at 0.6.
+- Review: falls by cause. "stability" (meter) and "unconscious" should be the only causes while standing;
+  "low"/"tipped"/"air" (folding) must stay 0. Meter drain per minute by source.
+
+## Losing parts (v0.7, Nick: "severed in the log must actually be severed")
+When the damage model severs a limb segment, `Arena6.sever` removes the joint into it; the part and everything
+beyond it (a cut forearm takes the hand) become one loose physical piece that falls, rolls and can be tripped
+over. Its joints go slack, and the health model marks the whole piece severed (bleeding, strength, pain).
+The damage model can sever arm segments (upper arm, forearm, hand), thighs and shins; not the head, trunk or feet.
+
+| Loss | Stance and movement | Meter | Weapon | Status |
+|---|---|---|---|---|
+| Off hand / off forearm / off upper arm | unchanged; the stump hangs | unchanged | unchanged | built |
+| Weapon hand | unchanged | unchanged | falls with the hand; no pick-up yet, so he keeps away | built |
+| Weapon forearm or upper arm | as above | unchanged | falls; off-hand takeover happens only if the hand is still on (a broken arm, not a cut one) | built |
+| Both arms | keeps away, can't attack | unchanged | none | built (via the two cases above) |
+| One shin (with foot) or thigh | falls at once and can't get up (legsCanStand) | — | kept; strikes from the ground are a later step | built: falls and stays down |
+| Both legs | as above | — | kept | built |
+| A leg, later: kneel on the stump and fight from one knee, or crawl away | needs a kneeling stance and a crawl cycle | a kneeling meter with low footing | kept | planned |
+| Head | death (the damage model can't cut it off today; a torn brain already kills) | — | — | planned only if the damage model allows decapitation |
+| Feet alone | not severable in the damage model | — | — | — |

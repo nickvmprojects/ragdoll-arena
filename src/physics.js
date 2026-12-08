@@ -75,6 +75,14 @@ export class Body {
   worldPoint(local) { return vadd(this.pos, mMulV(this.R, local)); }
   localPoint(world) { return qrot(qconj(this.q), vsub(world, this.pos)); }
   pointVel(r) { return vadd(this.vel, vcross(this.angVel, r)); }
+  // v0.7: a kinematic body is moved by animation (set its vel / angVel each step); it has no mass for the solver,
+  // so it pushes dynamic bodies and is never pushed back, and it skips gravity and the ground
+  setKinematic(on) {
+    if (on === !!this.kinematic) return;
+    this.kinematic = on;
+    if (on) { this.invMass = 0; this.invIw = ZERO_M; }
+    else { this.invMass = this.mass > 0 ? 1 / this.mass : 0; this.updateDerived(); }
+  }
   applyImpulse(J, r) {
     if (this.invMass === 0) return;
     this.vel = vadds(this.vel, J, this.invMass);
@@ -163,11 +171,12 @@ export class World {
     // 2. collision detection
     this.collide(h);
     // 3. prepare constraints
-    for (const j of this.joints) this.prepJoint(j, h);
+    const live = this.joints.filter((j) => j.a.invMass > 0 || j.b.invMass > 0);
+    for (const j of live) this.prepJoint(j, h);
     for (const c of this.contacts) this.prepContact(c, h);
     // 4. solve
     for (let it = 0; it < this.iterations; it++) {
-      for (const j of this.joints) this.solveJoint(j, h, it);
+      for (const j of live) this.solveJoint(j, h, it);
       for (const c of this.contacts) this.solveContact(c);
     }
     // 5. report impacts (contacts between different groups), with the impulse that was needed
@@ -178,6 +187,13 @@ export class World {
     // 6. integrate
     let maxSpeed = 0;
     for (const b of bodies) {
+      if (b.kinematic) { // animated: follow the velocity it was given
+        b.pos = vadds(b.pos, b.vel, h);
+        const wq = { x: b.angVel.x, y: b.angVel.y, z: b.angVel.z, w: 0 }, dq = qmul(wq, b.q);
+        b.q = qnorm({ x: b.q.x + 0.5 * h * dq.x, y: b.q.y + 0.5 * h * dq.y, z: b.q.z + 0.5 * h * dq.z, w: b.q.w + 0.5 * h * dq.w });
+        b.updateDerived();
+        continue;
+      }
       if (b.invMass === 0) continue;
       // safety clamp: no body part should ever exceed 60 m/s or 80 rad/s
       const sp = vlen(b.vel); if (sp > 60) b.vel = vscale(b.vel, 60 / sp);
@@ -206,7 +222,7 @@ export class World {
     };
     // ground
     for (const b of bodies) {
-      if (b.invMass === 0 || b.noGround) continue;
+      if (b.invMass === 0 || b.noGround) continue; // (kinematic bodies too: animation keeps them on the ground)
       const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
       if (b.shape.type === 'box') {
         const he = b.shape.he;
@@ -226,12 +242,13 @@ export class World {
     }
     // body-body (different groups only), capsule core segments
     const n = bodies.length;
-    const segs = bodies.map((b) => (b.invMass === 0 ? null : b.segment()));
+    const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.segment()));
     for (let i = 0; i < n; i++) {
       const A = bodies[i]; if (!segs[i]) continue;
       for (let k = i + 1; k < n; k++) {
         const B = bodies[k]; if (!segs[k]) continue;
         if (A.group === B.group || A.noCollide.has(B) || B.noCollide.has(A)) continue;
+        if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];

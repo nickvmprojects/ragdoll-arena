@@ -26,8 +26,10 @@ export const WEAPONS = {
   mace: {
     name: 'steel flanged mace', short: 'mace',
     parts: [
-      { part: 'handle', c: 0.20, hl: 0.26, r: 0.018, mass: 0.6, color: '#5d4a36' },
-      { part: 'head', c: 0.55, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
+      // v0.7: 1.4 kg (was 1.8 with a 1.2 kg head: 2.3x the sword's inertia about the hand; real flanged maces are
+      // 1.0-1.6 kg with a 0.7-1.0 kg head, about 1.6x an arming sword's)
+      { part: 'handle', c: 0.20, hl: 0.26, r: 0.018, mass: 0.5, color: '#5d4a36' },
+      { part: 'head', c: 0.55, hl: 0.0, r: 0.05, mass: 0.9, color: '#9aa0a8' },
     ],
     weld: 0.50, length: 0.62, sweet: 0.55, // the flanged head (0.62 m overall: the reference clips show 0.6-0.7 m)
   },

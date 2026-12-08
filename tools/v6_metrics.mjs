@@ -37,9 +37,11 @@ export function newLook() {
   return { n: 0, both: 0, bladeTouch: 0, bladeTouchIn: 0, walkIns: 0, pointFace: 0, guardN: 0, handBehind: 0, selfTangle: 0, flail: 0,
     stanceN: 0, knee: 0, bob: 0, sway: 0, shift: 0, holdSteps: 0, holdT: 0,
     // v0.6c wounds: blow speed by how much the weapon arm has left; walking speed by the worse leg; hand changes
-    blowV: { ok: [0, 0], hurt: [0, 0], bad: [0, 0], off: [0, 0] }, walkV: { ok: [0, 0], hurt: [0, 0], bad: [0, 0] }, switches: 0, drops: 0, disarms: 0,
+    blowV: { ok: [0, 0], hurt: [0, 0], bad: [0, 0], off: [0, 0] }, walkV: { ok: [0, 0], hurt: [0, 0], bad: [0, 0] }, switches: 0, drops: 0, disarms: 0, severs: 0,
     // v0.6c clashes: impulse per clash, how far the weapon hand is knocked off its pose and the trunk leans (peak in 0.25 s)
-    clashN: 0, clashJ: 0, clashHand: 0, clashTrunk: 0, clashStag: 0 };
+    clashN: 0, clashJ: 0, clashHand: 0, clashTrunk: 0, clashStag: 0,
+    // v0.7: per weapon: share of the clash taken, hand knocked off its pose (peak, m), time to get it back (s)
+    clashBy: {} };
 }
 
 // sample every `every` physics steps (dt each)
@@ -50,6 +52,7 @@ export class LookProbe {
     while (this.li < A0.log.length) {
       const e = A0.log[this.li++];
       if (e.type === 'switch') T0.switches++;
+      if (e.type === 'sever') T0.severs++;
       if (e.type === 'drop') T0.drops++;
       if (e.type === 'disarm') T0.disarms++;
       if (e.type === 'stagger' && e.why === 'clash') T0.clashStag++;
@@ -61,7 +64,8 @@ export class LookProbe {
         T0.clashN++; T0.clashJ += e.J;
         for (const f of A0.fighters) if (!f.down && f.weapon && !f.weapon.dropped) {
           const P = f.body.parts, ch0 = qrot(P.chest.q, v3(0, 1, 0));
-          this.cl.push({ f, t0: A0.time, ch0, hand: 0, trunk: 0 });
+          const share = f.name === e.a ? e.shA : e.shB;
+          this.cl.push({ f, t0: A0.time, ch0, hand: 0, trunk: 0, share: share ?? 0.5, kind: f.weapon.kind, back: null, rel0: vsub(P['hand' + f.puppet.wh].pos, P.chest.pos), knock: 0 });
         }
       }
     }
@@ -71,7 +75,15 @@ export class LookProbe {
       const rh = pp.rig.P && pp.rig.P['hand' + pp.wh];
       if (rh) c.hand = Math.max(c.hand, vlen(vsub(P['hand' + pp.wh].pos, rh)));
       c.trunk = Math.max(c.trunk, Math.acos(clamp(vdot(qrot(P.chest.q, v3(0, 1, 0)), c.ch0), -1, 1)));
-      if (A0.time - c.t0 > 0.25) { T0.clashHand += c.hand / 2; T0.clashTrunk += c.trunk / 2; this.cl.splice(i, 1); }
+      // knocked: how far the hand moved relative to the chest since the clash; back: when he can act again
+      c.knock = Math.max(c.knock, vlen(vsub(vsub(P['hand' + pp.wh].pos, P.chest.pos), c.rel0)));
+      if (c.back == null && A0.time - c.t0 > 0.03 && pp.canAct()) c.back = A0.time - c.t0;
+      if (!c.done && A0.time - c.t0 > 0.25) { T0.clashHand += c.hand / 2; T0.clashTrunk += c.trunk / 2; c.done = true; }
+      if (A0.time - c.t0 > 1 || f.down) {
+        const B = T0.clashBy[c.kind] ??= { n: 0, share: 0, hand: 0, back: 0 };
+        B.n++; B.share += c.share; B.hand += c.knock; B.back += c.back ?? 1;
+        this.cl.splice(i, 1);
+      }
     }
     if (++this.k % this.every) return;
     const A = this.A, T = this.T, dt = this.every / 240;
@@ -145,8 +157,9 @@ export function lookRates(T) {
     kneeDeg: +(T.knee / Math.max(1e-9, T.stanceN) * 57.3).toFixed(1), bobCm: +(100 * T.bob / Math.max(1e-9, T.stanceN)).toFixed(2), swayCm: +(100 * T.sway / Math.max(1e-9, T.stanceN)).toFixed(2),
     blowSpeed: Object.fromEntries(Object.entries(T.blowV).map(([k, [a, n]]) => [k, n ? +(a / n).toFixed(2) + ' (' + n + ')' : '-'])),
     walkSpeed: Object.fromEntries(Object.entries(T.walkV).map(([k, [a, n]]) => [k, n ? +(a / n).toFixed(2) + ' (' + n.toFixed(0) + 's)' : '-'])),
-    switches: T.switches, drops: T.drops, disarms: T.disarms,
+    switches: T.switches, severs: T.severs, drops: T.drops, disarms: T.disarms,
     clashJ: +(T.clashJ / Math.max(1, T.clashN)).toFixed(2), clashHandCm: +(100 * T.clashHand / Math.max(1, T.clashN)).toFixed(1), clashTrunkDeg: +(57.3 * T.clashTrunk / Math.max(1, T.clashN)).toFixed(1), clashStaggers: T.clashStag, clashes: T.clashN,
+    clashByWeapon: Object.fromEntries(Object.entries(T.clashBy).map(([k, B]) => [k, { share: +(B.share / B.n).toFixed(2), handCm: +(100 * B.hand / B.n).toFixed(1), recoverS: +(B.back / B.n).toFixed(2), n: B.n }])),
     weightShiftPct: +(100 * T.shift / Math.max(1e-9, T.stanceN)).toFixed(1), holdStepsPerMin: +(T.holdSteps / Math.max(1e-9, T.holdT / 60)).toFixed(1),
   };
 }
