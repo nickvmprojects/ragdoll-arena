@@ -134,3 +134,38 @@ Live: "Ragdoll Arena v0.7c". References: REFERENCE_footage.md §12-§16 (PR 13).
 - Weak / next: meter falls up ~60% (more steps = more mid-swing hits); ripostes still rare (~1 in 3 met parries; the
   riposte needs range); legs err 3-6° (rig outruns anim maxV on quick steps); pass / gather / triangle step types (§14)
   not built as distinct steps yet; armour-scaled stance (§16) not built.
+
+## v0.7d (Dec 8, Nick: "they need to react to each other to block and counter; sidestepping is a big part; feet move faster than weapons"; coordinator: fewer meter falls, shorter duels, more ripostes)
+Live: "Ragdoll Arena v0.7d". New probe `tools/v6_falls.mjs N SECS [SEED0]` (every meter fall: source, meter before,
+drain, footing, move, part). `tools/v6_matchup.mjs` now also prints per defender each read's answer and whether the
+blow still landed (`def`, "smash:void" = [read, landed]), riposte triggers (`ripBy`), spoiled blows, thrusts into the
+approach (`intos`), what ended each duel (`lostBy`) and real wounds by part (`real`; `~` = no real damage).
+- **Meter falls** (`P6.stab`): 70% of v0.7c's meter falls were small hits on a fighter already under 0.3, caught
+  mid-step. A shaken fighter (meter < steadyAt 0.5) now sets his feet: walk clamped to 0.3 m/s, step threshold x1.8,
+  no adjusting steps, no new blows (a riposte or a strike at a downed man still allowed); the meter refills after 0.25 s
+  (not 0.5) and x1.8 while both feet are down; drains under 0.04 don't restart the wait; hits under 3 N·s don't shake
+  (`hitJ0`); mid-swing footing 0.6 -> 0.7.
+- **Reading a blow** (brain6): think tick 0.1 -> 0.05 s. The answer depends on the blow's line: vertical (smash, cutHigh,
+  thrust) `readV` parry 0.45 / void 0.4 / back 0.1; hook `readH` 0.6/0.12/0.2; low line (cutLow, low) `readL`
+  0.3/0.1/0.5 (pull the lead leg back). A parry that can't start in time turns into a void (or back) 0.08 s before his
+  blow goes active. A void is quicker (`walk.vDodge` 1.3 -> 1.7 m/s, dodgeAcc 12).
+- **Parry out of recovery** (`Puppet.canParry`, `P6.block.fromRecover` 0.12): a fighter whose blow was met or landed
+  can cover against the riposte once 0.12 s past the rebase (not while his weapon is knocked aside). This is the
+  back-and-forth: blow, parry, riposte, cover, ...
+- **Ripostes**: after a met parry, a void that made him miss, (rarely, `openP`) a weapon knocked aside; the quickest
+  blow that reaches, now with an entry step up to `ripEntry` 0.3 m (range was the limit). ~1 in 20 met parries -> most.
+- **Blows spoiled**: a solid hit (J > `react.interruptJ` 6 N·s; arm hits x0.6) on a fighter winding up stops his blow.
+- **Longer weapon** (`B6.intoP` 0.25): the sword thrusts into the mace's approach as Domas steps into its reach
+  (a stop-hit after his blow starts is too late: tried as `stopP`, 23 of 28 smashes still landed; now 0).
+- **Targets** (`moves alt`, `startMove(name, target)`, `pickTarget`, `TARGETS.arm` = his weapon forearm): thrust and
+  cutHigh may go at the forearm of his weapon arm (weight `altW` 0.4 x hardFor). Belly thrusts dropped: the thrust's
+  keys can't reach that low (aim clamp). Tendons (`P6.wound.tendons`): a forearm or hand muscle cut through ruins the arm.
+- 64 duels x 40 s vs v0.7c: meter falls 81 -> 17, all falls 124 -> 67, end median ~14 -> ~8.5 s, ended 53 -> 48,
+  first real wound 4.4 -> 3.7 s, landed 9.8 -> 12.5 /min, flail 0.89 -> 0.82 rad/s, arm err ~10 -> 5 deg, walk-ins 2.9 -> 1.7 /min.
+  Matchup (32 x 40 s): ripostes ~4 -> ~80, voids ~40 -> ~105, parries tried ~105 -> ~83. Domas wins 21, Urist 2 (v0.7c 21:5);
+  every loss is Urist's concussion (3 mace blows through the steel cap). Urist's defence works ~55-65% of the time
+  (parry vs smash ~65-85%, void ~55%); Domas's ~20% (sword thrusts are hard to read).
+- Weak / next: the matchup is kit-bound: the sword can't hurt Domas's plate, and the mace concusses through Urist's
+  cap (asked Nick). With counters on, Domas's extra ripostes are all head smashes. Ended duels dropped a little (some
+  stalemates: Urist can't finish). `openP` (attack a knocked-aside weapon) was strong for the mace (32 of its 50
+  ripostes) and is near off. Thrust-to-belly needs its own low thrust keys.

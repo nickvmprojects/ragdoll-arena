@@ -502,3 +502,14 @@ Half of the falls happen with no attack at all, during approach footwork.
 - "Who wins" needs its own probe (v6_matchup.mjs): Domas's dominance looked like an AI problem but was kit (no helmet).
 - A parry that chases the weapon every frame moves wildly; read the blow once and set the block.
 - Event bookkeeping can be one-sided (parry only counted for one contact body): check both orderings.
+
+### 4s. v0.7d lessons (Dec 8; HANDOFF_v0.6.md v0.7d)
+- Probe the falls before tuning footing: v6_falls.mjs showed most meter falls were tiny hits on a near-empty meter,
+  not big hits mid-step. Recovery behaviour (set your feet, refill faster) fixed what footing numbers could not.
+- Measure every defensive answer against whether the blow still landed (v6_matchup `def`): a stop-thrust after the
+  mace starts is too late (0.3 s), but a thrust into the approach works. Timing windows beat reaction tuning.
+- More counters amplify whoever hits harder: each new riposte path gave Domas more head smashes. Check wins after
+  every reaction-loop change, and look at end causes (`lostBy`) before blaming the AI.
+- A probe aggregator that concats arrays must tolerate a worker that never created the array (par_v6.sh crashed
+  once no fall happened in one worker).
+- Don't start a background batch and then edit the sources: later workers load the edited code.

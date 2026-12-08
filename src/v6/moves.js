@@ -17,7 +17,7 @@ export const GUARDS = {
 export const MOVES = {
   sword: {
     // diagonal descending cut from the right shoulder (oberhau)
-    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head',
+    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head', alt: ['arm'],
       keys: [
         { t: 0.28, h: [-0.24, 1.48, 0.12], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
         { t: 0.38, h: [-0.12, 1.5, 0.3], b: [0.36, 0.91, 0.2], tw: 0.15, ln: 0.08 },
@@ -26,7 +26,9 @@ export const MOVES = {
         { t: 0.87, h: [0.0, 1.05, 0.32], b: [0.43, 0.6, 0.68], tw: -0.1, ln: 0.12 },
       ] },
     // straight thrust with a step (the point leads)
-    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest',
+    // (v0.7d: alt targets: the brain may aim the same blow at a gap in his armour: the forearm of his weapon arm,
+    // the nearest target and bare under most armour; the thrust's keys can't reach down to the belly)
+    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest', alt: ['arm'],
       keys: [
         { t: 0.2, h: [-0.16, 1.18, 0.2], b: [0.25, 0.62, 0.75], tw: 0.25, ln: 0.04 },
         { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.03, 0.51, 0.86], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
@@ -91,4 +93,4 @@ export const MOVES = {
 // parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
 export const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
-export const TARGETS = { head: ['head', 0], chest: ['chest', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
+export const TARGETS = { head: ['head', 0], chest: ['chest', 0], belly: ['pelvis', 0], arm: ['forearm', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
