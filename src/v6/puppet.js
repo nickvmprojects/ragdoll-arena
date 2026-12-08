@@ -28,10 +28,10 @@ export const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.5 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.5, vStagger: 0.9, reach: 0.42 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
-  react: { flinchJ: 1.5, staggerJ: 7, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
+  react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
   rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
   getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 0.8, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160 },
@@ -153,8 +153,9 @@ export class Puppet {
     this.poiseT = 0;
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     let tier = 'none';
-    if (J * k > r.downJ || this.poise < -0.6) tier = 'down';
-    else if (J * k > r.staggerJ || this.poise < 0) tier = 'stagger';
+    const limb = /arm|hand/.test(part); // a blow to the arm rocks the arm, not the stance
+    if (!limb && (J * k > r.downJ || this.poise < -0.6)) tier = 'down';
+    else if (!limb && (J * k > r.staggerJ || this.poise < 0)) tier = 'stagger';
     else if (J * k > r.flinchJ) tier = 'flinch';
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = P6.react.flinchT; }
     if (tier === 'stagger') {
@@ -232,7 +233,7 @@ export class Puppet {
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
     const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
     if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
-    let want = this.stagger > 0 ? vflat(pel.vel) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
+    let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
@@ -294,6 +295,7 @@ export class Puppet {
         const sx = s === 'L' ? 1 : -1;
         if ((l.x - lo.x) * sx < W.minGap * hs) l.x = lo.x + sx * W.minGap * hs;
         let tgt = vadd(root.p, qrot(R, l));
+        { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
         sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
       }
@@ -552,12 +554,15 @@ export class Puppet {
     const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < 0.6 && pel.pos.y > 0.65 * hs) {
+    if (tilt < 0.6 && pel.pos.y > 0.56 * hs) {
       f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.stagger = 0.3;
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
       this.root.p = vflat(pel.pos);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
-    } else { this.getUp = null; this.downT = 0; this.failedGetUps = (this.failedGetUps ?? 0) + 1; } // failed: lie back and try again
+    } else { // failed: lie back and try again
+      f.events.push({ t: f.world.time, type: 'getupFail', who: f.name, hidden: true, tilt, h: pel.pos.y });
+      this.getUp = null; this.downT = 0; this.failedGetUps = (this.failedGetUps ?? 0) + 1;
+    }
   }
   // ---------------------------------------------------------------- numbers for the review tools
   measure(dt) {

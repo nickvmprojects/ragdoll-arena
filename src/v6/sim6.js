@@ -15,7 +15,7 @@ import { Brain6 } from './brain6.js';
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
-export const REACT = { armMass: 2.0, bodyK: 3 };
+export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40 };
 
 export class Fighter6 {
   constructor(world, opts) {
@@ -81,6 +81,8 @@ export class Arena6 {
     const key = A.id + ':' + B.id;
     const pend = this.pending.get(key);
     if (pend) { pend.impulse += impulse; return; }
+    // a closing speed no arm or body can make is a solver glitch (a limb spun up against a joint limit), not a blow
+    if (speed > REACT.vGlitch) { this.glitches = (this.glitches ?? 0) + 1; return; }
     const weaponHit = !!A.userData.weapon;
     if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;

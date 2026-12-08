@@ -8,8 +8,8 @@ import { MOVES } from './moves.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, clamp } from '../math.js';
 
 export const B6 = {
-  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 1.6, retreatP: 0.45,
-  margin: 0.15, minD: 0.75, walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
+  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
+  margin: 0.15, minD: 0.75, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
 
@@ -64,7 +64,7 @@ export class Brain6 {
     if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think)) {
       const [name] = choices[Math.floor(this.rng() * choices.length)];
       if (pp.startMove(name)) {
-        this.attacks++; this.cool = this.rng.range(0.3, 0.9);
+        this.attacks++; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
         if (this.rng() < B6.retreatP) this.pendingRetreat = true;
         return;
       }

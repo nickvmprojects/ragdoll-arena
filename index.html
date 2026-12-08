@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ragdoll Arena v0.6a</title>
-<meta name="claude:search" content="A physics sandbox where two articulated ragdoll fighters, one with a sword and one with a flanged mace, duel under muscle-driven balance. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
+<meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -4564,7 +4564,7 @@ const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const PC = {}, JP = {}, JN = {};
 for (const d of PART_DEFS) PC[d.name] = v3(...d.c);
 for (const d of JOINT_DEFS) { JP[d.name] = v3(...d.p); JN[d.name] = d; }
-const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08 };
+const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08, swivelStay: 0.25, swivelRate: 0.08, twistRate: 0.12 };
 const RIG_JOINTS = JOINT_DEFS.map((d) => d.name);
 const orth = (v, axis, fb) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-4 ? vnorm(r) : fb; };
 const basisYZ = (Yw, Zw) => qfromBasis(vcross(Yw, Zw), Yw, Zw);
@@ -4618,14 +4618,22 @@ class Rig {
       const S = this.anchor('chest', 'shoulder' + s);
       const dirB = vnorm(s === 'R' ? hd.blade : (hd.dir || qrot(Q.chest, Z)));
       const ax = vnorm(vsub(hd.p, S));
+      // (the swivel stays near last step's: jumping between elbow solutions jerks the arm and can trap it)
       let best = null;
-      for (const sw of RIG.swivels) {
+      const last = (this.sw ??= {})[s] ?? 0;
+      for (const sw of [last, ...RIG.swivels]) {
         const pole = sw ? rotAbout(hd.pole, ax, sw) : hd.pole;
         const r = this.arm(s, S, hd.p, dirB, pole);
-        r.cost = r.over + RIG.swivelCost * Math.abs(sw);
+        r.cost = r.over + RIG.swivelCost * Math.abs(sw) + RIG.swivelStay * Math.abs(sw - last);
+        r.sw = sw;
         if (!best || r.cost < best.cost) best = r;
-        if (r.over < 1e-3 && !sw) break;
       }
+      // move toward the best swivel gradually (at most swivelRate rad per solve)
+      if (Math.abs(best.sw - last) > RIG.swivelRate) {
+        const sw = last + Math.sign(best.sw - last) * RIG.swivelRate;
+        best = this.arm(s, S, hd.p, dirB, rotAbout(hd.pole, ax, sw)); best.sw = sw;
+      }
+      this.sw[s] = best.sw; this.tw[s] = best.tw; this.twN[s] = best.twNeed;
       Object.assign(Q, best.Q);
       this.place('upperArm' + s, 'shoulder' + s, S); this.place('forearm' + s, 'elbow' + s, best.E);
       this.place('hand' + s, 'wrist' + s, best.W);
@@ -4652,8 +4660,14 @@ class Rig {
     // (a blade near the forearm's line leaves the twist free: no twist then)
     const bo = vsub(dirB, vscale(yF, vdot(dirB, yF))), boL = vlen(bo), wTw = clamp((boL - 0.25) / 0.35, 0, 1);
     const zWant = boL > 1e-4 ? vscale(bo, 1 / boL) : zFlex;
-    const twNeed = wTw * Math.atan2(vdot(vcross(zFlex, zWant), yF), vdot(zFlex, zWant));
-    const tw = clamp(twNeed, -RIG.twistMax, RIG.twistMax);
+    let twNeed = wTw * Math.atan2(vdot(vcross(zFlex, zWant), yF), vdot(zFlex, zWant));
+    // near ±π the wanted twist flips sign: stay on the side of last step's twist (no 2.4 rad jumps)
+    const lastNeed = (this.twN ??= {})[s] ?? 0, lastTw = (this.tw ??= {})[s] ?? 0;
+    while (twNeed - lastNeed > Math.PI) twNeed -= 2 * Math.PI;
+    while (lastNeed - twNeed > Math.PI) twNeed += 2 * Math.PI;
+    if (Math.abs(twNeed) > 2 * Math.PI) twNeed -= Math.sign(twNeed) * 2 * Math.PI;
+    let tw = clamp(twNeed, -RIG.twistMax, RIG.twistMax);
+    tw = lastTw + clamp(tw - lastTw, -RIG.twistRate, RIG.twistRate);
     Q['forearm' + s] = basisYZ(yF, vadd(vscale(zFlex, Math.cos(tw)), vscale(vcross(yF, zFlex), Math.sin(tw))));
     // the hand: the smallest turn of the wrist that points the blade (no twist in the wrist; the forearm rolls)
     Q['hand' + s] = qmul(qbetween(qrot(Q['forearm' + s], Z), dirB), Q['forearm' + s]);
@@ -4661,7 +4675,7 @@ class Rig {
     const sh = qtoRotVec(qmul(qconj(this.Q.chest), Q['upperArm' + s])), L = JN['shoulder' + s].lim;
     let over = Math.abs(twNeed - tw); this.dbg = { twNeed, sh };
     for (const k of ['x', 'y', 'z']) over += Math.max(0, L[k][0] - sh[k], sh[k] - L[k][1]);
-    return { Q, E: r.E, W: r.W, reach: r.reach, over, twNeed, sh };
+    return { Q, E: r.E, W: r.W, reach: r.reach, over, twNeed, sh, tw };
   }
 }
 const rotAbout = (v, a, ang) => { const c = Math.cos(ang), s = Math.sin(ang); return vadd(vadd(vscale(v, c), vscale(vcross(a, v), s)), vscale(a, vdot(a, v) * (1 - c))); };
@@ -4694,79 +4708,79 @@ const GUARDS = {
 const MOVES = {
   sword: {
     // diagonal descending cut from the right shoulder (oberhau)
-    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.0, target: 'head',
+    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head',
       keys: [
         { t: 0.28, h: [-0.2, 1.56, 0.04], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
         { t: 0.38, h: [-0.12, 1.5, 0.3], b: [-0.15, 0.85, 0.5], tw: 0.15, ln: 0.08 },
         { t: 0.46, h: [-0.02, 1.3, 0.48], b: [0.2, 0.2, 1], tw: -0.15, ln: 0.16, dp: 0.03, aim: true },
         { t: 0.56, h: [0.1, 1.05, 0.4], b: [0.6, -0.6, 0.5], tw: -0.3, ln: 0.2, dp: 0.04 },
-        { t: 0.75, h: [0.0, 1.05, 0.32], b: [0.3, 0.1, 1], tw: -0.1, ln: 0.12 },
+        { t: 0.87, h: [0.0, 1.05, 0.32], b: [0.3, 0.1, 1], tw: -0.1, ln: 0.12 },
       ] },
     // straight thrust with a step (the point leads)
-    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 0.85, target: 'chest',
+    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest',
       keys: [
         { t: 0.2, h: [-0.14, 1.18, 0.12], b: [0.05, 0.12, 1], tw: 0.25, ln: 0.04 },
         { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
         { t: 0.48, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05 },
-        { t: 0.66, h: [-0.12, 1.16, 0.38], b: [0.08, 0.4, 1], tw: 0.15, ln: 0.1 },
+        { t: 0.78, h: [-0.12, 1.16, 0.38], b: [0.08, 0.4, 1], tw: 0.15, ln: 0.1 },
       ] },
     // rising-to-level cut at the lead leg
-    cutLow: { reach: 1.0, cost: 0.18, poise: 0.25, active: [0.34, 0.54], adv: [0.18, 0.46, 0.22], end: 0.95, target: 'thigh',
+    cutLow: { reach: 1.0, cost: 0.18, poise: 0.25, active: [0.34, 0.54], adv: [0.18, 0.46, 0.22], end: 1.15, target: 'thigh',
       keys: [
         { t: 0.26, h: [-0.38, 1.25, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.05 },
         { t: 0.36, h: [-0.2, 1.15, 0.3], b: [-0.3, -0.1, 0.9], tw: 0.1, ln: 0.18, dp: 0.04 },
         { t: 0.44, h: [0.0, 0.98, 0.45], b: [0.5, -0.5, 0.7], tw: -0.2, ln: 0.3, dp: 0.08, aim: true },
         { t: 0.54, h: [0.15, 0.95, 0.32], b: [0.8, -0.3, 0.2], tw: -0.35, ln: 0.3, dp: 0.08 },
-        { t: 0.74, h: [-0.04, 1.08, 0.32], b: [0.2, 0.3, 1], tw: 0, ln: 0.14 },
+        { t: 0.86, h: [-0.04, 1.08, 0.32], b: [0.2, 0.3, 1], tw: 0, ln: 0.14 },
       ] },
     // downward thrust at a fallen opponent
-    down: { reach: 1.0, cost: 0.15, poise: 0.2, active: [0.32, 0.58], end: 1.0, target: 'downChest', down: true,
+    down: { reach: 1.0, cost: 0.15, poise: 0.2, active: [0.32, 0.58], end: 1.20, target: 'downChest', down: true,
       keys: [
         { t: 0.26, h: [-0.12, 1.5, 0.2], b: [0, -0.2, 1], tw: 0.2, ln: 0.1 },
         { t: 0.44, h: [-0.08, 1.02, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15, aim: true },
         { t: 0.56, h: [-0.08, 1.0, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15 },
-        { t: 0.78, h: [-0.1, 1.12, 0.36], b: [0.05, 0.3, 1], tw: 0.1, ln: 0.15 },
+        { t: 0.90, h: [-0.1, 1.12, 0.36], b: [0.05, 0.3, 1], tw: 0.1, ln: 0.15 },
       ] },
   },
   mace: {
     // overhead smash from the shoulder chamber
-    smash: { reach: 0.95, cost: 0.22, poise: 0.4, active: [0.3, 0.5], adv: [0.15, 0.45, 0.3], end: 0.95, target: 'head',
+    smash: { reach: 0.95, cost: 0.22, poise: 0.4, active: [0.3, 0.5], adv: [0.15, 0.45, 0.3], end: 1.15, target: 'head',
       keys: [
         { t: 0.22, h: [-0.18, 1.68, -0.04], b: [-0.1, 0.55, -0.85], tw: 0.2, ln: 0.0 },
         { t: 0.32, h: [-0.12, 1.6, 0.26], b: [-0.05, 0.95, 0.2], tw: 0.05, ln: 0.1 },
         { t: 0.4, h: [-0.02, 1.3, 0.48], b: [0.05, -0.1, 1], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
         { t: 0.5, h: [0.04, 1.0, 0.4], b: [0.1, -0.85, 0.5], tw: -0.25, ln: 0.25, dp: 0.05 },
-        { t: 0.72, h: [-0.15, 1.25, 0.2], b: [-0.1, 0.9, 0.2], tw: -0.05, ln: 0.14 },
+        { t: 0.84, h: [-0.15, 1.25, 0.2], b: [-0.1, 0.9, 0.2], tw: -0.05, ln: 0.14 },
       ] },
     // forehand hook at the head / shoulder
-    hook: { reach: 0.95, cost: 0.2, poise: 0.35, active: [0.3, 0.5], adv: [0.12, 0.42, 0.25], end: 0.9, target: 'head',
+    hook: { reach: 0.95, cost: 0.2, poise: 0.35, active: [0.3, 0.5], adv: [0.12, 0.42, 0.25], end: 1.10, target: 'head',
       keys: [
         { t: 0.2, h: [-0.38, 1.2, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.04 },
         { t: 0.32, h: [-0.3, 1.3, 0.28], b: [-0.8, 0.5, 0.2], tw: 0.15, ln: 0.1 },
         { t: 0.4, h: [-0.02, 1.34, 0.48], b: [0.8, 0.1, 0.6], tw: -0.25, ln: 0.15, dp: 0.03, aim: true },
         { t: 0.5, h: [0.18, 1.28, 0.3], b: [0.9, 0.0, -0.3], tw: -0.4, ln: 0.15, dp: 0.03 },
-        { t: 0.7, h: [-0.12, 1.3, 0.15], b: [-0.2, 0.9, 0.1], tw: -0.1, ln: 0.12 },
+        { t: 0.82, h: [-0.12, 1.3, 0.15], b: [-0.2, 0.9, 0.1], tw: -0.1, ln: 0.12 },
       ] },
     // low swing at the lead knee
-    low: { reach: 0.9, cost: 0.2, poise: 0.3, active: [0.3, 0.5], adv: [0.12, 0.42, 0.2], end: 0.95, target: 'shin',
+    low: { reach: 0.9, cost: 0.2, poise: 0.3, active: [0.3, 0.5], adv: [0.12, 0.42, 0.2], end: 1.15, target: 'shin',
       keys: [
         { t: 0.22, h: [-0.38, 1.28, 0.05], b: [-0.6, 0.5, -0.6], tw: 0.3, ln: 0.05 },
         { t: 0.33, h: [-0.25, 1.1, 0.3], b: [-0.4, -0.3, 0.85], tw: 0.1, ln: 0.25, dp: 0.06 },
         { t: 0.41, h: [0.0, 0.92, 0.42], b: [0.6, -0.55, 0.55], tw: -0.25, ln: 0.35, dp: 0.1, aim: true },
         { t: 0.5, h: [0.12, 0.98, 0.3], b: [0.85, -0.3, 0.1], tw: -0.4, ln: 0.3, dp: 0.1 },
-        { t: 0.72, h: [-0.14, 1.25, 0.15], b: [-0.15, 0.9, 0.1], tw: -0.1, ln: 0.14 },
+        { t: 0.84, h: [-0.14, 1.25, 0.15], b: [-0.15, 0.9, 0.1], tw: -0.1, ln: 0.14 },
       ] },
-    down: { reach: 0.95, cost: 0.18, poise: 0.3, active: [0.32, 0.56], end: 1.0, target: 'downChest', down: true,
+    down: { reach: 0.95, cost: 0.18, poise: 0.3, active: [0.32, 0.56], end: 1.20, target: 'downChest', down: true,
       keys: [
         { t: 0.24, h: [-0.16, 1.72, 0.0], b: [-0.05, 0.6, -0.8], tw: 0.15, ln: 0.05 },
         { t: 0.44, h: [-0.04, 1.0, 0.45], b: [0.0, -0.9, 0.4], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
         { t: 0.56, h: [-0.04, 1.0, 0.4], b: [0.0, -0.95, 0.3], tw: -0.1, ln: 0.45, dp: 0.15 },
-        { t: 0.8, h: [-0.16, 1.3, 0.12], b: [-0.1, 0.9, -0.2], tw: 0, ln: 0.15 },
+        { t: 0.92, h: [-0.16, 1.3, 0.12], b: [-0.1, 0.9, -0.2], tw: 0, ln: 0.15 },
       ] },
   },
 };
 // parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
-const PARRY = { t: 0.16, hold: 0.32, end: 0.65, cost: 0.1 };
+const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
 const TARGETS = { head: ['head', 0], chest: ['chest', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
 
@@ -4785,8 +4799,8 @@ const { MOVES } = __M;
 const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, clamp } = __M;
 
 const B6 = {
-  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 1.6, retreatP: 0.45,
-  margin: 0.15, minD: 0.75, walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
+  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
+  margin: 0.15, minD: 0.75, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
 
@@ -4841,7 +4855,7 @@ class Brain6 {
     if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think)) {
       const [name] = choices[Math.floor(this.rng() * choices.length)];
       if (pp.startMove(name)) {
-        this.attacks++; this.cool = this.rng.range(0.3, 0.9);
+        this.attacks++; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
         if (this.rng() < B6.retreatP) this.pendingRetreat = true;
         return;
       }
@@ -4872,7 +4886,7 @@ __M.B6 = B6; __M.Brain6 = Brain6;
 const { Rig, jointTarget, angVel } = __M;
 const { MOVES, GUARDS, PARRY, TARGETS } = __M;
 const { stanceFor } = __M;
-const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, clamp, wrapAngle } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } = __M;
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
 const G = 9.81, Y = v3(0, 1, 0), Xa = v3(1, 0, 0), Za = v3(0, 0, 1);
@@ -4887,13 +4901,15 @@ const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) 
 
 const P6 = {
   kp: { legs: 30, trunk: 30, armR: 40, armL: 30 },
+  clampTargets: 1,
+  ffSwing: 1,
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.5, vStagger: 0.9, reach: 0.42 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
-  react: { flinchJ: 1.5, staggerJ: 7, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
+  react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
   rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
   getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 0.8, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160 },
@@ -5015,8 +5031,9 @@ class Puppet {
     this.poiseT = 0;
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     let tier = 'none';
-    if (J * k > r.downJ || this.poise < -0.6) tier = 'down';
-    else if (J * k > r.staggerJ || this.poise < 0) tier = 'stagger';
+    const limb = /arm|hand/.test(part); // a blow to the arm rocks the arm, not the stance
+    if (!limb && (J * k > r.downJ || this.poise < -0.6)) tier = 'down';
+    else if (!limb && (J * k > r.staggerJ || this.poise < 0)) tier = 'stagger';
     else if (J * k > r.flinchJ) tier = 'flinch';
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = P6.react.flinchT; }
     if (tier === 'stagger') {
@@ -5094,7 +5111,12 @@ class Puppet {
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
     const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
     if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
-    let want = this.stagger > 0 ? vflat(pel.vel) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
+    let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
+    if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
+      const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
+      const a = vdot(want, fw), b = vdot(want, sd);
+      want = vadd(vscale(fw, a < 0 ? Math.max(a, -W.vBack) : a), vscale(sd, clamp(b, -W.vSide, W.vSide)));
+    }
     // the entry step taken with a blow
     const mv = this.move;
     if (mv && mv.def.adv && this.stagger <= 0) {
@@ -5151,6 +5173,7 @@ class Puppet {
         const sx = s === 'L' ? 1 : -1;
         if ((l.x - lo.x) * sx < W.minGap * hs) l.x = lo.x + sx * W.minGap * hs;
         let tgt = vadd(root.p, qrot(R, l));
+        { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
         sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
       }
@@ -5266,8 +5289,16 @@ class Puppet {
       const reg = REGION(n);
       j.tau = null;
       j.target = jointTarget(Q, j);
+      // a target past the joint's limits only makes the muscle push on the stop: keep it just inside
+      if (j.limits && P6.clampTargets) {
+        const r = qtoRotVec(j.target); let out = false;
+        for (const ax of ['x', 'y', 'z']) { const L = j.limits[ax]; if (!L) continue; const m = 0.03; const c = clamp(r[ax], L[0] + m, L[1] - m); if (c !== r[ax]) { r[ax] = c; out = true; } }
+        if (out) j.target = qfromRotVec(r);
+      }
       const a = j.a.userData.part, b = j.b.userData.part;
-      j.wFF = w[b] && P6.ff[reg] ? clampLen(vscale(vsub(w[b], w[a]), P6.ff[reg]), P6.ffMax) : null;
+      // (legs: only the swinging leg gets its rig velocity fed forward; on a planted leg it fed back through the root)
+      const ffK = reg === 'legs' ? (this.feet[n.slice(-1)] && this.feet[n.slice(-1)].step ? P6.ffSwing : 0) : P6.ff[reg];
+      j.wFF = w[b] && ffK ? clampLen(vscale(vsub(w[b], w[a]), ffK), P6.ffMax) : null;
       j.kp = P6.kp[reg];
       j.motorScale = this.tone[reg] * (1 - this.dip[reg]) * (reg === 'armR' ? (f.bindScale ?? 1) : 1);
       j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
@@ -5401,12 +5432,15 @@ class Puppet {
     const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < 0.6 && pel.pos.y > 0.65 * hs) {
+    if (tilt < 0.6 && pel.pos.y > 0.56 * hs) {
       f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.stagger = 0.3;
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
       this.root.p = vflat(pel.pos);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
-    } else { this.getUp = null; this.downT = 0; this.failedGetUps = (this.failedGetUps ?? 0) + 1; } // failed: lie back and try again
+    } else { // failed: lie back and try again
+      f.events.push({ t: f.world.time, type: 'getupFail', who: f.name, hidden: true, tilt, h: pel.pos.y });
+      this.getUp = null; this.downT = 0; this.failedGetUps = (this.failedGetUps ?? 0) + 1;
+    }
   }
   // ---------------------------------------------------------------- numbers for the review tools
   measure(dt) {
@@ -5449,8 +5483,9 @@ const { RIG } = __M;
 const { Brain6 } = __M;
 
 const DT6 = 1 / 240;
+let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
-const REACT = { armMass: 2.0, bodyK: 3 };
+const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40 };
 
 class Fighter6 {
   constructor(world, opts) {
@@ -5463,6 +5498,9 @@ class Fighter6 {
     this.health = makeHealth(this.armor);
     if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
     // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
+    // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
+    // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
+    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * (opts.stats.strength ?? 1);
     for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
     this.puppet = new Puppet(this);
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
@@ -5513,6 +5551,8 @@ class Arena6 {
     const key = A.id + ':' + B.id;
     const pend = this.pending.get(key);
     if (pend) { pend.impulse += impulse; return; }
+    // a closing speed no arm or body can make is a solver glitch (a limb spun up against a joint limit), not a blow
+    if (speed > REACT.vGlitch) { this.glitches = (this.glitches ?? 0) + 1; return; }
     const weaponHit = !!A.userData.weapon;
     if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
@@ -5594,7 +5634,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
