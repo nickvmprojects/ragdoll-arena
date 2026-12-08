@@ -536,3 +536,15 @@ Half of the falls happen with no attack at all, during approach footwork.
   impulse / h, bind smoothing); search for literal 240s before changing the step.
 - (4t, v0.8b) After the easy wins the cost is flat across solve, GC, rig and broadphase: crowds past ~30 need a
   level-of-detail tier, not more micro-optimisation.
+### 4u. v0.9a shield lessons (Dec 8; HANDOFF_v0.6.md v0.9a)
+- Mass ratios break the joint solver before strength does: a 7.5 kg board on a 0.5 kg hand shook the arm at 12-80
+  rad/s even standing still. Keep the solver body light (1.6 kg) and hang the rest of the weight on the forearm as a
+  force; the arm still feels it, and the speed / stamina / turn costs carry the rest.
+- Don't "fix" a shaking attached body with an absolute-velocity feed-forward (wFF = -parent spin): with a light parent
+  it is positive feedback (hand spin 40-80 rad/s).
+- Count blocks per blow, not per contact: a mace's two bodies and a blade sliding across planks gave 2-4 "blocks" per
+  blow, and guards resting on the board counted as dozens more.
+- A shield held in a fixed place in the root frame makes its man invulnerable: it has to turn with the trunk and open
+  for his own blow, or nobody can ever hit a shield man in front of him.
+- Kinematic feet crush a fallen man's shield like they crushed fallen bodies (4t): everything a downed fighter holds
+  must be marked lying.

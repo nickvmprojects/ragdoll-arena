@@ -18,9 +18,14 @@ export function hardFor(opp, part, kind) {
   const set = ARMOR_SETS[opp.armor] || [];
   return set.some((l) => l.mat === 'plate' && l.covers.some((c) => c === part || c === part + 'L' || c === part + 'R')) ? B6.plateW : 1;
 }
+// v0.9a: a part behind his shield is worth less (the blow lands on the board); a standing man only
+export function coverFor(opp, t) {
+  const s = opp && opp.shield; if (!s || s.dropped || opp.down) return 1;
+  const k = t === 'belly' ? 'abdomen' : t; return s.def.cover[k] ?? 1;
+}
 // v0.7d: the best target for a blow: its own or one of its alternatives, weighted away from plate
 export function pickTarget(opp, m, kind, rng) {
-  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * (t === m.target ? 1 : B6.altW));
+  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * coverFor(opp, t) * (t === m.target ? 1 : B6.altW));
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
@@ -32,6 +37,11 @@ export const B6 = {
   // parried, voided with a sidestep off its line, or given ground; a parry that met his blade, or a void that made him
   // miss, is answered at once. Circling comes in quick lateral steps (reference §16: 0.1-0.2 H every 0.4-0.5 s).
   sideP: 0.3, readV: [0.45, 0.4, 0.1], readH: [0.6, 0.12, 0.2], readL: [0.3, 0.1, 0.5], lateVoid: 0.08, openAt: 0.12, openP: 0, stopP: 0, intoV: 0.25, intoP: 0.25, ripEntry: 0.3, voidT: 0.4, voidBack: 0.35, riposteP: 0.8, circleBurst: [0.4, 0.55], circleOn: 0.22, circleBurstV: 0.75,
+  // v0.9a shields: share of attacks made as a shield bash (x2 on a shield man, x1.6 on a shaken man or one in recovery)
+  bashShare: 0.2,
+  // feints against a shield (the old answer to it): a blow started high turns low (or low to high) once his shield has
+  // gone to meet it; switch between feintAt s into the wind-up
+  feintP: 0.35, feintAt: [0.14, 0.22],
   margin: 0.15, minD: 0.75, pointGap: 0.35, entry: 0.25, entryV: 0.9, pointAvoid: 0.3, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
@@ -149,6 +159,18 @@ export class Brain6 {
       return;
     }
     const set = this.moveSet(), om = opp.puppet.move, mm = pp.move;
+    // v0.9a a feint: once his shield has gone to meet the blow (or anyway, half the time), turn it onto the other line
+    const fm = pp.move, fe = this.feint;
+    if (fe && fm && fm.id === fe.id && fm.phase === 'windup' && fm.t >= fe.at) {
+      this.feint = null;
+      const ob = opp.puppet.block, committed = ob && ob.vs === fm.id;
+      if (committed || this.rng() < 0.5) {
+        const was = fm.name; pp.move = null; pp.stamina += fm.def.cost * 0.5;
+        if (pp.startMove(fe.to, pickTarget(opp, set[fe.to], f.weapon.kind, this.rng).target)) { pp.move.feint = was; this.feints = (this.feints ?? 0) + 1; this.entering = null; return; }
+      }
+    } else if (fe && (!fm || fm.id !== fe.id)) this.feint = null;
+    // v0.9a: drive in behind the shield through a bash
+    if (pp.bash && pp.bash.t < pp.bash.def.active[1]) { pp.wantV = d > 0.55 ? vscale(dir, B6.entryV) : v3(); return; }
     // my entry: keep walking in through the wind-up of a blow started from outside his point
     if (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover') { pp.wantV = d > mm.def.reach + (mm.def.adv ? mm.def.adv[2] : 0) - 0.05 ? vscale(dir, B6.entryV) : v3(); return; }
     // how far his point sticks out toward me (it sits in front of his body at face height in most guards)
@@ -179,6 +201,9 @@ export class Brain6 {
           s.pick = 'stop'; s.done = true; (this.reads ??= []).push({ id: om.id, vs: om.name, pick: 'stop', s });
           if (pp.startMove('thrust', 'chest')) { s.did = true; this.attacks++; this.stops = (this.stops ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
         }
+        // v0.9a: a shield man puts the shield in the way (it leaves the weapon hand free)
+        const SD = pp.shieldDef();
+        if (!s.pick && SD && pp.stamina > B6.lowStam * 0.5 && this.rng() < SD.blockP) { s.pick = 'block'; (this.reads ??= []).push({ id: om.id, vs: om.name, pick: 'block', s }); }
         if (!s.pick) {
           const low = om.def.target === 'thigh' || om.def.target === 'shin', horiz = om.name === 'hook';
           const P = low ? B6.readL : horiz ? B6.readH : B6.readV, r = this.rng();
@@ -188,6 +213,10 @@ export class Brain6 {
           (this.reads ??= []).push({ id: om.id, vs: om.name, pick: s.pick, s });
         }
         const late = om.phase !== 'windup';
+        if (s.pick === 'block') {
+          if (pp.startBlock(opp)) { s.done = true; s.did = true; this.shieldBlocks = (this.shieldBlocks ?? 0) + 1; }
+          else if (om.t > om.def.active[0] - B6.lateVoid) s.pick = pp.canParry() ? 'parry' : 'back';
+        }
         if (s.pick === 'parry') {
           if (pp.canParry() && pp.startParry()) { s.done = true; s.did = true; this.parries = (this.parries ?? 0) + 1; return; }
           // too busy to get the blade there in time: get the body off the line instead
@@ -212,8 +241,11 @@ export class Brain6 {
     // the answer: after a parry that met his blade, after a void that made him miss, or while his weapon is knocked
     // aside by a clash, the quickest blow that reaches (with an entry step if needed) goes in at once
     const opening = opp.puppet.displaced > B6.openAt && opp.puppet.move && opp.puppet.move.name === 'knocked';
-    if (!this.blocked && (pp.ripostable() || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct()) || (opening && pp.canAct()))) {
-      const was = pp.ripostable() ? 'parry' : opening ? 'open' : 'void';
+    // v0.9a: a blow taken on the shield is answered like a parry (once per block)
+    const shieldAns = pp.blockMet() && !pp.block.answered && pp.canAct();
+    if (shieldAns) pp.block.answered = true;
+    if (!this.blocked && (pp.ripostable() || shieldAns || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct()) || (opening && pp.canAct()))) {
+      const was = pp.ripostable() ? 'parry' : shieldAns ? 'block' : opening ? 'open' : 'void';
       this.voidVs = null;
       if (this.rng() < (was === 'open' ? B6.openP : B6.riposteP)) {
         const kind = f.weapon ? f.weapon.kind : 'none';
@@ -258,7 +290,18 @@ export class Brain6 {
       const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0).w);
       let r = this.rng() * wts.reduce((a, b) => a + b, 0), ci = 0; while (ci < wts.length - 1 && r > wts[ci]) { r -= wts[ci]; ci++; }
       const [name, cm] = choices[ci];
+      // v0.9a shield bash instead of a blow now and then (more against a shield, a shaken man or one in recovery):
+      // a punch with the buckler, a shove behind the board that walks in from outside his point
+      const SDb = pp.shieldDef();
+      if (SDb && pp.canBash() && d < SDb.bash.reach + SDb.bash.adv + B6.entry && d > 0.45
+        && this.rng() < B6.bashShare * (opp.shield && !opp.shield.dropped ? 2 : 1) * (opp.puppet.unsteady() || punish ? 1.6 : 1) && pp.startBash(opp)) {
+        this.cool = this.rng.range(B6.cool[0], B6.cool[1]) * 0.8; this.bashTries = (this.bashTries ?? 0) + 1; return;
+      }
       if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
+        if (opp.shield && !opp.shield.dropped && this.rng() < B6.feintP) {
+          const hi = (m) => ['head', 'chest', 'arm'].includes(m.target), alt = Object.entries(set).filter(([n, m]) => !m.down && n !== name && hi(m) !== hi(pp.move.def) && pp.stamina > m.cost);
+          if (alt.length) this.feint = { id: pp.move.id, at: this.rng.range(B6.feintAt[0], B6.feintAt[1]), to: alt[Math.floor(this.rng() * alt.length)][0] };
+        }
         this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]) * (free ? G6.freeCool : 1); if (free) this.freeBlows = (this.freeBlows ?? 0) + 1;
         if (this.rng() < (myReach > oppReach + 0.08 ? B6.longRetreatP : B6.retreatP)) this.pendingRetreat = true;
         return;

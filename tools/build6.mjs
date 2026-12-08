@@ -2,7 +2,7 @@
 // reads from a shared table, exports are written to it. One self-contained index.html, no libraries.
 import { readFileSync, writeFileSync } from 'node:fs';
 const ORDER = ['math', 'physics', 'body', 'stances', 'balance', 'getup', 'controller', 'combat', 'anatomy', 'damage', 'stability', 'injury', 'sim',
-  'render', 'integrity', 'v6/rig', 'v6/moves', 'v6/brain6', 'v6/puppet', 'v6/sim6', 'v6/main6'];
+  'render', 'integrity', 'v6/rig', 'v6/moves', 'v6/shields', 'v6/brain6', 'v6/puppet', 'v6/sim6', 'v6/main6'];
 let code = 'const __M = {};\n';
 for (const name of ORDER) {
   let src = readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8');
@@ -14,7 +14,7 @@ for (const name of ORDER) {
 const VERSION = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
 const html = readFileSync(new URL('../src/index.template.html', import.meta.url), 'utf8')
   .replaceAll('__VERSION__', VERSION)
-  .replace('<option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option>', '<option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option>')
+  .replace('<option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option>', '<option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option>')
   .replace('/*BUNDLE*/', () => `(() => {\n'use strict';\n${code}\n})();`);
 writeFileSync(new URL('../index.html', import.meta.url), html);
 console.log(`index.html ${VERSION} written (${(html.length / 1024).toFixed(0)} KB)`);

@@ -235,3 +235,44 @@ Live: "Ragdoll Arena v0.8b". Menu adds 3 vs 3 vs 3, 10 vs 10 vs 10, 50 vs 50 (sl
 - 10v10v10 (4 fights, 90 s cap): 2 end at ~68 s, ~45 real wounds per fight, 8-11% of hits from behind, ~40 unread
   blows from behind per fight, flanked ~30% of the time. The Moss Clan (third side) won both finished fights (spawn
   corners touch first between the other two; not tuned). Names over heads only up to 12 fighters.
+
+## v0.9a (Dec 8, Nick: "next priorities: a few types of shields like small bucklers, medium shields and great shields, each with its pros and cons; then lances, great swords and especially crossbows")
+Live: "Ragdoll Arena v0.9a" (opens on "5 vs 5 with shields"; duels take `?scenario=duel&kits=sword+round,mace`).
+Branch `claude/project-thread-a5lrug`, stacked on PR 15. Code: `src/v6/shields.js` (new), puppet (shield hand, block,
+bash, costs), sim6 (`shieldImpact`, `settleBlocks`, `KITS`, `LINE_KITS`, scenario `5v5s`), brain6 (block reads, bash,
+feints, shield cover in target choice), physics ('multi' shape), render (boards drawn from their outline).
+- **Physics**: a shield is one rigid body made of vertical planks (`shape.type 'multi'`: capsules in one body, one
+  contact per body pair, a bounding-sphere test first). The grip joint turns the board in the world (`targetWorld`:
+  face toward the foe or across the incoming blow, long axis up). Only `SH.boardMax` 1.6 kg of it is in the solver;
+  the rest of a heavy shield's weight hangs on the forearm as a force (a 7.5 kg board on a 0.5 kg hand shook at
+  12 rad/s; now 1-3 rad/s, face within 2-5 degrees of its target).
+- **Types** (`SHIELDS`): buckler 1.1 kg steel 32 cm (moves to a block in 0.11 s, no speed/stamina cost, blocks only
+  what it is moved onto, 35% of a blocked blow's energy reaches the forearm); round 3.6 kg wood 72 cm (0.17 s, covers
+  trunk and head, 7% slower walk, 10% slower turn, 0.9x stamina regen, splits after ~700 J); great 7.5 kg wood
+  0.62 x 1.1 m (0.28 s, covers shins to eyes, braced 2.6x against blocked blows, 20% slower walk, 35% slower turn,
+  0.8x regen, ~1400 J). Each has a bash (buckler punch, shield bash, shield charge with an entry step).
+- **Block** (`Puppet.startBlock`): read once per blow like the parry, on the off hand only, so the weapon hand stays
+  free; a met block is answered like a parry (`blockMet`, brain `ripBy.block`). A blow on the board (`settleBlocks`):
+  the attacker's blow stops and rebounds (more off a braced board), the shield arm gives, the footing drains by
+  J / brace, the board wears (`wearShield`: cracks, splits, breaks apart) and part of the energy goes through to the
+  forearm (`through`: bruises, can fracture). Touches under 2.5 m/s outside a blow are not blocks.
+- **The shield man's openings**: the shield turns with the trunk and opens out of the way of his own blow
+  (`SH.open`), sags when he is tired (stamina < 0.35), and a ruined weapon arm drops the shield so the left hand can
+  take the weapon. Attackers aim around it (`coverFor` per part in `pickTarget`) and feint high-low against a
+  committed shield (`B6.feintP` 0.35).
+- Probe: `tools/v9_par.sh N SECS "kitA:kitB ..."` (runs `tools/v9_shield.mjs`, aggregates with `tools/v9_agg.mjs`).
+  Group probe takes `KITS=shields`.
+- Numbers (8 duels x 30 s per row, vs the plain mace or sword; "landed" = blows thrown at him that hit his body):
+  | kit | landed on him | real wounds taken | first real wound | stamina (mean) | walk m/s | turn rad/s | other |
+  |---|---|---|---|---|---|---|---|
+  | sword, no shield | 52% | 9 | 2.0 s | 0.91 | 0.69 | 0.44 | |
+  | sword + buckler | 31% | 4 | 2.0 s | 0.91 | 0.66 | 0.39 | 8 forearm bruises through it |
+  | sword + round | 3% | 1 | 11.9 s | 0.90 | 0.73 | 0.40 | splits/breaks vs heavy blows (2 of 8 vs the great-shield mace) |
+  | sword + great | 9% | 3 | 3.6 s | 0.81 | 0.66 | 0.34 | head and shins exposed |
+  | mace + round | 0-4% | 0-4 | - | 0.65-0.73 | 0.51-0.55 | 0.40 | |
+  | mace + great | 9-17% | 9-10 | 3.5 s | 0.48-0.81 | 0.46-0.54 | 0.40 | charge staggers |
+  Shield against shield is slow: sword+round vs sword+round ended 2 of 16 in 30 s (7% landed). 5v5 with shields
+  (`5v5s`, 90 s): 2 of 4 ended (38, 51 s) vs plain 5v5 ending ~17-38 s; flail 0.8-0.9 rad/s; CPU ~+15-30% per sim s.
+- Weak / next: shield fights between equals are long (feints and bashes help but not much); own weapon passes through
+  own shield (no self-collision); no shield wall formation yet (the group brain pairs off); the 1v1 win table is not
+  balanced (by Nick's rule).

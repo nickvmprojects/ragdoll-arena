@@ -9,6 +9,7 @@ import { Rig, jointTarget, angVel } from './rig.js';
 import { MOVES, GUARDS, PARRY, TARGETS } from './moves.js';
 import { stanceFor } from '../stances.js';
 import { gripPoint, dropWeapon, takeGrip } from '../combat.js';
+import { SHIELDS, SH, dropShield, shieldQ } from './shields.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -119,7 +120,7 @@ export class Puppet {
     const P = f.body.parts;
     this.hs = f.body.hs;
     this.rig = new Rig(this.hs);
-    this.mass = Object.values(P).reduce((s, b) => s + b.mass, 0) + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0);
+    this.mass = Object.values(P).reduce((s, b) => s + b.mass, 0) + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0) + (f.shield ? f.shield.def.mass : 0);
     const fwd = qrot(P.pelvis.q, Za);
     this.root = { p: vflat(P.pelvis.pos), v: v3(), yaw: Math.atan2(fwd.x, fwd.z) };
     this.feet = {};
@@ -210,6 +211,90 @@ export class Puppet {
   }
   // v0.7d: shaken (meter low but not staggering): set the feet, don't start blows
   unsteady() { return !!(this.anim && P6.stab.steadyAt && this.stab < P6.stab.steadyAt && !(this.stagger > 0) && !this.f.down); }
+  // ---------------------------------------------------------------- v0.9a shields
+  hasShield() { const s = this.f.shield; return !!(s && !s.dropped); }
+  shieldDef() { return this.hasShield() ? this.f.shield.def : null; }
+  // block: move the shield onto the line of his blow (read once, like the parry), hold it there, bring it back.
+  // Runs on the off hand alone: the weapon hand stays free (block and strike).
+  canBlock() { return this.hasShield() && this.state === 'stand' && !this.f.down && !(this.stagger > 0) && !this.bash && !(this.block && this.block.t < this.block.T + this.block.hold * 0.5) && !this.armRuined('L'); }
+  startBlock(opp) {
+    const S = this.shieldDef(); if (!S || !this.canBlock() || this.stamina < S.block.cost * 0.5) return null;
+    const om = opp && opp.puppet.move; if (!om || om.parry || !om.def.target) return null;
+    const f = this.f, R = this.R(), B = S.block, op = opp.puppet, oR = op.R(), om_ = op.wh === 'L' ? mirX : (v) => v;
+    // where his blow is going and where his hand will be when it gets there (as in parryKeys)
+    const T = op.targetPoint(f, om.def.target);
+    const ak = om.aimKey || om.keys.find((k) => k.t >= om.def.active[0]) || om.keys[1];
+    const ob = vnorm(qrot(oR, om_(ak.b))), hc = vsub(T, vscale(ob, opp.weapon ? opp.weapon.def.sweet : 0.3));
+    let out = vsub(hc, T); out = vlen(out) > 1e-3 ? vnorm(out) : vnorm(vsub(opp.body.parts.chest.pos, T));
+    // the face turns toward the blow but stays in front of me (a shield can't guard my back)
+    const fwd = qrot(R, Za), toO = vnorm(vflat(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)));
+    out = vnorm(vadd(vscale(out, 0.6), vscale(vadd(fwd, toO), 0.3)));
+    let C = vadd(T, vscale(out, B.standoff));
+    C = v3(C.x, clamp(C.y, B.yMin * this.hs, B.yMax * this.hs), C.z);
+    // the hand within reach of the shoulder
+    let hand = vsub(C, vscale(out, SH.grip));
+    const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = B.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
+    this.stamina -= B.cost;
+    this.block = { t: 0, T: B.T, hold: B.hold, ret: B.ret, hl: this.toL(hand, R), n: qrot(qconj(R), out), foe: opp, vs: om.id, met: false };
+    this.blocks = (this.blocks ?? 0) + 1;
+    return this.block;
+  }
+  blockMet() { const b = this.block; return !!(b && b.met && this.time - b.metT < 0.5 && this.time - b.metT > 0.05); }
+  // bash: a short punch / shove of the shield with an entry step (the weapon hand holds its guard)
+  canBash() { return this.hasShield() && this.canAct() && !this.move && !this.bash && !(this.block && this.block.t < this.block.T + this.block.hold) && !this.unsteady() && !this.armRuined('L'); }
+  startBash(opp) {
+    const S = this.shieldDef(); if (!S || !this.canBash() || this.stamina < S.bash.cost) return null;
+    this.stamina -= S.bash.cost; this.block = null;
+    this.bash = { t: 0, def: S.bash, foe: opp, id: ++MOVE_ID, landed: false };
+    this.bashes = (this.bashes ?? 0) + 1;
+    return this.bash;
+  }
+  bashActive() { const b = this.bash; return !!(b && b.t >= b.def.active[0] && b.t <= b.def.active[1] + 0.04); }
+  // the off hand's target when it holds a shield (guard, block or bash) and the way the face points (world)
+  shieldHand(R, dt, k) {
+    const f = this.f, S = f.shield.def, G = S.guard, opp = f.opponent, SO = SH.open;
+    let hl = arr(G.l), n = qrot(R, vnorm(arr(G.face)));
+    // the shield goes round with the trunk (a blow turns the shield side back), opens out of the way of my own blow
+    // (wind-up end through the strike: out to the side and down) and sags when the arm is tired
+    const tw = (k ? k.tw : 0) * SO.twK, ct = Math.cos(tw), st_ = Math.sin(tw);
+    hl = v3(hl.x * ct - hl.z * st_, hl.y, hl.x * st_ + hl.z * ct);
+    const mv = this.move;
+    if (mv && !mv.parry && mv.name !== 'knocked' && mv.def.active[0] > 0) {
+      const a = mv.def.active, w = mv.t < a[0] - SO.lead ? 0 : mv.t < a[0] ? smooth((mv.t - a[0] + SO.lead) / SO.lead) : mv.t < a[1] ? 1 : 1 - smooth((mv.t - a[1]) / SO.back);
+      hl = vadd(hl, vscale(v3(SO.side, -SO.drop, -SO.back * 0), w * S.openK));
+    }
+    const tired = clamp((SO.tiredAt - this.stamina) / SO.tiredAt, 0, 1);
+    if (tired > 0) hl = vadd(hl, v3(0, -SO.sag * tired * S.mass / 4, -0.05 * tired));
+    if (opp && !opp.out) { const to = vnorm(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)); n = vnorm(vadd(vscale(n, 0.5), vscale(vflat(to), 0.5))); }
+    const bk = this.block;
+    if (bk) {
+      bk.t += dt;
+      const u = bk.t < bk.T ? smooth(bk.t / bk.T) : bk.t < bk.T + bk.hold ? 1 : 1 - smooth((bk.t - bk.T - bk.hold) / bk.ret);
+      if (bk.t > bk.T + bk.hold + bk.ret) this.block = null;
+      else { hl = vlerp(hl, bk.hl, u); n = vnorm(vlerp(n, qrot(R, bk.n), u)); }
+    }
+    const bs = this.bash;
+    if (bs) {
+      bs.t += dt; const D = bs.def, a = D.active;
+      // pull in a little, drive out through the active window, come back
+      const k = bs.t < a[0] ? -0.08 * smooth(bs.t / a[0]) : bs.t < a[1] ? -0.08 + (D.out + 0.08) * smooth((bs.t - a[0]) / (a[1] - a[0])) : D.out * (1 - smooth((bs.t - a[1]) / (D.T - a[1])));
+      hl = vadd(hl, v3(-0.05 * Math.max(0, k), 0, k));
+      if (bs.t >= D.T) this.bash = null;
+    }
+    this.shieldN = n;
+    return { p: this.toW(hl, R), dir: qrot(R, vnorm(arr(G.dir))), pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) };
+  }
+  // the grip muscles turn the board to face n, long axis up; a hurt arm holds it more weakly
+  driveShield() {
+    const s = this.f.shield; if (!s || s.dropped) return;
+    if (this.f.down || !this.shieldN) { s.grip.targetWorld = null; s.grip.wFF = null; s.grip.target = { x: 0, y: 0, z: 0, w: 1 }; return; }
+    s.grip.target = null; s.grip.targetWorld = shieldQ(this.shieldN, Y);
+    // the grip turns the board in the world, not relative to a hand that may be shaking (cancel the hand's spin)
+    if (SH.absW) s.grip.wFF = vscale(this.f.body.parts.handL.angVel, -SH.absW);
+    // the rest of its weight hangs on the forearm (see SH.boardMax)
+    const extra = s.def.mass - s.body.mass; if (extra > 0) { const fa = this.f.body.parts.forearmL; fa.force = vadd(fa.force, v3(0, -extra * 9.81, 0)); }
+    s.grip.strengthScale = (0.3 + 0.7 * this.limbUse('armL')) * (this.f.fatigueScale ?? 1);
+  }
   // a push on the body (blow or bump): the animated root takes it as velocity
   push(J, dir) { if (!dir || this.f.down) return; this.pushV = vadd(this.pushV, vscale(vflat(dir), J * P6.stab.pushV / this.mass)); }
   // ---------------------------------------------------------------- wounds (v0.6c)
@@ -232,7 +317,10 @@ export class Puppet {
   }
   // called after every wound: a ruined weapon arm hands the weapon to the other hand, or lets it fall
   onWound() {
-    const f = this.f, w = f.weapon; if (!w || w.dropped || this.switching) return;
+    const f = this.f, w = f.weapon;
+    // v0.9a: a ruined shield arm lets the shield fall; a ruined weapon arm drops the shield so the off hand can take the weapon
+    if (this.hasShield() && (this.armRuined('L') || (w && !w.dropped && !this.switching && this.armRuined(this.wh) && this.wh === 'R' && !this.armRuined('L')))) { dropShield(f, 'arm'); this.block = null; this.bash = null; }
+    if (!w || w.dropped || this.switching) return;
     if (!this.armRuined(this.wh)) return;
     const other = this.wh === 'R' ? 'L' : 'R';
     if (!this.armRuined(other) && !f.down) { this.switching = { t: 0, to: other }; this.move = null; return; }
@@ -381,7 +469,7 @@ export class Puppet {
   fall(why, hit = false) {
     if (this.f.down) return;
     const f = this.f;
-    f.down = true; this.state = 'down'; this.downT = 0; this.move = null; this.stagger = 0; this.getUp = null;
+    f.down = true; this.state = 'down'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
@@ -392,7 +480,8 @@ export class Puppet {
     this.readLoads();
     // stamina and poise
     const busy = this.move || this.stagger > 0;
-    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen), 0, 1);
+    const shR = this.hasShield() ? this.f.shield.def.regen : 1;
+    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen) * shR, 0, 1);
     this.poiseT += dt; if (this.poiseT > P6.react.poiseWait) this.poise = Math.min(1, this.poise + P6.react.poiseRegen * dt);
     f.fatigueScale = 0.75 + 0.25 * Math.sqrt(this.stamina);
     f.stamina = this.stamina;
@@ -425,6 +514,7 @@ export class Puppet {
     this.locomote(dt);
     const pose = this.buildPose(dt);
     this.drive(pose, dt);
+    this.driveShield();
     if (this.anim) { this.animateLegs(dt); this.trunkCheck(dt); }
     else { this.assist(dt, this.balance()); this.checkFall(dt); }
     this.measure(dt);
@@ -461,7 +551,7 @@ export class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * (1 - (this.shieldDef()?.slow ?? 0)) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -475,12 +565,16 @@ export class Puppet {
       const [t0, t1, d] = mv.def.adv;
       if (mv.t > t0 && mv.t < t1) { const u = (mv.t - t0) / (t1 - t0); want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), d / (t1 - t0) * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     }
+    // v0.9a the step behind a shield bash
+    const bs = this.bash;
+    if (bs && this.stagger <= 0 && bs.t < bs.def.active[1]) { const u = bs.t / bs.def.active[1]; want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), bs.def.adv / bs.def.active[1] * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     this.dodge = Math.max(0, (this.dodge ?? 0) - dt);
-    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + (mv && mv.def.adv ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
+    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
-    root.yaw = wrapAngle(root.yaw + clamp(dy, -W.yawRate * dt, W.yawRate * dt));
+    const yr = W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
+    root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
@@ -665,6 +759,7 @@ export class Puppet {
       const to = this.switching.to;
       hands[to] = { p: gripPoint(f.weapon), dir: qrot(f.weapon.bodies[0].q, Za), pole: vnorm(qrot(R, to === 'L' ? v3(0.7, -1, -0.2) : v3(-0.7, -1, -0.2))) };
     }
+    if (oh === 'L' && this.hasShield()) hands.L = this.shieldHand(R, dt, k);
     if (this.armRuined(oh) && !(this.switching && this.switching.to === oh)) hands[oh] = { p: this.toW(v3(oh === 'L' ? 0.22 : -0.22, 0.88, 0.05), R), dir: qrot(R, v3(0, -0.2, 1)), pole: vnorm(qrot(R, v3(oh === 'L' ? 1 : -1, 0, -0.3))) };
     this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
     return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
@@ -821,6 +916,7 @@ export class Puppet {
   // ---------------------------------------------------------------- down: ragdoll, then get up
   updateDown(dt) {
     const f = this.f, P = f.body.parts;
+    if (this.shieldN) { this.shieldN = null; this.driveShield(); }
     this.downT += dt;
     const gu = this.getUp;
     if (!gu) {

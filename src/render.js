@@ -1,6 +1,6 @@
 // Canvas renderer (no WebGL, no libraries): perspective-projected capsules drawn back to front,
 // with ground grid and soft shadows. Works the same on phones and in headless test browsers.
-import { v3, vsub, vadd, vscale, vdot, vcross, vnorm, vlen } from './math.js';
+import { v3, vsub, vadd, vscale, vdot, vcross, vnorm, vlen, qrot } from './math.js';
 import { partSeverity } from './anatomy.js';
 
 // Damage tint: each body part blends from the fighter's colour toward its worst wound's colour
@@ -87,7 +87,7 @@ export class Renderer {
         items.push({ b, color, f: fighter });
       }
     }
-    for (const b of arena.world.bodies) if (b.userData.weapon) items.push({ b, color: b.userData.color || '#aaa' });
+    for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     for (const it of items) {
@@ -105,6 +105,22 @@ export class Renderer {
     items.sort((a, b) => b.depth - a.depth);
     const light = vnorm(v3(0.4, 1, 0.3));
     for (const it of items) {
+      // v0.9a a shield: its outline as a filled board with a rim (and a boss), lit by how its face meets the light
+      if (it.b.userData.outline) {
+        const b = it.b, pts = b.userData.outline.map((l) => proj(b.worldPoint(l)));
+        if (pts.some((x) => !x)) continue;
+        const nrm = qrot(b.q, v3(0, 0, 1)), lit = 0.6 + 0.45 * Math.abs(vdot(nrm, light));
+        const split = b.userData.owner && b.userData.owner.shield ? b.userData.owner.shield.split ?? 0 : 0;
+        ctx.beginPath(); pts.forEach((x, i) => (i ? ctx.lineTo(x.x, x.y) : ctx.moveTo(x.x, x.y))); ctx.closePath();
+        ctx.fillStyle = shade(it.color, lit * (1 - 0.12 * split)); ctx.fill();
+        ctx.lineWidth = Math.max(1.5, 0.025 * (pts[0].s ?? 60)); ctx.strokeStyle = b.userData.rim || '#333'; ctx.stroke();
+        if (split) { // cracks
+          ctx.strokeStyle = 'rgba(20,12,6,0.8)'; ctx.lineWidth = 1.2;
+          for (let c = 0; c < split; c++) { const a0 = proj(b.worldPoint(v3(-0.05 + 0.08 * c, 0.3 * (c % 2 ? -1 : 1) * (b.shape.he.y / 0.4), 0))), a1 = proj(b.worldPoint(v3(0.04 * c, 0, 0))); if (a0 && a1) { ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke(); } }
+        }
+        if (b.userData.boss) { const c = proj(b.worldPoint(v3(0, 0, 0.01))), e = proj(b.worldPoint(v3(b.userData.boss, 0, 0.01))); if (c && e) { const rr = Math.hypot(e.x - c.x, e.y - c.y) * 0.9 + 1.5; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, 7); ctx.fillStyle = shade('#b8bcc4', lit); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke(); } }
+        continue;
+      }
       const [p, q, r] = it.b.segment();
       const a = proj(p), bq = proj(q);
       if (!a || !bq) continue;
