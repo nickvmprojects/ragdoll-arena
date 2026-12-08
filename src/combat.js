@@ -26,8 +26,10 @@ export const WEAPONS = {
   mace: {
     name: 'steel flanged mace', short: 'mace',
     parts: [
-      { part: 'handle', c: 0.20, hl: 0.26, r: 0.018, mass: 0.6, color: '#5d4a36' },
-      { part: 'head', c: 0.55, hl: 0.0, r: 0.05, mass: 1.2, color: '#9aa0a8' },
+      // v0.7: 1.4 kg (was 1.8 with a 1.2 kg head: 2.3x the sword's inertia about the hand; real flanged maces are
+      // 1.0-1.6 kg with a 0.7-1.0 kg head, about 1.6x an arming sword's)
+      { part: 'handle', c: 0.20, hl: 0.26, r: 0.018, mass: 0.5, color: '#5d4a36' },
+      { part: 'head', c: 0.55, hl: 0.0, r: 0.05, mass: 0.9, color: '#9aa0a8' },
     ],
     weld: 0.50, length: 0.62, sweet: 0.55, // the flanged head (0.62 m overall: the reference clips show 0.6-0.7 m)
   },
@@ -65,7 +67,7 @@ export function weaponSelfCollide(f) {
   for (const b of w.bodies) {
     const [a1, b1, r1] = wsSeg(b);
     for (const [nm, pb] of Object.entries(f.body.parts)) {
-      if (WEAPON_SELF.skip.includes(nm)) continue;
+      if ((w.hand === 'L' ? ['handL', 'forearmL'] : WEAPON_SELF.skip).includes(nm)) continue;
       const [a2, b2, r2] = wsSeg(pb);
       if (wsDist(a1, b1, a2, b2) < r1 + r2 + 0.01) return; // still overlapping: wait
     }
@@ -139,6 +141,19 @@ export function regrip(f) {
   w.grip = g; w.dropped = false; w.regripT = f.world.time;
   for (const b of w.bodies) b.group = hand.group; // self-collision comes back once clear (weaponSelfCollide)
   f.events.push({ t: f.world.time, type: 'pickup', who: f.name, text: `${f.name} picks up his ${w.def.short}.`, cls: 'sys' });
+}
+// v0.6c: the other hand takes the weapon (the weapon arm is ruined). The grip joint moves to that hand; the weapon
+// stops colliding with that hand and forearm; limits come back through settleGrip once it sits in line.
+export function takeGrip(f, side) {
+  const w = f.weapon, hand = f.body.parts['hand' + side], fore = f.body.parts['forearm' + side];
+  if (!w || w.dropped) return;
+  f.world.removeJoint(w.grip);
+  for (const b of w.bodies) for (const pb of [hand, fore]) { b.noCollide.add(pb); pb.noCollide.add(b); }
+  const g = new Joint(hand, w.bodies[0], gripPoint(w), { name: 'grip', ...w.gripOpts, limits: undefined });
+  g.la = v3(0, 0, 0); g.lb = w.gripLb; g.qRest = { x: 0, y: 0, z: 0, w: 1 };
+  g.target = { x: 0, y: 0, z: 0, w: 1 }; g.maxTorque = w.gripOpts.maxTorque * 0.5;
+  f.world.addJoint(g);
+  w.grip = g; w.hand = side; w.regripT = f.world.time;
 }
 // after a re-grip: limits on once the weapon sits inside the cone, then full strength
 export function settleGrip(f) {

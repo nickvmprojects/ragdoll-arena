@@ -42,7 +42,7 @@ const DRIVES = {
   footL: { ankleL: 0.4 }, footR: { ankleR: 0.4 },
   upperArmL: { shoulderL: 0.6, elbowL: 1 }, upperArmR: { shoulderR: 0.6, elbowR: 1 },
   forearmL: { elbowL: 0.3, wristL: 1 }, forearmR: { elbowR: 0.3, wristR: 1 },
-  handL: { wristL: 0.4 }, handR: { wristR: 0.4, grip: 1 },
+  handL: { wristL: 0.4, gripL: 1 }, handR: { wristR: 0.4, grip: 1 },
   pelvis: { hipL: 0.5, hipR: 0.5, lowerBack: 0.5 },
   abdomen: { lowerBack: 1, upperBack: 0.4 },
   chest: { upperBack: 0.8, shoulderL: 0.4, shoulderR: 0.4, neck: 0.3 },
@@ -126,7 +126,7 @@ export function updateInjury(f, dt, log) {
   // joint strength: local damage × pain and blood loss; unconscious muscles go slack
   const g = f.out ? 0.04 : inj.global;
   for (const [jn, j] of Object.entries(f.body.joints)) j.injuryScale = (inj.joint[jn] ?? 1) * g;
-  if (f.weapon && f.weapon.grip) f.weapon.grip.strengthScale = (inj.joint.grip ?? 1) * g * (f.fatigueScale ?? 1);
+  if (f.weapon && f.weapon.grip) f.weapon.grip.strengthScale = (inj.joint[f.weapon.hand === 'L' ? 'gripL' : 'grip'] ?? 1) * g * (f.fatigueScale ?? 1);
 }
 
 // can this fighter's legs carry him up? (read by the get-up)

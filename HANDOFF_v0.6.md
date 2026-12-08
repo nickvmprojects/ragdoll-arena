@@ -1,0 +1,99 @@
+# Handoff v0.6 (active ragdoll): v0.6a + v0.6b (Dec 8 2026)
+
+Read DESIGN_v0.6.md first (the why), then this (the state), then INTELLIGENCE_v0.2b.md §4q (lessons).
+Branch `claude/project-thread-fhkq0k`, PR 12 (draft, stacked on PR 11). Live build: "Ragdoll Arena v0.6b".
+
+## What v0.6 is
+Muscles follow authored key poses (Euphoria/Exanima style); physics resolves every contact; reactions (flinch,
+stagger, down) are picked from the real blow impulse. Code in `src/v6/`:
+- `rig.js` kinematic rig + IK (legs two-bone, arms with elbow swivel search, forearm twist with rate limits);
+- `puppet.js` the muscles (joint targets, velocity servo, FF), stepping, balance assist, reactions, get-up (P6 tunables, env `P6`);
+- `moves.js` guards, moves (keys: t, hand pos h, blade dir b, twist, lean, dip), parry timings, targets;
+- `brain6.js` the fencer (B6 tunables, env `B6`); `sim6.js` Arena6/Fighter6 and hit settling; `main6.js` UI.
+Build: `node tools/build6.mjs` (version from `VERSION`). `tools/build.mjs` still builds v0.5.
+
+## Review tools
+- `tools/par_v6.sh N SECS` (env S0, P6, B6): 4 workers x N duels. `tools/v6_quick.sh S0`: 16 duels x 30 s, short line.
+- New in v0.6b, `tools/v6_metrics.mjs` (inside the probe's `look` block), for Nick's v0.6a report:
+  bladeTouchPct (opponent's weapon on my head/trunk while it is not a blow), walkInsPerMin, pointAtFacePct,
+  handBehindPct, selfTanglePct (own weapon on own trunk/head/upper arms), flailRadS (forearm spin vs chest on guard),
+  kneeDeg, bobCm, swayCm, weightShiftPct, holdStepsPerMin.
+- `tools/v6_keycheck.mjs` (joint targets outside limits per key), `tools/v6_keyopt.mjs [kind] [cone]` (searches a
+  blade direction near each key that the wrist can hold with little forearm twist; `JSON=1` for patching).
+- Visual: `node tools/snap.mjs out.png "seed=2&sheet=2.6,2.7,...&focus=1&zoom=2&cam=side"` (output path first).
+
+## v0.6b changes (Nick, Dec 8: "Domas walks into the blade face first; arms flail, stuck at armpit or back; stances stiff")
+1. Spacing: the brain measures how far the opponent's point sticks out; a shorter weapon holds outside it
+   (`B6.pointGap`) and enters with the blow, walking in through the wind-up (`B6.entry`, `entryV`), never walking
+   onto the point (`pointAvoid`). Sword guard point raised (b [0.08,0.75,1]).
+2. Body bumps are pushes, not blows: only weapons, hands and feet call `onHit` (entries had made thigh bumps knock down).
+3. Arms: 39 guard/move keys re-aimed with v6_keyopt (wrist in limits, forearm twist under ~1 rad); chamber hands
+   moved off the top of the head; mace guard upright beside the shoulder (was lying on it: the "armpit" look).
+4. Stance life: a small bounce and weight shift while holding (`P6.stance`). A taller guard (depthAdd 0.03-0.05)
+   made falls worse (+25-40%) and is off.
+5. Get-up: rise waits for the trunk to come upright as well as up (`okTilt`), kneel phase 1.0 s: isolated get-up 12/12.
+
+## Numbers (64 duels x 40 s, seeds 1-64; v0.6a = 32 duels; v0.5l = 32 duels)
+| | v0.5l | v0.6a | v0.6b |
+|---|---|---|---|
+| attacks / fighter-min | 9.1 | ~19 | 20.6 |
+| blows landed / min | 3.6 | ~5.4 | 7.6 |
+| duels ended | 1/32 | 11/32 | 35/64 |
+| falls per 32 duels | 43 | 54 | 40 (15 of them knock-outs) |
+| down time | 37% | ~15% | 18% |
+| arm R tracking error | - | 22° | 16.5° |
+Look metrics (v0.6a 16 duels -> v0.6b 64): walk-ins 16.2 -> 4.6 /min, point at face 22% -> 2.7%, blade on face
+or trunk 11.5% -> 5.3%, hands behind back 2.4% -> 0.85%, weapon tangled in own body 12.3% -> 8.6%, forearm spin
+1.0 -> 0.86 rad/s, pelvis bob 0.05 -> 0.37 cm, weight shift 3.8 -> 7.9%.
+
+## Weak / next
+- Falls: 'low' (legs fold) still ~15 per 32 duels, mostly Domas after knee wounds (injury strength 0.3-0.45).
+- Wrist anatomy: the wrist's x axis (±1.2) is radial/ulnar deviation for a hammer grip and z (±0.6) is flexion;
+  real ranges are the other way round. Many chambers need the wrong axis. Fixing it means re-running v6_keyopt.
+- After an entry the fighters often end chest to chest; there is no clinch or exit logic in v0.6 yet.
+- Stances still deep (knee ~64°); a taller guard costs balance. Foot placement while moving is the next lever.
+
+## v0.6c (Dec 8, Nick: "wounds do nothing; clashes don't push the fighters")
+Wounds (`P6.wound`, `Puppet.limbUse / armRuined / onWound / updateSwitch`, `takeGrip` in combat.js):
+- Each limb's use = min of its joints' injury strength (and the grip for the weapon hand). The weapon arm's use
+  slows the whole blow (`rateMin`), loosens its tracking (kp, motor, feed-forward) and lowers the attack rate.
+- A ruined weapon arm (broken or cut bone in upper arm / forearm / hand, severed, or use < 0.3) hands the weapon
+  to the other hand: the off hand reaches for the handle, takes a new grip (keys are mirrored, `Puppet.wh`), the
+  ruined arm hangs. Off hand blows are 0.8x as fast. Both arms ruined: the weapon drops; a disarmed fighter keeps away.
+- Legs: walking speed and stride scale with the worse leg; a limp (quick off the bad leg). A broken thigh keeps
+  the fighter down (legsCanStand).
+- Visual check: `snap.mjs ... "seed=1&break=0:forearmR@3&sheet=..."` breaks a part's bones at time T.
+Clashes (`P6.clash`, `Arena6.pendingClash`, `Puppet.onClash(speed, J, dir)`): the contact impulse is gathered
+over the clash (capped at 1.5 kg x closing speed). The weapon arm gives (muscles slacken in proportion to J over
+arm strength), the trunk leans with the push, poise drains, J/use > 14 N·s rocks the fighter back (0.2 s stagger),
+J > 26 x use x strength tears the weapon out of the hand.
+New metrics (probe `look`): blowSpeed and walkSpeed by limb state, switches, drops, disarms, clashJ, clashHandCm,
+clashTrunkDeg, clashStaggers.
+
+Numbers (64 duels x 40 s): blow speed healthy arm 6.2 m/s, hurt 4.9-5.1, off hand ~3.8; walking healthy legs 0.57,
+hurt 0.46 m/s; 5 hand switches, 10 drops (4 disarms); clashes ~2.8 N·s, hand knocked ~29 cm off its pose (23 with
+reactions off), trunk 6.3° (5.0). Cost: falls 40 -> ~59 per 32 duels (mostly 'low'); isolating stagger, lean,
+poise and arm give each stayed within the ±8 seed noise, clash reactions off gave 50 on the same block. Duels
+ended 27/64 (35). Next: balance under perturbation is the weak link (legs fold), and a weapon pick-up.
+
+## v0.7 (Dec 8, Nick approved animated legs; also asked: severed parts must come off; mace vs sword asymmetry)
+Design: DESIGN_v0.6.md "v0.7 change" and "Losing parts" (limb-loss table).
+- `physics.js`: `Body.setKinematic(on)`: animated bodies (no mass for the solver, collide with dynamic bodies, skip
+  ground and gravity, integrate their given velocity); joints and contacts between two animated bodies are skipped.
+- `puppet.js`: `P6.anim`, `P6.stab`; `setAnim`, `animateLegs` (rate-limited velocities onto the rig), `footing`,
+  `drain(amount, src, dir)`, `push`, `trunkCheck`, `onHitStab`, `knock(hold)` (a struck weapon held aside, then
+  back to guard). While standing the balance assist and the fold checks are off.
+- `sim6.js`: `separate()` keeps the two roots apart; bumps push both roots and drain a little; `sever(f, part)`;
+  clash share from each weapon's momentum into the contact (effective mass = inertia about the hand / r², capped
+  at its mass); `clashJ` events carry shA/shB.
+- Mace 1.8 -> 1.4 kg (head 1.2 -> 0.9): its inertia about the hand was 2.3x the sword's (now ~1.7x).
+- Metrics: probe `fallSrc` (which drain emptied the meter), `drainsPerMin`, look.clashByWeapon {share, handCm
+  (hand moved vs chest in 1 s), recoverS (until he can act again)}, look.severs. weightShiftPct reads 0 now
+  (animated feet carry no contact load).
+
+Numbers (64 duels x 40 s): falls 53 per 32 duels = 27 meter + 26 knock-outs, **0 from folding legs** (v0.6c: ~59,
+mostly folding); duels ended 55/64 (median 8-9 s); blows landed 10.2/min; arm tracking error 8.5° (v0.6c 20°);
+clash share sword 0.70 / mace 0.30; after a clash the sword can act again in 0.62 s, the mace in 0.36 s; walk-ins
+3.7/min; 8 severs/switch/drops events per 32 duels ~ 0.5 switches, 7.5 drops (6 of them disarms).
+Weak / next: fights end very fast (knock-outs at ~8 s); disarms may be too common; no weapon pick-up; a fighter
+missing a leg just lies there (kneel / crawl planned); stances are animated but still the same deep guard.

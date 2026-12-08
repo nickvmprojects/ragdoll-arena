@@ -426,6 +426,32 @@ Half of the falls happen with no attack at all, during approach footwork.
   catch foot forward. One rule fix cut falls by about a third.
 - Process: ~1 h. Fall counts on 32 duels spread ±8 between seed blocks; check 2-3 blocks before believing a change.
 
+### 4q. v0.6 active-ragdoll lessons (Dec 8; HANDOFF_v0.6.md, DESIGN_v0.6.md)
+- **Measure what the person sees.** v0.6a's metrics (falls, pace, tracking error) all looked fine while Nick saw a
+  fighter walking face first into the blade and arms flopping behind the back. Each complaint now has a number
+  (tools/v6_metrics.mjs); add one for every new visual complaint before fixing it.
+- **Authored poses must be feasible.** Keys asking for wrist bends past the limits or forearm twists of 2-4 rad
+  made the physical arm lag, unwind and spin: that is the "flailing". A search for the nearest holdable blade
+  direction (tools/v6_keyopt.mjs) cut arm error 21 -> 16° and doubled hits landed. Run it after editing keys.
+- **Spacing reads the point, not the body.** Reach numbers said Domas was safe; the sword point stuck out 1.0-1.2 m
+  at face height. Hold outside the point and enter with the blow.
+- **Bumps are not blows.** Treating thigh-on-thigh contact as a hit (Jr up to 30) knocked fighters down on entries.
+- **A taller stance falls more** (+25-40% at +3-5 cm pelvis). Deep stance buys balance; liveliness has to come from
+  bounce and weight shift instead.
+- **Get-up success needs upright, not just height:** the old test failed rises that were still straightening.
+- Fall counts on 16 duels swing 12-33 for the same build; decide on 64 duels.
+- **Strength loss alone is invisible under a pose servo** (v0.6c): wounds cut joint strength, but the arm motors had
+  so much headroom that a broken forearm still tracked its swing. Wounds have to change the plan too (slower blows,
+  looser tracking, hand switch, limp), not only the torque cap.
+- **Clash reactions cost balance**: making clashes push back through arm and trunk raised falls ~40 -> ~59 per 32
+  duels, and no single part of the reaction explained it. Every added perturbation finds the weak balance.
+- **Animated legs ended the folding falls** (v0.7): kinematic pelvis + legs and a stability meter turned the top fall
+  cause of every build since v0.2 into zero, and arm tracking improved 20 -> 8.5° because the trunk now sits on a
+  steady base. The meter is very sensitive to its scale (J 40 -> 80 took meter falls from 59 to 2 per 16 duels).
+- **Clashes need a winner.** Equal and opposite contact impulses with equal reactions made a mace blow on a sword
+  look like nothing. Split the reaction by each weapon's momentum into the contact, and hold the struck weapon
+  aside for a moment: recovery time is the number players feel, not the impulse.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

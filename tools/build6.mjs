@@ -1,0 +1,20 @@
+// v0.6 bundler: every module gets its own block scope (v0.6 reuses names the v0.5 modules also use), imports become
+// reads from a shared table, exports are written to it. One self-contained index.html, no libraries.
+import { readFileSync, writeFileSync } from 'node:fs';
+const ORDER = ['math', 'physics', 'body', 'stances', 'balance', 'getup', 'controller', 'combat', 'anatomy', 'damage', 'stability', 'injury', 'sim',
+  'render', 'integrity', 'v6/rig', 'v6/moves', 'v6/brain6', 'v6/puppet', 'v6/sim6', 'v6/main6'];
+let code = 'const __M = {};\n';
+for (const name of ORDER) {
+  let src = readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8');
+  src = src.replace(/^import\s*\{([\s\S]*?)\}\s*from\s+['"][^'"]+['"];?[ \t]*$/gm, (_, names) => `const { ${names.split(',').map((n) => n.trim()).filter(Boolean).map((n) => n.replace(/\s+as\s+/, ': ')).join(', ')} } = __M;`);
+  const exp = [];
+  src = src.replace(/^export\s+(const|function|class|let)\s+([A-Za-z_$][\w$]*)/gm, (_, kw, n) => { exp.push(n); return `${kw} ${n}`; });
+  code += `\n// ===== ${name}.js =====\n{\n${src}\n${exp.map((n) => `__M.${n} = ${n};`).join(' ')}\n}\n`;
+}
+const VERSION = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
+const html = readFileSync(new URL('../src/index.template.html', import.meta.url), 'utf8')
+  .replaceAll('__VERSION__', VERSION)
+  .replace('<option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option>', '<option value="stand">stand</option><option value="walk">walk</option>')
+  .replace('/*BUNDLE*/', () => `(() => {\n'use strict';\n${code}\n})();`);
+writeFileSync(new URL('../index.html', import.meta.url), html);
+console.log(`index.html ${VERSION} written (${(html.length / 1024).toFixed(0)} KB)`);
