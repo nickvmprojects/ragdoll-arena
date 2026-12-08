@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.7c</title>
+<title>Ragdoll Arena v0.7d</title>
 <meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -30,7 +30,7 @@
 <canvas id="view"></canvas>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.7c</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.7d</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -4742,7 +4742,7 @@ const GUARDS = {
 const MOVES = {
   sword: {
     // diagonal descending cut from the right shoulder (oberhau)
-    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head',
+    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head', alt: ['arm'],
       keys: [
         { t: 0.28, h: [-0.24, 1.48, 0.12], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
         { t: 0.38, h: [-0.12, 1.5, 0.3], b: [0.36, 0.91, 0.2], tw: 0.15, ln: 0.08 },
@@ -4751,7 +4751,9 @@ const MOVES = {
         { t: 0.87, h: [0.0, 1.05, 0.32], b: [0.43, 0.6, 0.68], tw: -0.1, ln: 0.12 },
       ] },
     // straight thrust with a step (the point leads)
-    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest',
+    // (v0.7d: alt targets: the brain may aim the same blow at a gap in his armour: the forearm of his weapon arm,
+    // the nearest target and bare under most armour; the thrust's keys can't reach down to the belly)
+    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest', alt: ['arm'],
       keys: [
         { t: 0.2, h: [-0.16, 1.18, 0.2], b: [0.25, 0.62, 0.75], tw: 0.25, ln: 0.04 },
         { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.03, 0.51, 0.86], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
@@ -4816,7 +4818,7 @@ const MOVES = {
 // parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
 const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
-const TARGETS = { head: ['head', 0], chest: ['chest', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
+const TARGETS = { head: ['head', 0], chest: ['chest', 0], belly: ['pelvis', 0], arm: ['forearm', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
 
 __M.GUARDS = GUARDS; __M.MOVES = MOVES; __M.PARRY = PARRY; __M.TARGETS = TARGETS;
 }
@@ -4843,13 +4845,20 @@ function hardFor(opp, part, kind) {
   const set = ARMOR_SETS[opp.armor] || [];
   return set.some((l) => l.mat === 'plate' && l.covers.some((c) => c === part || c === part + 'L' || c === part + 'R')) ? B6.plateW : 1;
 }
+// v0.7d: the best target for a blow: its own or one of its alternatives, weighted away from plate
+function pickTarget(opp, m, kind, rng) {
+  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * (t === m.target ? 1 : B6.altW));
+  let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
+  return { target: ts[i], w: Math.max(...w) };
+}
 const B6 = {
+  altW: 0.4,
   plateW: 0.15,
-  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
+  think: 0.05, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
   // v0.7c reaction loop (Nick: block, sidestep and counter; feet move faster than weapons): a blow read in time is
   // parried, voided with a sidestep off its line, or given ground; a parry that met his blade, or a void that made him
   // miss, is answered at once. Circling comes in quick lateral steps (reference §16: 0.1-0.2 H every 0.4-0.5 s).
-  sideP: 0.3, voidT: 0.4, voidBack: 0.35, riposteP: 0.8, circleBurst: [0.4, 0.55], circleOn: 0.22, circleBurstV: 0.75,
+  sideP: 0.3, readV: [0.45, 0.4, 0.1], readH: [0.6, 0.12, 0.2], readL: [0.3, 0.1, 0.5], lateVoid: 0.08, openAt: 0.12, openP: 0, stopP: 0, intoV: 0.25, intoP: 0.25, ripEntry: 0.3, voidT: 0.4, voidBack: 0.35, riposteP: 0.8, circleBurst: [0.4, 0.55], circleOn: 0.22, circleBurstV: 0.75,
   margin: 0.15, minD: 0.75, pointGap: 0.35, entry: 0.25, entryV: 0.9, pointAvoid: 0.3, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
@@ -4894,37 +4903,78 @@ class Brain6 {
       if (d < want + 0.2 && pp.canAct() && this.cool <= 0 && set.down) { if (pp.startMove('down')) { this.cool = 0.6; this.attacks++; } }
       return;
     }
-    // reading his wind-up (once per move, after a reaction time)
+    // reading his wind-up (once per move, after a reaction time). v0.7d (Nick: "react to each other's stances to
+    // block and counter; sidestepping is a big part; feet move faster than weapons"): the answer depends on the line
+    // of his blow. A vertical blow (overhead, descending cut, thrust) is as often voided with a quick sidestep off its
+    // line as parried; a horizontal one is parried or given ground (stepping sideways walks into it). The chosen
+    // answer is tried until his blow lands (a parry out of my own recovery as soon as the arm is free).
     if (om && !om.parry && om.phase !== 'recover' && d < om.def.reach + (om.def.adv ? om.def.adv[2] : 0) + 0.3) {
       let s = this.seen.get(om.id);
       if (!s) { s = { at: om.t + this.rng.range(B6.react[0], B6.react[1]), done: false }; this.seen.set(om.id, s); }
       if (!s.done && om.t >= s.at) {
-        s.done = true;
-        const r = this.rng();
-        const stam = pp.stamina > B6.lowStam;
-        if (stam && r < B6.parryP && pp.canAct()) { pp.startParry(); return; }
-        if (r < B6.parryP + B6.sideP && !mm) {
-          // void: step off the line of his blow, to his outside (away from his weapon hand) unless a wall of his
-          // horizontal swing comes from there
-          const oh = opp.puppet.wh === 'L' ? -1 : 1, horiz = om.name === 'hook' || om.name === 'cutHigh' || om.name === 'cutLow';
-          this.voidDir = (horiz ? -oh : oh) * (this.rng() < 0.8 ? 1 : -1); this.voidT = B6.voidT; this.voidVs = om.id;
-          pp.dodge = B6.voidT; this.dodges = (this.dodges ?? 0) + 1;
-        } else if (r < B6.parryP + B6.sideP + B6.backP) { this.retreat = 0.5; }
+        // v0.7d stop-hit: the longer weapon meets a man entering from outside its point with a thrust into the entry
+        if (!s.pick && pp.canAct() && myReach > oppReach + 0.08 && d > om.def.reach + 0.05 && set.thrust && d <= set.thrust.reach + B6.entry && this.rng() < B6.stopP) {
+          s.pick = 'stop'; s.done = true; (this.reads ??= []).push({ id: om.id, vs: om.name, pick: 'stop', s });
+          if (pp.startMove('thrust', 'chest')) { s.did = true; this.attacks++; this.stops = (this.stops ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
+        }
+        if (!s.pick) {
+          const low = om.def.target === 'thigh' || om.def.target === 'shin', horiz = om.name === 'hook';
+          const P = low ? B6.readL : horiz ? B6.readH : B6.readV, r = this.rng();
+          const stam = pp.stamina > B6.lowStam;
+          s.pick = stam && r < P[0] ? 'parry' : r < P[0] + P[1] ? 'void' : r < P[0] + P[1] + P[2] ? 'back' : 'none';
+          if (s.pick === 'void' && !stam && this.rng() < 0.5) s.pick = 'back';
+          (this.reads ??= []).push({ id: om.id, vs: om.name, pick: s.pick, s });
+        }
+        const late = om.phase !== 'windup';
+        if (s.pick === 'parry') {
+          if (pp.canParry() && pp.startParry()) { s.done = true; s.did = true; this.parries = (this.parries ?? 0) + 1; return; }
+          // too busy to get the blade there in time: get the body off the line instead
+          if (om.t > om.def.active[0] - B6.lateVoid) s.pick = !mm || mm.phase === 'recover' ? 'void' : 'back';
+        }
+        if (s.pick === 'void') {
+          if (!mm || mm.phase === 'recover' || mm.parry) {
+            // void: step off the line of his blow, to his outside (away from his weapon hand) unless a wall of his
+            // horizontal swing comes from there
+            const oh = opp.puppet.wh === 'L' ? -1 : 1, horiz = om.name === 'hook' || om.name === 'cutHigh' || om.name === 'cutLow' || om.name === 'low';
+            this.voidDir = (horiz ? -oh : oh) * (this.rng() < 0.8 ? 1 : -1); this.voidT = B6.voidT; this.voidVs = om.id;
+            pp.dodge = B6.voidT; this.dodges = (this.dodges ?? 0) + 1; s.done = true; s.did = true;
+          } else if (late) s.done = true;
+        } else if (s.pick !== 'parry') { s.done = true; if (s.pick === 'back') this.retreat = 0.5; }
       }
     }
     // stepping off the line (side, a little back), and answering a miss or a met parry at once
-    if (this.voidT > 0) { this.voidT -= B6.think; pp.wantV = vadd(vscale(side, this.voidDir * 1.4), vscale(dir, -B6.voidBack)); pp.dodge = Math.max(pp.dodge ?? 0, 0.1); return; }
-    if (pp.ripostable() || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct())) {
+    if (this.voidT > 0) {
+      this.voidT -= B6.think; pp.wantV = vadd(vscale(side, this.voidDir * 1.4), vscale(dir, -B6.voidBack)); pp.dodge = Math.max(pp.dodge ?? 0, 0.1);
+      if (!(om && om.id === this.voidVs && om.phase === 'recover')) return;
+    }
+    // the answer: after a parry that met his blade, after a void that made him miss, or while his weapon is knocked
+    // aside by a clash, the quickest blow that reaches (with an entry step if needed) goes in at once
+    const opening = opp.puppet.displaced > B6.openAt && opp.puppet.move && opp.puppet.move.name === 'knocked';
+    if (pp.ripostable() || (om && om.id === this.voidVs && om.phase === 'recover' && pp.canAct()) || (opening && pp.canAct())) {
+      const was = pp.ripostable() ? 'parry' : opening ? 'open' : 'void';
       this.voidVs = null;
-      if (this.rng() < B6.riposteP) {
-        const opts = Object.entries(set).filter(([, m]) => !m.down && d <= m.reach + (m.adv ? m.adv[2] : 0) + 0.15);
+      if (this.rng() < (was === 'open' ? B6.openP : B6.riposteP)) {
+        const kind = f.weapon ? f.weapon.kind : 'none';
+        const reachOf = (m) => m.reach + (m.adv ? m.adv[2] : 0);
+        let opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + 0.15);
+        if (!opts.length) opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + B6.ripEntry);
         if (opts.length) {
-          const kind = f.weapon ? f.weapon.kind : 'none', sc = ([, m]) => m.active[0] / hardFor(opp, (TARGETS[m.target] || ['chest'])[0], kind) ** 0.3;
+          const sc = ([, m]) => m.active[0] / pickTarget(opp, m, kind, () => 0).w ** 0.3;
           opts.sort((a, b) => sc(a) - sc(b)); // the quickest blow that reaches (and isn't wasted on plate)
           const name = opts[0][0]; if (pp.ripostable()) pp.move = null;
-          if (pp.startMove(name)) { pp.move.riposte = true; this.attacks++; this.ripostes = (this.ripostes ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = d > opts[0][1].reach ? pp.move.id : null; return; }
+          if (pp.startMove(name, pickTarget(opp, opts[0][1], kind, this.rng).target)) {
+            pp.move.riposte = true; this.attacks++; this.ripostes = (this.ripostes ?? 0) + 1; this.ripBy = this.ripBy ?? {}; this.ripBy[was] = (this.ripBy[was] ?? 0) + 1;
+            this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = d > reachOf(opts[0][1]) - 0.05 ? pp.move.id : null; return;
+          }
         }
       }
+    }
+    // v0.7d attack into his approach: the longer weapon thrusts as he steps into its reach (before his blow starts,
+    // a stop-hit after it has started is too late: a mace lands 0.3 s after it starts, a thrust 0.26 s + travel)
+    const closing = this.lastD != null ? (this.lastD - d) / B6.think : 0; this.lastD = d;
+    if (myReach > oppReach + 0.08 && set.thrust && !om && closing > B6.intoV && d <= set.thrust.reach + (set.thrust.adv ? set.thrust.adv[2] : 0) && d > oppReach - 0.1
+      && pp.canAct() && this.cool <= 0 && pp.stamina > set.thrust.cost && this.rng() < B6.intoP) {
+      if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
     }
     // after my own blow, or out of breath: give ground
     if (this.retreat > 0 || (pp.stamina < B6.lowStam && d < oppReach + 0.2)) {
@@ -4941,10 +4991,10 @@ class Brain6 {
     let entering = false;
     if (!choices.length && d > safeD - 0.1) { choices = Object.entries(set).filter(([, m]) => !m.down && entryOK(m) && pp.stamina > m.cost * 0.7); entering = choices.length > 0; }
     if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
-      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => hardFor(opp, (TARGETS[m.target] || ['chest'])[0], kind));
+      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0).w);
       let r = this.rng() * wts.reduce((a, b) => a + b, 0), ci = 0; while (ci < wts.length - 1 && r > wts[ci]) { r -= wts[ci]; ci++; }
-      const [name] = choices[ci];
-      if (pp.startMove(name)) {
+      const [name, cm] = choices[ci];
+      if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
         this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
         if (this.rng() < B6.retreatP) this.pendingRetreat = true;
         return;
@@ -4969,7 +5019,7 @@ class Brain6 {
   }
 }
 
-__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.B6 = B6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.pickTarget = pickTarget; __M.B6 = B6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -5006,7 +5056,7 @@ const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.25, entryT: 0.2, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.8, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.55, vDodge: 1.3, vDodgeBack: 0.7, dodgeAcc: 9 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.25, entryT: 0.2, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.8, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.55, vDodge: 1.7, vDodgeBack: 0.8, dodgeAcc: 12 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   weakLeg: { raise: 0 },
   // v0.7 (Nick, Dec 8: animated legs): while standing, the pelvis and legs are animated (kinematic: they follow the
@@ -5016,12 +5066,16 @@ const P6 = {
   // Footing: both feet down and wide = 1; one foot in the air, mid-blow, hurt legs or tired = less.
   anim: { on: 1, maxV: 4, maxW: 25 },
   stab: { J: 90, regen: 0.35, wait: 0.5, staggerAt: 0.3, staggerT: 0.45, staggerV: 0.7, clashK: 0.6, pushK: 0.25, headK: 1.3, legK: 1.3, armK: 0.35,
-    tilt0: 0.5, tiltK: 1.6, woundK: 0.8, stepFoot: 0.6, moveFoot: 0.8, pushV: 1.0, sep: 0.42 },
+    tilt0: 0.5, tiltK: 1.6, woundK: 0.8, stepFoot: 0.7, moveFoot: 0.8, pushV: 1.0, sep: 0.42,
+    // v0.7d: a shaken fighter (meter under steadyAt) sets his feet: he barely steps, makes no adjusting steps and
+    // starts no blows; the meter refills sooner and faster while both feet are down (most meter falls were small
+    // hits on a fighter already near empty, caught mid-step)
+    steadyAt: 0.5, steadyV: 0.3, steadyWait: 0.25, steadyRegen: 1.8, steadyThresh: 1.8, quietDrain: 0.04, hitJ0: 3 },
   // v0.6c (Nick: wounds do nothing): how much of a limb is left (min of its joints' injury strength) changes how
   // it moves. Weapon arm: blows slow down (rate), the arm follows its pose more loosely (kp, motor), a ruined arm
   // (broken bone, cut through, severed, or use < ruinUse) hands the weapon to the other hand (switchT s) or drops
   // it. Legs: slower walking, shorter strides, a limp (quick off the bad leg).
-  wound: { on: 1, rateMin: 0.45, offHand: 0.8, kpMin: 0.35, motorMin: 0.5, ruinUse: 0.3, switchT: 0.7, legV: 0.35, legStride: 0.5, limpFast: 0.75, limpSlow: 1.3, hangTone: 0.12 },
+  wound: { on: 1, tendons: 1, rateMin: 0.45, offHand: 0.8, kpMin: 0.35, motorMin: 0.5, ruinUse: 0.3, switchT: 0.7, legV: 0.35, legStride: 0.5, limpFast: 0.75, limpSlow: 1.3, hangTone: 0.12 },
   // v0.6c (Nick: clashes don't push the fighters): a clash's impulse goes back through the arm and body. The
   // weapon arm gives (its muscles slacken for a moment) in proportion to the impulse over the arm's strength; the
   // trunk leans with it; a big one rocks the fighter back a step, a huge one against a weak grip disarms.
@@ -5031,7 +5085,7 @@ const P6 = {
   // v0.7c blocks (Nick: "they need to react to each other's stances to block hits and counteract"): the parry reads
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
-  block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06 },
+  block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
   guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
@@ -5044,7 +5098,7 @@ const P6 = {
   // v0.7b footwork (Nick: still stiff): with animated legs a taller stance costs no balance any more
   stance: { depthAdd: 0, rearHeel: 0.35, toe: 0.17, stepBob: 0.006, stepYaw: 0.03, heelOff: 0.35, heelStrike: 0.2, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
-  react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
+  react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16, interruptJ: 6 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
   rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
   getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 1.0, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160, standH: 0.74, riseWait: 0.8, okH: 0.6, okTilt: 0.6, kneelTurn: true, settle: 0.6 },
@@ -5167,7 +5221,7 @@ class Puppet {
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
     if (!(amount > 0) || this.f.down) return;
-    this.stab -= amount; this.stabT = 0; this.drains[src] = (this.drains[src] ?? 0) + amount;
+    this.stab -= amount; if (amount > (P6.stab.quietDrain ?? 0)) this.stabT = 0; this.drains[src] = (this.drains[src] ?? 0) + amount;
     if (dir) this.lastPush = vnorm(vflat(dir));
     const S = P6.stab;
     if (this.stab <= 0) { this.fall('stability', src !== 'tilt'); this.fallSrc = src; return 'down'; }
@@ -5180,6 +5234,8 @@ class Puppet {
     }
     return null;
   }
+  // v0.7d: shaken (meter low but not staggering): set the feet, don't start blows
+  unsteady() { return !!(this.anim && P6.stab.steadyAt && this.stab < P6.stab.steadyAt && !(this.stagger > 0) && !this.f.down); }
   // a push on the body (blow or bump): the animated root takes it as velocity
   push(J, dir) { if (!dir || this.f.down) return; this.pushV = vadd(this.pushV, vscale(vflat(dir), J * P6.stab.pushV / this.mass)); }
   // ---------------------------------------------------------------- wounds (v0.6c)
@@ -5195,6 +5251,8 @@ class Puppet {
       const p = H[k + s]; if (!p) continue;
       if (p.severed) return true;
       if (p.layers.some((l) => !l.armor && l.mat === 'bone' && l.state !== 'ok' && l.state !== 'bruised' && l.state !== 'dented')) return true;
+      // v0.7d: the forearm or hand muscle cut through (the tendons): the fingers can't close on the grip
+      if (P6.wound.tendons && k !== 'upperArm' && p.layers.some((l) => !l.armor && l.mat === 'muscle' && l.state === 'cut')) return true;
     }
     return this.limbUse('arm' + s) < P6.wound.ruinUse;
   }
@@ -5221,15 +5279,26 @@ class Puppet {
   // (a parry that met his blade may turn straight into a riposte: the reaction loop, v0.7c)
   canAct() { return !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
   ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
-  startMove(name) {
-    const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
-    if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
+  startMove(name, target = null) {
+    const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'];
+    let def = set && set[name];
+    if (def && target && target !== def.target) def = { ...def, target };
+    if (!def || !this.canAct() || this.stamina < def.cost * 0.5 || (this.unsteady() && !def.down && !this.ripostable())) return null;
     this.stamina -= def.cost;
     this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
     return this.move;
   }
+  // v0.7d: a parry can also come out of the tail of my own blow (after it was met or landed, or late in its
+  // recovery): the attacker whose blow was parried can still cover against the riposte. Not while the weapon is
+  // knocked aside (that opening is what a beat or a strong parry buys).
+  canParry() {
+    if (this.canAct()) return true;
+    const mv = this.move;
+    if (this.switching || this.displaced > 0 || this.state !== 'stand' || this.stagger > 0 || this.settle > 0 || !mv || mv.parry || mv.name === 'knocked') return false;
+    return mv.phase === 'recover' && mv.t > (mv.rebT ?? mv.def.active[1]) + P6.block.fromRecover;
+  }
   startParry() {
-    if (!this.canAct() || this.stamina < PARRY.cost * 0.5) return null;
+    if (!this.canParry() || this.stamina < PARRY.cost * 0.5) return null;
     this.stamina -= PARRY.cost;
     const def = { reach: 0, cost: PARRY.cost, poise: 0.3, active: [PARRY.t * 0.6, PARRY.hold], end: PARRY.end, keys: [] };
     this.move = new MoveRun('parry', def, this.currentKey(), { guardKey: this.guardKey(), parry: true });
@@ -5262,7 +5331,7 @@ class Puppet {
     const back = why === 'clash' ? 0.45 : 0.35;
     mv.keys = [{ ...k0, t: mv.t - 0.01 }, k0, { ...this.guardKey(), t: mv.t + back }];
     mv.def = { ...mv.def, active: [-1, -1], end: mv.t + back, adv: null };
-    mv.aimKey = null; mv.aimOff = v3(); mv.phase = 'recover'; mv[why] = true;
+    mv.aimKey = null; mv.aimOff = v3(); mv.phase = 'recover'; mv[why] = true; mv.rebT = mv.t;
   }
   // ---------------------------------------------------------------- reactions
   onHit(J, dir, part, src) {
@@ -5294,8 +5363,11 @@ class Puppet {
     const k = /head/.test(part) ? S.headK : /thigh|shin|foot/.test(part) ? S.legK : /arm|hand/.test(part) ? S.armK : 1;
     const armor = this.move && this.move.phase !== 'recover' ? (this.move.def.poise ?? 0) : 0;
     this.push(J * (/arm|hand/.test(part) ? 0.3 : 1), dir);
-    const t = this.drain(J * k * (1 - 0.5 * armor) / (S.J * this.footing()), 'hit', dir);
+    const t = this.drain(Math.max(0, J - (S.hitJ0 ?? 0)) * k * (1 - 0.5 * armor) / (S.J * this.footing()), 'hit', dir);
     let tier = t ?? (J * k > r.flinchJ ? 'flinch' : 'none');
+    // v0.7d: a solid hit on the body while winding up spoils the blow (the stop-hit: timing beats strength)
+    const mv = this.move;
+    if (tier !== 'down' && mv && !mv.parry && mv.phase === 'windup' && J * (/arm|hand/.test(part) ? 0.6 : 1) > r.interruptJ) { this.rebase('hit'); this.spoiled = (this.spoiled ?? 0) + 1; }
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = r.flinchT; }
     this.lastTier = tier;
@@ -5369,7 +5441,8 @@ class Puppet {
     // the meter refills after a quiet moment (slower on hurt legs or when tired); its top drops with leg wounds
     const S = P6.stab, legs = Math.min(this.limbUse('legL'), this.limbUse('legR'));
     this.stabT += dt;
-    if (this.anim && this.stabT > S.wait) this.stab = Math.min(0.4 + 0.6 * legs, this.stab + S.regen * dt * (0.5 + 0.5 * legs) * (0.6 + 0.4 * this.stamina));
+    const shaken = this.unsteady(), planted = !this.feet.L.step && !this.feet.R.step;
+    if (this.anim && this.stabT > (shaken ? S.steadyWait : S.wait)) this.stab = Math.min(0.4 + 0.6 * legs, this.stab + S.regen * dt * (0.5 + 0.5 * legs) * (0.6 + 0.4 * this.stamina) * (shaken && planted ? S.steadyRegen : 1));
     if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK, 'wound');
     this.legsWas = legs;
     if (this.state === 'down') return;
@@ -5413,6 +5486,7 @@ class Puppet {
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
     let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
@@ -5439,7 +5513,7 @@ class Puppet {
   fidget(dt) {
     const F = P6.fidget, H = 1.75; if (!F.on || !this.anim) return;
     const stepping = this.feet.L.step || this.feet.R.step;
-    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand';
+    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand' && !this.unsteady();
     if (this.fg) { this.fg.t += dt; if (this.fg.t >= this.fg.T || !quiet) this.fg = null; }
     if (!quiet) { const k = Math.max(0, 1 - dt * F.fade); for (const s of ['L', 'R']) this.fOff[s] = vscale(this.fOff[s], k); return; }
     if (this.fg || this.time < this.fgNext) return;
@@ -5469,7 +5543,7 @@ class Puppet {
       return { p: v3(p.x, 0, p.z), yaw: root.yaw + o.yaw };
     };
     if (!busy && (this.time - (this.lastStepEnd ?? -1)) > 0.04) {
-      const speed = vlen(root.v), thr = speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle;
+      const speed = vlen(root.v), thr = (speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle) * (this.unsteady() ? P6.stab.steadyThresh : 1);
       let best = null, bestE = thr;
       for (const s of ['L', 'R']) {
         if (this.feet[s].step) continue;
@@ -5641,6 +5715,7 @@ class Puppet {
   targetPoint(opp, name) {
     const [part] = TARGETS[name] || ['chest'];
     const P = opp.body.parts, me = this.f.body.parts.pelvis.pos;
+    if (part === 'forearm') return P['forearm' + (opp.puppet.wh ?? 'R')].pos; // his weapon arm
     if (part === 'thigh' || part === 'shin') {
       const L = P[part + 'L'], Rr = P[part + 'R'];
       return vlen(vsub(L.pos, me)) < vlen(vsub(Rr.pos, me)) ? L.pos : Rr.pos;
