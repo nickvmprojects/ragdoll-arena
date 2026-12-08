@@ -426,6 +426,21 @@ Half of the falls happen with no attack at all, during approach footwork.
   catch foot forward. One rule fix cut falls by about a third.
 - Process: ~1 h. Fall counts on 32 duels spread ±8 between seed blocks; check 2-3 blocks before believing a change.
 
+### 4q. v0.6 active-ragdoll lessons (Dec 8; HANDOFF_v0.6.md, DESIGN_v0.6.md)
+- **Measure what the person sees.** v0.6a's metrics (falls, pace, tracking error) all looked fine while Nick saw a
+  fighter walking face first into the blade and arms flopping behind the back. Each complaint now has a number
+  (tools/v6_metrics.mjs); add one for every new visual complaint before fixing it.
+- **Authored poses must be feasible.** Keys asking for wrist bends past the limits or forearm twists of 2-4 rad
+  made the physical arm lag, unwind and spin: that is the "flailing". A search for the nearest holdable blade
+  direction (tools/v6_keyopt.mjs) cut arm error 21 -> 16° and doubled hits landed. Run it after editing keys.
+- **Spacing reads the point, not the body.** Reach numbers said Domas was safe; the sword point stuck out 1.0-1.2 m
+  at face height. Hold outside the point and enter with the blow.
+- **Bumps are not blows.** Treating thigh-on-thigh contact as a hit (Jr up to 30) knocked fighters down on entries.
+- **A taller stance falls more** (+25-40% at +3-5 cm pelvis). Deep stance buys balance; liveliness has to come from
+  bounce and weight shift instead.
+- **Get-up success needs upright, not just height:** the old test failed rises that were still straightening.
+- Fall counts on 16 duels swing 12-33 for the same build; decide on 64 duels.
+
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**
    - a short phone video of someone doing the sword and mace stances, a slow overhead and a

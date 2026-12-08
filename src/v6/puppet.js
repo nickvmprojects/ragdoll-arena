@@ -28,13 +28,17 @@ export const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.5, vStagger: 0.9, reach: 0.42 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.42 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
+  weakLeg: { raise: 0 },
+  // v0.6b (Nick: stances stiff): a less crouched guard, and a living stance while holding (a slow weight shift
+  // between the feet and a small bounce), so the fighter is never a statue
+  stance: { depthAdd: 0, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
   react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
   rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
-  getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 0.8, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160 },
+  getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 1.0, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160, standH: 0.74, riseWait: 0.8, okH: 0.6, okTilt: 0.6, kneelTurn: true, settle: 0.6 },
 };
 if (typeof process !== 'undefined' && process.env && process.env.P6) {
   const o = JSON.parse(process.env.P6);
@@ -99,7 +103,7 @@ export class Puppet {
     this.stepCount = 0;
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
-  stance() { return stanceFor(this.f, this.state === 'stand' && this.move && this.move.def.down ? 'guard' : 'guard'); }
+  stance() { const st = stanceFor(this.f, 'guard'); st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st; }
   guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
@@ -110,7 +114,7 @@ export class Puppet {
     return { p: v3(sx * st.width / 2, 0, z), yaw: sx * (lead ? st.leadToe : st.rearToe) };
   }
   // ---------------------------------------------------------------- actions (called by the brain)
-  canAct() { return this.state === 'stand' && this.stagger <= 0 && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
+  canAct() { return this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
   startMove(name) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
@@ -233,6 +237,8 @@ export class Puppet {
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
     const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
     if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
+    this.settle = Math.max(0, (this.settle ?? 0) - dt);
+    if (this.settle > 0) this.wantV = v3();
     let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -267,7 +273,7 @@ export class Puppet {
         const ft = this.feet[s], id = ideal(s, W.lead);
         let e = vlen(vsub(id.p, ft.p)) + 0.15 * Math.max(0, Math.abs(wrapAngle(id.yaw - ft.yaw)) - 0.1);
         if (Math.abs(wrapAngle(id.yaw - ft.yaw)) > W.yawThresh) e = Math.max(e, thr + 0.01);
-        if (speed > 0.1) e += 0.02 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
+        if (speed > 0.1) e += 0.04 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
         if (s === this.lastStep && speed < 0.1) e -= 0.01;
         if (e > bestE) { bestE = e; best = s; }
       }
@@ -294,6 +300,8 @@ export class Puppet {
         let l = qrot(qconj(R), vsub(id.p, root.p)); const lo = qrot(qconj(R), vsub(o.p, root.p));
         const sx = s === 'L' ? 1 : -1;
         if ((l.x - lo.x) * sx < W.minGap * hs) l.x = lo.x + sx * W.minGap * hs;
+        if ((l.x - lo.x) * sx > W.maxWidth * hs) l.x = lo.x + sx * W.maxWidth * hs; // no splits: never wider than this
+        if (Math.abs(l.z - lo.z) > W.maxSpan * hs) l.z = lo.z + Math.sign(l.z - lo.z) * W.maxSpan * hs;
         let tgt = vadd(root.p, qrot(R, l));
         { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
@@ -334,7 +342,16 @@ export class Puppet {
     }
     // flinch lean (root frame), decays
     this.lean = vscale(this.lean, Math.max(0, 1 - dt * 5));
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth - k.dp) * hs, root.p.z), shift), v3());
+    // a hurt knee or hip can't hold a deep stance: stand taller (straighter legs need less knee torque)
+    const jInj = f.injury && f.injury.joint, legW = jInj ? Math.min(...['L', 'R'].map((sd) => Math.min(jInj['knee' + sd] ?? 1, jInj['hip' + sd] ?? 1))) : 1;
+    const tall = P6.weakLeg.raise * clamp((1 - legW - 0.1) / 0.5, 0, 1);
+    // alive while holding: bounce and weight shift fade in when nothing else moves the body
+    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping ? 1 : 0;
+    this.life = (this.life ?? 0) + (idle - (this.life ?? 0)) * Math.min(1, dt * 3);
+    const tl = this.time, bob = Sx.bob * Math.sin(2 * Math.PI * Sx.bobHz * tl) * this.life;
+    const sh = Sx.shift * Math.sin(2 * Math.PI * Sx.shiftHz * tl + (this.f.name.length)) * this.life;
+    const fwdV = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const pelYaw = root.yaw + k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
     const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
@@ -508,7 +525,10 @@ export class Puppet {
     this.drive(pose.rig, dt);
     this.assist(dt, ramp, { anyPart: true, Fv: P6.assist.getUpFv, minBal: ramp, Tscale: ramp * K.T, chest: K.Tc });
     this.measure(dt);
-    if (u >= 1) {
+    // the rise waits (up to riseWait s) for the pelvis to come up before handing over to the stance
+    const pTilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
+    const waitRise = ph.name === 'rise' && (pel.pos.y < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
+    if (u >= 1 && !waitRise) {
       gu.tAll += gu.t; gu.t = 0; gu.i++;
       gu.h0 = this.rigPelvis.y; gu.q0 = pose.q; gu.feet0 = null;
       if (gu.i >= gu.phases.length) this.endGetUp();
@@ -545,17 +565,17 @@ export class Puppet {
     const phases = [];
     if (up > 0.3) phases.push({ name: 'side', T: K.sideT }, { name: 'prone', T: K.proneT });
     else if (up > -0.5) phases.push({ name: 'prone', T: K.proneT });
-    phases.push({ name: 'knees', T: K.kneesT }, { name: 'kneel', T: K.kneelT, turn: true }, { name: 'rise', T: K.riseT, turn: true });
+    phases.push({ name: 'knees', T: K.kneesT }, { name: 'kneel', T: K.kneelT, turn: K.kneelTurn }, { name: 'rise', T: K.riseT, turn: true });
     this.getUp = { t: 0, tAll: 0, i: 0, phases, h0: pel.pos.y, q0: pel.q };
     this.lastQ = null;
     f.events.push({ t: f.world.time, type: 'getupStart', who: f.name, hidden: true });
   }
   endGetUp() {
-    const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs;
+    const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs, K = P6.getUp;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < 0.6 && pel.pos.y > 0.56 * hs) {
-      f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.stagger = 0.3;
+    if (tilt < K.okTilt && pel.pos.y > K.okH * hs) {
+      f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.settle = K.settle;
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
       this.root.p = vflat(pel.pos);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.6a</title>
+<title>Ragdoll Arena v0.6b</title>
 <meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -30,7 +30,7 @@
 <canvas id="view"></canvas>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.6a</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.6b</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -4700,8 +4700,8 @@ __M.RIG = RIG; __M.RIG_JOINTS = RIG_JOINTS; __M.twoBone = twoBone; __M.Rig = Rig
 // ~0.15-0.25 s from its top; wind-ups are short and compact.
 
 const GUARDS = {
-  sword: { h: [-0.12, 1.14, 0.36], b: [0.08, 0.5, 1], l: [0.14, 1.02, 0.14], tw: 0.12, ln: 0.08, pole: [-0.6, -1, -0.2] },
-  mace: { h: [-0.2, 1.22, 0.22], b: [-0.1, 0.75, -0.65], l: [0.16, 1.22, 0.34], tw: -0.05, ln: 0.12, pole: [-0.3, -1, 0] },
+  sword: { h: [-0.12, 1.14, 0.32], b: [0.38, 0.8, 0.47], l: [0.2, 1.08, 0.22], tw: 0.12, ln: 0.08, pole: [-0.6, -1, -0.2] },
+  mace: { h: [-0.26, 1.2, 0.26], b: [-0.13, 0.96, -0.24], l: [0.16, 1.22, 0.34], tw: -0.05, ln: 0.12, pole: [-0.3, -1, 0] },
   none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
 };
 
@@ -4710,72 +4710,72 @@ const MOVES = {
     // diagonal descending cut from the right shoulder (oberhau)
     cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.20, target: 'head',
       keys: [
-        { t: 0.28, h: [-0.2, 1.56, 0.04], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
-        { t: 0.38, h: [-0.12, 1.5, 0.3], b: [-0.15, 0.85, 0.5], tw: 0.15, ln: 0.08 },
-        { t: 0.46, h: [-0.02, 1.3, 0.48], b: [0.2, 0.2, 1], tw: -0.15, ln: 0.16, dp: 0.03, aim: true },
-        { t: 0.56, h: [0.1, 1.05, 0.4], b: [0.6, -0.6, 0.5], tw: -0.3, ln: 0.2, dp: 0.04 },
-        { t: 0.87, h: [0.0, 1.05, 0.32], b: [0.3, 0.1, 1], tw: -0.1, ln: 0.12 },
+        { t: 0.28, h: [-0.24, 1.48, 0.12], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
+        { t: 0.38, h: [-0.12, 1.5, 0.3], b: [0.36, 0.91, 0.2], tw: 0.15, ln: 0.08 },
+        { t: 0.46, h: [-0.02, 1.3, 0.48], b: [0.14, 0.71, 0.69], tw: -0.15, ln: 0.16, dp: 0.03, aim: true },
+        { t: 0.56, h: [0.1, 1.05, 0.4], b: [0.77, -0.06, 0.64], tw: -0.3, ln: 0.2, dp: 0.04 },
+        { t: 0.87, h: [0.0, 1.05, 0.32], b: [0.43, 0.6, 0.68], tw: -0.1, ln: 0.12 },
       ] },
     // straight thrust with a step (the point leads)
     thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 1.05, target: 'chest',
       keys: [
-        { t: 0.2, h: [-0.14, 1.18, 0.12], b: [0.05, 0.12, 1], tw: 0.25, ln: 0.04 },
-        { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
-        { t: 0.48, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05 },
-        { t: 0.78, h: [-0.12, 1.16, 0.38], b: [0.08, 0.4, 1], tw: 0.15, ln: 0.1 },
+        { t: 0.2, h: [-0.16, 1.18, 0.2], b: [0.25, 0.62, 0.75], tw: 0.25, ln: 0.04 },
+        { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.03, 0.51, 0.86], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
+        { t: 0.48, h: [-0.05, 1.3, 0.54], b: [0.03, 0.51, 0.86], tw: 0.35, ln: 0.2, dp: 0.05 },
+        { t: 0.78, h: [-0.12, 1.16, 0.38], b: [0.26, 0.79, 0.55], tw: 0.15, ln: 0.1 },
       ] },
     // rising-to-level cut at the lead leg
     cutLow: { reach: 1.0, cost: 0.18, poise: 0.25, active: [0.34, 0.54], adv: [0.18, 0.46, 0.22], end: 1.15, target: 'thigh',
       keys: [
-        { t: 0.26, h: [-0.38, 1.25, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.05 },
-        { t: 0.36, h: [-0.2, 1.15, 0.3], b: [-0.3, -0.1, 0.9], tw: 0.1, ln: 0.18, dp: 0.04 },
-        { t: 0.44, h: [0.0, 0.98, 0.45], b: [0.5, -0.5, 0.7], tw: -0.2, ln: 0.3, dp: 0.08, aim: true },
-        { t: 0.54, h: [0.15, 0.95, 0.32], b: [0.8, -0.3, 0.2], tw: -0.35, ln: 0.3, dp: 0.08 },
-        { t: 0.86, h: [-0.04, 1.08, 0.32], b: [0.2, 0.3, 1], tw: 0, ln: 0.14 },
+        { t: 0.26, h: [-0.38, 1.25, 0.05], b: [-0.52, 0.82, -0.22], tw: 0.35, ln: 0.05 },
+        { t: 0.36, h: [-0.2, 1.15, 0.3], b: [-0.07, 0.43, 0.9], tw: 0.1, ln: 0.18, dp: 0.04 },
+        { t: 0.44, h: [0.0, 0.98, 0.45], b: [0.56, -0.42, 0.72], tw: -0.2, ln: 0.3, dp: 0.08, aim: true },
+        { t: 0.54, h: [0.15, 0.95, 0.32], b: [0.97, -0.05, 0.24], tw: -0.35, ln: 0.3, dp: 0.08 },
+        { t: 0.86, h: [-0.04, 1.08, 0.32], b: [0.34, 0.73, 0.59], tw: 0, ln: 0.14 },
       ] },
     // downward thrust at a fallen opponent
     down: { reach: 1.0, cost: 0.15, poise: 0.2, active: [0.32, 0.58], end: 1.20, target: 'downChest', down: true,
       keys: [
-        { t: 0.26, h: [-0.12, 1.5, 0.2], b: [0, -0.2, 1], tw: 0.2, ln: 0.1 },
-        { t: 0.44, h: [-0.08, 1.02, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15, aim: true },
-        { t: 0.56, h: [-0.08, 1.0, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15 },
-        { t: 0.90, h: [-0.1, 1.12, 0.36], b: [0.05, 0.3, 1], tw: 0.1, ln: 0.15 },
+        { t: 0.26, h: [-0.14, 1.45, 0.24], b: [-0.52, -0.37, 0.77], tw: 0.2, ln: 0.1 },
+        { t: 0.44, h: [-0.08, 1.02, 0.4], b: [0.22, -0.45, 0.87], tw: 0.2, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.56, h: [-0.08, 1.0, 0.4], b: [0.22, -0.45, 0.87], tw: 0.2, ln: 0.45, dp: 0.15 },
+        { t: 0.90, h: [-0.1, 1.12, 0.36], b: [0.25, 0.74, 0.63], tw: 0.1, ln: 0.15 },
       ] },
   },
   mace: {
     // overhead smash from the shoulder chamber
     smash: { reach: 0.95, cost: 0.22, poise: 0.4, active: [0.3, 0.5], adv: [0.15, 0.45, 0.3], end: 1.15, target: 'head',
       keys: [
-        { t: 0.22, h: [-0.18, 1.68, -0.04], b: [-0.1, 0.55, -0.85], tw: 0.2, ln: 0.0 },
-        { t: 0.32, h: [-0.12, 1.6, 0.26], b: [-0.05, 0.95, 0.2], tw: 0.05, ln: 0.1 },
-        { t: 0.4, h: [-0.02, 1.3, 0.48], b: [0.05, -0.1, 1], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
-        { t: 0.5, h: [0.04, 1.0, 0.4], b: [0.1, -0.85, 0.5], tw: -0.25, ln: 0.25, dp: 0.05 },
-        { t: 0.84, h: [-0.15, 1.25, 0.2], b: [-0.1, 0.9, 0.2], tw: -0.05, ln: 0.14 },
+        { t: 0.22, h: [-0.24, 1.52, 0.1], b: [0.42, 0.26, -0.87], tw: 0.2, ln: 0.0 },
+        { t: 0.32, h: [-0.12, 1.6, 0.26], b: [0.17, 0.92, -0.34], tw: 0.05, ln: 0.1 },
+        { t: 0.4, h: [-0.02, 1.3, 0.48], b: [0.23, 0.35, 0.91], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
+        { t: 0.5, h: [0.04, 1.0, 0.4], b: [0.38, -0.44, 0.81], tw: -0.25, ln: 0.25, dp: 0.05 },
+        { t: 0.84, h: [-0.22, 1.22, 0.24], b: [-0.09, 0.99, -0.1], tw: -0.05, ln: 0.14 },
       ] },
     // forehand hook at the head / shoulder
     hook: { reach: 0.95, cost: 0.2, poise: 0.35, active: [0.3, 0.5], adv: [0.12, 0.42, 0.25], end: 1.10, target: 'head',
       keys: [
-        { t: 0.2, h: [-0.38, 1.2, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.04 },
-        { t: 0.32, h: [-0.3, 1.3, 0.28], b: [-0.8, 0.5, 0.2], tw: 0.15, ln: 0.1 },
-        { t: 0.4, h: [-0.02, 1.34, 0.48], b: [0.8, 0.1, 0.6], tw: -0.25, ln: 0.15, dp: 0.03, aim: true },
-        { t: 0.5, h: [0.18, 1.28, 0.3], b: [0.9, 0.0, -0.3], tw: -0.4, ln: 0.15, dp: 0.03 },
-        { t: 0.82, h: [-0.12, 1.3, 0.15], b: [-0.2, 0.9, 0.1], tw: -0.1, ln: 0.12 },
+        { t: 0.2, h: [-0.38, 1.2, 0.05], b: [-0.52, 0.82, -0.22], tw: 0.35, ln: 0.04 },
+        { t: 0.32, h: [-0.3, 1.3, 0.28], b: [-0.4, 0.91, 0.1], tw: 0.15, ln: 0.1 },
+        { t: 0.4, h: [-0.02, 1.34, 0.48], b: [0.66, 0.56, 0.5], tw: -0.25, ln: 0.15, dp: 0.03, aim: true },
+        { t: 0.5, h: [0.18, 1.28, 0.3], b: [0.78, 0.56, -0.26], tw: -0.4, ln: 0.15, dp: 0.03 },
+        { t: 0.82, h: [-0.12, 1.3, 0.15], b: [-0.39, 0.81, -0.43], tw: -0.1, ln: 0.12 },
       ] },
     // low swing at the lead knee
     low: { reach: 0.9, cost: 0.2, poise: 0.3, active: [0.3, 0.5], adv: [0.12, 0.42, 0.2], end: 1.15, target: 'shin',
       keys: [
-        { t: 0.22, h: [-0.38, 1.28, 0.05], b: [-0.6, 0.5, -0.6], tw: 0.3, ln: 0.05 },
-        { t: 0.33, h: [-0.25, 1.1, 0.3], b: [-0.4, -0.3, 0.85], tw: 0.1, ln: 0.25, dp: 0.06 },
-        { t: 0.41, h: [0.0, 0.92, 0.42], b: [0.6, -0.55, 0.55], tw: -0.25, ln: 0.35, dp: 0.1, aim: true },
-        { t: 0.5, h: [0.12, 0.98, 0.3], b: [0.85, -0.3, 0.1], tw: -0.4, ln: 0.3, dp: 0.1 },
-        { t: 0.84, h: [-0.14, 1.25, 0.15], b: [-0.15, 0.9, 0.1], tw: -0.1, ln: 0.14 },
+        { t: 0.22, h: [-0.38, 1.28, 0.05], b: [-0.3, 0.91, -0.3], tw: 0.3, ln: 0.05 },
+        { t: 0.33, h: [-0.25, 1.1, 0.3], b: [-0.25, 0.15, 0.96], tw: 0.1, ln: 0.25, dp: 0.06 },
+        { t: 0.41, h: [0.0, 0.92, 0.42], b: [0.84, -0.12, 0.52], tw: -0.25, ln: 0.35, dp: 0.1, aim: true },
+        { t: 0.5, h: [0.12, 0.98, 0.3], b: [0.98, 0.16, 0.12], tw: -0.4, ln: 0.3, dp: 0.1 },
+        { t: 0.84, h: [-0.14, 1.25, 0.15], b: [-0.16, 0.98, -0.09], tw: -0.1, ln: 0.14 },
       ] },
     down: { reach: 0.95, cost: 0.18, poise: 0.3, active: [0.32, 0.56], end: 1.20, target: 'downChest', down: true,
       keys: [
-        { t: 0.24, h: [-0.16, 1.72, 0.0], b: [-0.05, 0.6, -0.8], tw: 0.15, ln: 0.05 },
-        { t: 0.44, h: [-0.04, 1.0, 0.45], b: [0.0, -0.9, 0.4], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
-        { t: 0.56, h: [-0.04, 1.0, 0.4], b: [0.0, -0.95, 0.3], tw: -0.1, ln: 0.45, dp: 0.15 },
-        { t: 0.92, h: [-0.16, 1.3, 0.12], b: [-0.1, 0.9, -0.2], tw: 0, ln: 0.15 },
+        { t: 0.24, h: [-0.2, 1.55, 0.12], b: [0.49, 0.67, -0.56], tw: 0.15, ln: 0.05 },
+        { t: 0.44, h: [-0.04, 1.0, 0.45], b: [0.22, -0.54, 0.81], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.56, h: [-0.04, 1.0, 0.4], b: [0.22, -0.63, 0.75], tw: -0.1, ln: 0.45, dp: 0.15 },
+        { t: 0.92, h: [-0.16, 1.3, 0.12], b: [-0.3, 0.67, -0.68], tw: 0, ln: 0.15 },
       ] },
   },
 };
@@ -4796,11 +4796,14 @@ __M.GUARDS = GUARDS; __M.MOVES = MOVES; __M.PARRY = PARRY; __M.TARGETS = TARGETS
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
 const { MOVES } = __M;
-const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, clamp } = __M;
+const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } = __M;
+
+// the opponent's weapon point (end of the last weapon body)
+function weaponTip(w) { const b = w.bodies[w.bodies.length - 1], s = b.shape; return vadd(b.pos, vscale(qrot(b.q, s.axis ?? v3(0, 0, 1)), s.hl ?? 0)); }
 
 const B6 = {
   think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 0.7, retreatP: 0.45,
-  margin: 0.15, minD: 0.75, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
+  margin: 0.15, minD: 0.75, pointGap: 0.35, entry: 0.25, entryV: 0.9, pointAvoid: 0.3, cool: [0.9, 2.0], walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
 };
 if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
 
@@ -4820,7 +4823,13 @@ class Brain6 {
     pp.wantYaw = Math.atan2(dir.x, dir.z);
     const side = v3(dir.z, 0, -dir.x);
     if (opp.out) { pp.wantV = v3(); return; }
-    const set = this.moveSet(), om = opp.puppet.move;
+    const set = this.moveSet(), om = opp.puppet.move, mm = pp.move;
+    // my entry: keep walking in through the wind-up of a blow started from outside his point
+    if (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover') { pp.wantV = d > mm.def.reach + (mm.def.adv ? mm.def.adv[2] : 0) - 0.05 ? vscale(dir, B6.entryV) : v3(); return; }
+    // how far his point sticks out toward me (it sits in front of his body at face height in most guards)
+    const tip = opp.weapon && !opp.weapon.dropped && !opp.down ? weaponTip(opp.weapon) : null;
+    const pointFwd = tip ? vdot(vflat(vsub(tip, opp.body.parts.pelvis.pos)), vscale(dir, -1)) : 0;
+    const pointD = tip ? vlen(vsub(tip, f.body.parts.head.pos)) : 9;
     const myReach = Math.max(...Object.values(set).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
     const oppSet = MOVES[opp.weapon ? opp.weapon.kind : 'none'] || {};
     const oppReach = Math.max(...Object.values(oppSet).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
@@ -4851,27 +4860,35 @@ class Brain6 {
     // punish a recovery, or attack at my rate when in range
     const inRange = (m) => d <= m.reach + (m.adv ? m.adv[2] : 0) + 0.05;
     const punish = om && om.phase === 'recover' && !om.parry && this.rng() < B6.punishP;
-    const choices = Object.entries(set).filter(([, m]) => !m.down && inRange(m) && pp.stamina > m.cost * 0.7);
+    // a shorter weapon holds outside his point and enters with the blow (walking in through the wind-up)
+    const safeD = pointFwd + B6.pointGap;
+    const entryOK = (m) => d <= m.reach + (m.adv ? m.adv[2] : 0) + B6.entry;
+    let choices = Object.entries(set).filter(([, m]) => !m.down && inRange(m) && pp.stamina > m.cost * 0.7);
+    let entering = false;
+    if (!choices.length && d > safeD - 0.1) { choices = Object.entries(set).filter(([, m]) => !m.down && entryOK(m) && pp.stamina > m.cost * 0.7); entering = choices.length > 0; }
     if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think)) {
       const [name] = choices[Math.floor(this.rng() * choices.length)];
       if (pp.startMove(name)) {
-        this.attacks++; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
+        this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);
         if (this.rng() < B6.retreatP) this.pendingRetreat = true;
         return;
       }
     }
     if (this.pendingRetreat && !pp.move) { this.pendingRetreat = false; this.retreat = this.rng.range(0.3, 0.7); }
     // footwork: hold just outside his reach (inside mine if I'm longer), circle a little
-    const hold = Math.max(B6.minD, Math.min(myReach - 0.05, oppReach + B6.margin));
+    let hold = Math.max(B6.minD, Math.min(myReach - 0.05, oppReach + B6.margin));
+    if (tip && pointFwd > 0.3) hold = Math.max(hold, safeD);
     if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
     let v = v3();
     if (d > hold + 0.08) v = vscale(dir, clamp((d - hold) * 2, 0.2, 1) * B6.walkV);
     else if (d < hold - 0.12) v = vscale(dir, -0.5);
+    // never walk face-first onto his point: drop the forward part of the walk and give ground
+    if (pointD < B6.pointAvoid + 0.1) { const fw = vdot(v, dir); if (fw > 0) v = vsub(v, vscale(dir, fw)); if (pointD < B6.pointAvoid) v = vadd(v, vscale(dir, -0.45)); }
     pp.wantV = vadd(v, vscale(side, this.circle * B6.circleV));
   }
 }
 
-__M.B6 = B6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.B6 = B6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -4906,13 +4923,17 @@ const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.5, vStagger: 0.9, reach: 0.42 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.42 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
+  weakLeg: { raise: 0 },
+  // v0.6b (Nick: stances stiff): a less crouched guard, and a living stance while holding (a slow weight shift
+  // between the feet and a small bounce), so the fighter is never a statue
+  stance: { depthAdd: 0, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
   react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
   rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
-  getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 0.8, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160 },
+  getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 1.0, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160, standH: 0.74, riseWait: 0.8, okH: 0.6, okTilt: 0.6, kneelTurn: true, settle: 0.6 },
 };
 if (typeof process !== 'undefined' && process.env && process.env.P6) {
   const o = JSON.parse(process.env.P6);
@@ -4977,7 +4998,7 @@ class Puppet {
     this.stepCount = 0;
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
-  stance() { return stanceFor(this.f, this.state === 'stand' && this.move && this.move.def.down ? 'guard' : 'guard'); }
+  stance() { const st = stanceFor(this.f, 'guard'); st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st; }
   guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
@@ -4988,7 +5009,7 @@ class Puppet {
     return { p: v3(sx * st.width / 2, 0, z), yaw: sx * (lead ? st.leadToe : st.rearToe) };
   }
   // ---------------------------------------------------------------- actions (called by the brain)
-  canAct() { return this.state === 'stand' && this.stagger <= 0 && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
+  canAct() { return this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
   startMove(name) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
@@ -5111,6 +5132,8 @@ class Puppet {
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
     const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
     if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
+    this.settle = Math.max(0, (this.settle ?? 0) - dt);
+    if (this.settle > 0) this.wantV = v3();
     let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -5145,7 +5168,7 @@ class Puppet {
         const ft = this.feet[s], id = ideal(s, W.lead);
         let e = vlen(vsub(id.p, ft.p)) + 0.15 * Math.max(0, Math.abs(wrapAngle(id.yaw - ft.yaw)) - 0.1);
         if (Math.abs(wrapAngle(id.yaw - ft.yaw)) > W.yawThresh) e = Math.max(e, thr + 0.01);
-        if (speed > 0.1) e += 0.02 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
+        if (speed > 0.1) e += 0.04 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
         if (s === this.lastStep && speed < 0.1) e -= 0.01;
         if (e > bestE) { bestE = e; best = s; }
       }
@@ -5172,6 +5195,8 @@ class Puppet {
         let l = qrot(qconj(R), vsub(id.p, root.p)); const lo = qrot(qconj(R), vsub(o.p, root.p));
         const sx = s === 'L' ? 1 : -1;
         if ((l.x - lo.x) * sx < W.minGap * hs) l.x = lo.x + sx * W.minGap * hs;
+        if ((l.x - lo.x) * sx > W.maxWidth * hs) l.x = lo.x + sx * W.maxWidth * hs; // no splits: never wider than this
+        if (Math.abs(l.z - lo.z) > W.maxSpan * hs) l.z = lo.z + Math.sign(l.z - lo.z) * W.maxSpan * hs;
         let tgt = vadd(root.p, qrot(R, l));
         { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
@@ -5212,7 +5237,16 @@ class Puppet {
     }
     // flinch lean (root frame), decays
     this.lean = vscale(this.lean, Math.max(0, 1 - dt * 5));
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth - k.dp) * hs, root.p.z), shift), v3());
+    // a hurt knee or hip can't hold a deep stance: stand taller (straighter legs need less knee torque)
+    const jInj = f.injury && f.injury.joint, legW = jInj ? Math.min(...['L', 'R'].map((sd) => Math.min(jInj['knee' + sd] ?? 1, jInj['hip' + sd] ?? 1))) : 1;
+    const tall = P6.weakLeg.raise * clamp((1 - legW - 0.1) / 0.5, 0, 1);
+    // alive while holding: bounce and weight shift fade in when nothing else moves the body
+    const Sx = P6.stance, idle = !mv && this.stagger <= 0 && !stepping ? 1 : 0;
+    this.life = (this.life ?? 0) + (idle - (this.life ?? 0)) * Math.min(1, dt * 3);
+    const tl = this.time, bob = Sx.bob * Math.sin(2 * Math.PI * Sx.bobHz * tl) * this.life;
+    const sh = Sx.shift * Math.sin(2 * Math.PI * Sx.shiftHz * tl + (this.f.name.length)) * this.life;
+    const fwdV = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const pelYaw = root.yaw + k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
     const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
@@ -5386,7 +5420,10 @@ class Puppet {
     this.drive(pose.rig, dt);
     this.assist(dt, ramp, { anyPart: true, Fv: P6.assist.getUpFv, minBal: ramp, Tscale: ramp * K.T, chest: K.Tc });
     this.measure(dt);
-    if (u >= 1) {
+    // the rise waits (up to riseWait s) for the pelvis to come up before handing over to the stance
+    const pTilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
+    const waitRise = ph.name === 'rise' && (pel.pos.y < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
+    if (u >= 1 && !waitRise) {
       gu.tAll += gu.t; gu.t = 0; gu.i++;
       gu.h0 = this.rigPelvis.y; gu.q0 = pose.q; gu.feet0 = null;
       if (gu.i >= gu.phases.length) this.endGetUp();
@@ -5423,17 +5460,17 @@ class Puppet {
     const phases = [];
     if (up > 0.3) phases.push({ name: 'side', T: K.sideT }, { name: 'prone', T: K.proneT });
     else if (up > -0.5) phases.push({ name: 'prone', T: K.proneT });
-    phases.push({ name: 'knees', T: K.kneesT }, { name: 'kneel', T: K.kneelT, turn: true }, { name: 'rise', T: K.riseT, turn: true });
+    phases.push({ name: 'knees', T: K.kneesT }, { name: 'kneel', T: K.kneelT, turn: K.kneelTurn }, { name: 'rise', T: K.riseT, turn: true });
     this.getUp = { t: 0, tAll: 0, i: 0, phases, h0: pel.pos.y, q0: pel.q };
     this.lastQ = null;
     f.events.push({ t: f.world.time, type: 'getupStart', who: f.name, hidden: true });
   }
   endGetUp() {
-    const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs;
+    const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs, K = P6.getUp;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < 0.6 && pel.pos.y > 0.56 * hs) {
-      f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.stagger = 0.3;
+    if (tilt < K.okTilt && pel.pos.y > K.okH * hs) {
+      f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.settle = K.settle;
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
       this.root.p = vflat(pel.pos);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
@@ -5581,7 +5618,10 @@ class Arena6 {
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
         const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.mass * REACT.bodyK;
         h.Jr = Math.min(h.impulse, mStr * Math.max(0, h.speed));
-        tier = h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body');
+        // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
+        // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
+        const strikes = h.striker.userData.weapon || /hand|foot/.test(h.striker.userData.part);
+        tier = strikes ? h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
@@ -5620,9 +5660,9 @@ const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
-  fallTest: (seed) => {
-    const A = new Arena6(seed, { fighters: 2, noBrain: true });
-    const f = A.fighters[0];
+  fallTest: (seed, who = 0) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true }); A.who = who;
+    const f = A.fighters[A.who ?? 0];
     A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test'); for (const b of Object.values(f.body.parts)) if (b.pos.y > 1) b.vel = v3(b.vel.x, b.vel.y, b.vel.z - 2.5); } };
     return A;
   },

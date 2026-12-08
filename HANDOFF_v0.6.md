@@ -1,0 +1,54 @@
+# Handoff v0.6 (active ragdoll): v0.6a + v0.6b (Dec 8 2026)
+
+Read DESIGN_v0.6.md first (the why), then this (the state), then INTELLIGENCE_v0.2b.md §4q (lessons).
+Branch `claude/project-thread-fhkq0k`, PR 12 (draft, stacked on PR 11). Live build: "Ragdoll Arena v0.6b".
+
+## What v0.6 is
+Muscles follow authored key poses (Euphoria/Exanima style); physics resolves every contact; reactions (flinch,
+stagger, down) are picked from the real blow impulse. Code in `src/v6/`:
+- `rig.js` kinematic rig + IK (legs two-bone, arms with elbow swivel search, forearm twist with rate limits);
+- `puppet.js` the muscles (joint targets, velocity servo, FF), stepping, balance assist, reactions, get-up (P6 tunables, env `P6`);
+- `moves.js` guards, moves (keys: t, hand pos h, blade dir b, twist, lean, dip), parry timings, targets;
+- `brain6.js` the fencer (B6 tunables, env `B6`); `sim6.js` Arena6/Fighter6 and hit settling; `main6.js` UI.
+Build: `node tools/build6.mjs` (version from `VERSION`). `tools/build.mjs` still builds v0.5.
+
+## Review tools
+- `tools/par_v6.sh N SECS` (env S0, P6, B6): 4 workers x N duels. `tools/v6_quick.sh S0`: 16 duels x 30 s, short line.
+- New in v0.6b, `tools/v6_metrics.mjs` (inside the probe's `look` block), for Nick's v0.6a report:
+  bladeTouchPct (opponent's weapon on my head/trunk while it is not a blow), walkInsPerMin, pointAtFacePct,
+  handBehindPct, selfTanglePct (own weapon on own trunk/head/upper arms), flailRadS (forearm spin vs chest on guard),
+  kneeDeg, bobCm, swayCm, weightShiftPct, holdStepsPerMin.
+- `tools/v6_keycheck.mjs` (joint targets outside limits per key), `tools/v6_keyopt.mjs [kind] [cone]` (searches a
+  blade direction near each key that the wrist can hold with little forearm twist; `JSON=1` for patching).
+- Visual: `node tools/snap.mjs out.png "seed=2&sheet=2.6,2.7,...&focus=1&zoom=2&cam=side"` (output path first).
+
+## v0.6b changes (Nick, Dec 8: "Domas walks into the blade face first; arms flail, stuck at armpit or back; stances stiff")
+1. Spacing: the brain measures how far the opponent's point sticks out; a shorter weapon holds outside it
+   (`B6.pointGap`) and enters with the blow, walking in through the wind-up (`B6.entry`, `entryV`), never walking
+   onto the point (`pointAvoid`). Sword guard point raised (b [0.08,0.75,1]).
+2. Body bumps are pushes, not blows: only weapons, hands and feet call `onHit` (entries had made thigh bumps knock down).
+3. Arms: 39 guard/move keys re-aimed with v6_keyopt (wrist in limits, forearm twist under ~1 rad); chamber hands
+   moved off the top of the head; mace guard upright beside the shoulder (was lying on it: the "armpit" look).
+4. Stance life: a small bounce and weight shift while holding (`P6.stance`). A taller guard (depthAdd 0.03-0.05)
+   made falls worse (+25-40%) and is off.
+5. Get-up: rise waits for the trunk to come upright as well as up (`okTilt`), kneel phase 1.0 s: isolated get-up 12/12.
+
+## Numbers (64 duels x 40 s, seeds 1-64; v0.6a = 32 duels; v0.5l = 32 duels)
+| | v0.5l | v0.6a | v0.6b |
+|---|---|---|---|
+| attacks / fighter-min | 9.1 | ~19 | 20.6 |
+| blows landed / min | 3.6 | ~5.4 | 7.6 |
+| duels ended | 1/32 | 11/32 | 35/64 |
+| falls per 32 duels | 43 | 54 | 40 (15 of them knock-outs) |
+| down time | 37% | ~15% | 18% |
+| arm R tracking error | - | 22° | 16.5° |
+Look metrics (v0.6a 16 duels -> v0.6b 64): walk-ins 16.2 -> 4.6 /min, point at face 22% -> 2.7%, blade on face
+or trunk 11.5% -> 5.3%, hands behind back 2.4% -> 0.85%, weapon tangled in own body 12.3% -> 8.6%, forearm spin
+1.0 -> 0.86 rad/s, pelvis bob 0.05 -> 0.37 cm, weight shift 3.8 -> 7.9%.
+
+## Weak / next
+- Falls: 'low' (legs fold) still ~15 per 32 duels, mostly Domas after knee wounds (injury strength 0.3-0.45).
+- Wrist anatomy: the wrist's x axis (±1.2) is radial/ulnar deviation for a hammer grip and z (±0.6) is flexion;
+  real ranges are the other way round. Many chambers need the wrong axis. Fixing it means re-running v6_keyopt.
+- After an entry the fighters often end chest to chest; there is no clinch or exit logic in v0.6 yet.
+- Stances still deep (knee ~64°); a taller guard costs balance. Foot placement while moving is the next lever.

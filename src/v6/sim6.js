@@ -111,7 +111,10 @@ export class Arena6 {
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
         const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.mass * REACT.bodyK;
         h.Jr = Math.min(h.impulse, mStr * Math.max(0, h.speed));
-        tier = h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body');
+        // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
+        // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
+        const strikes = h.striker.userData.weapon || /hand|foot/.test(h.striker.userData.part);
+        tier = strikes ? h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
@@ -150,9 +153,9 @@ export const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
-  fallTest: (seed) => {
-    const A = new Arena6(seed, { fighters: 2, noBrain: true });
-    const f = A.fighters[0];
+  fallTest: (seed, who = 0) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true }); A.who = who;
+    const f = A.fighters[A.who ?? 0];
     A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test'); for (const b of Object.values(f.body.parts)) if (b.pos.y > 1) b.vel = v3(b.vel.x, b.vel.y, b.vel.z - 2.5); } };
     return A;
   },
