@@ -159,6 +159,7 @@ export class World {
   removeJoint(j) { const i = this.joints.indexOf(j); if (i >= 0) this.joints.splice(i, 1); }
 
   step(h) {
+    this.h = h;
     const bodies = this.bodies;
     // 1. external forces + gravity
     for (const b of bodies) {
@@ -278,6 +279,8 @@ export class World {
       { const A = bodies[i], B = bodies[k];
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
+        // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
+        if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];

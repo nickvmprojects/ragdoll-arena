@@ -16,16 +16,20 @@ export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
 export const YIELD = { on: 1, T: 3 };
+export const FREEZE = { on: 1, v: 0.12, w: 0.6, T: 1.0 };
+if (typeof process !== 'undefined' && process.env && process.env.FREEZE) Object.assign(FREEZE, JSON.parse(process.env.FREEZE));
 export const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
 // v0.8 group fights: two sides, each alternating sword and mace kits (Urist's and Domas's), warm vs cool colours
 const K_SWORD = { weapon: 'sword', armor: 'mailPadded', stats: ROSTER[0].stats }, K_MACE = { weapon: 'mace', armor: 'leatherPlate', stats: ROSTER[1].stats };
 export const TEAMS = [
-  { name: 'the Dawn Company', kits: [K_SWORD, K_MACE], names: ['Urist', 'Kib', 'Mosus', 'Litast', 'Zon', 'Fikod', 'Rigoth', 'Ast'],
+  { name: 'the Dawn Company', kits: [K_SWORD, K_MACE], names: ['Urist', 'Kib', 'Mosus', 'Litast', 'Zon', 'Fikod', 'Rigoth', 'Ast', 'Bembul', 'Datan'],
     colors: ['#c9a36b', '#c48a5c', '#d0ae7a', '#b98256', '#cfa060', '#bf9670', '#d4b484', '#b47a4c'], force: ['#4cd964', '#ffd84a', '#ff9f40', '#ff6060', '#f0f080', '#a0ff70', '#ffb0d0', '#ffe0a0'] },
-  { name: 'the Iron Pact', kits: [K_MACE, K_SWORD], names: ['Domas', 'Olon', 'Vabok', 'Edem', 'Tosid', 'Sibrek', 'Lokum', 'Iden'],
+  { name: 'the Iron Pact', kits: [K_MACE, K_SWORD], names: ['Domas', 'Olon', 'Vabok', 'Edem', 'Tosid', 'Sibrek', 'Lokum', 'Iden', 'Momuz', 'Erith'],
     colors: ['#8fa3b8', '#7f98ad', '#98b0c4', '#7290a8', '#8aa8b0', '#9aa0c0', '#7c9cb8', '#a0b4c8'], force: ['#4aa3ff', '#e060e0', '#40e0e0', '#9080ff', '#60c0ff', '#c080ff', '#80ffd0', '#a0c8ff'] },
+  { name: 'the Moss Clan', kits: [K_SWORD, K_MACE], names: ['Ingish', 'Nil', 'Udib', 'Thob', 'Rovod', 'Sarvesh', 'Kogan', 'Avuz', 'Meng', 'Tun'],
+    colors: ['#8fae78', '#7fa06a', '#9ab884', '#769a62', '#a0b87c', '#88a870', '#94b080', '#7a9c66'], force: ['#9cff5a', '#5aff9c', '#d0ff40', '#40ffb0', '#b8ff80', '#70e070', '#e0ff90', '#60d090'] },
 ];
 
 export class Fighter6 {
@@ -53,7 +57,10 @@ export class Fighter6 {
 export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
+    // v0.8b crowd mode: a coarser step (1/120 s) for big battles; everything per step reads this.dt
+    this.dt = opts.dt ?? DT6;
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
+    if (opts.iters) this.world.iterations = opts.iters;
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
@@ -77,24 +84,29 @@ export class Arena6 {
   }
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
-    const [nA, nB] = opts.teams, gap = opts.gap ?? 4.5, space = opts.space ?? 1.7;
+    const gap = opts.gap ?? 4.5, space = opts.space ?? 1.7, K = opts.teams.length;
     let gi = 0;
-    for (const [t, n] of [[0, nA], [1, nB]]) {
-      const T = TEAMS[t], z = t === 0 ? -gap / 2 : gap / 2, yaw = t === 0 ? 0 : Math.PI;
+    // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
+    // don't touch at the ends and their fronts are gap apart)
+    const maxN = Math.max(...opts.teams), R = K <= 2 ? 0 : Math.max(gap / 2 / Math.sin(Math.PI / K), ((maxN - 1) * space / 2 + 2.5) / Math.tan(Math.PI / K));
+    for (let t = 0; t < K; t++) {
+      const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
+      const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
+      const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
       for (let i = 0; i < n; i++) {
-        const kit = T.kits[i % T.kits.length], x = (i - (n - 1) / 2) * space;
+        const kit = T.kits[i % T.kits.length], o = (i - (n - 1) / 2) * space;
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
-          pos: v3(x + jit.x, 0, z + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+          pos: v3(cx + o * rx + jit.x, 0, cz + o * rz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
         f.team = t; f.arena = this; this.fighters.push(f);
       }
     }
     this.listen();
   }
-  teamName(t) { const n = TEAMS[t].name; return n[0].toUpperCase() + n.slice(1); }
+  teamName(t) { const n = TEAMS[t % TEAMS.length].name; return n[0].toUpperCase() + n.slice(1); }
   foesOf(f) { return this.fighters.filter((o) => o !== f && o.team !== f.team && !o.out); }
   alliesOf(f) { return this.fighters.filter((o) => o !== f && o.team === f.team && !o.out); }
   onImpact(c) {
@@ -144,7 +156,7 @@ export class Arena6 {
     const pend = this.pending.get(key);
     if (pend) { pend.impulse += impulse; return; }
     // a closing speed no arm or body can make is a solver glitch (a limb spun up against a joint limit), not a blow
-    if (speed > REACT.vGlitch) { this.glitches = (this.glitches ?? 0) + 1; return; }
+    if (speed > REACT.vGlitch) { this.glitches = (this.glitches ?? 0) + 1; const k = (A.kinematic ? 'K' : '') + (A.userData.weapon ? 'w' : A.userData.part) + '/' + (B.kinematic ? 'K' : '') + (B.userData.weapon ? 'w' : B.userData.part) + (fa.out || fb.out ? ' out' : '') + (fa.down || fb.down ? ' down' : ''); (this.glitchWhy ??= {})[k] = (this.glitchWhy[k] ?? 0) + 1; return; }
     const weaponHit = !!A.userData.weapon;
     if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
@@ -227,33 +239,50 @@ export class Arena6 {
   step() {
     if (this.onStep) this.onStep();
     this.separate();
-    for (const f of this.fighters) { if (f.brain) f.brain.think(DT6); this.bindYield(f); f.puppet.update(DT6); }
-    for (const f of this.fighters) { weaponSelfCollide(f); settleGrip(f); }
-    this.world.step(DT6);
+    for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
+    this.world.step(this.dt);
     this.measureBind();
     this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
+    for (const f of this.fighters) updateInjury(f, this.dt, (e) => this.emit(e));
     // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
     // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
     if (YIELD.on) for (const f of this.fighters) {
       if (f.out) continue;
       const pp = f.puppet, noArms = (!f.weapon || f.weapon.dropped) && pp.armRuined('L') && pp.armRuined('R');
       const noLegs = f.down && f.cannotStand();
-      f.helplessT = noArms || noLegs ? (f.helplessT ?? 0) + DT6 : 0;
+      f.helplessT = noArms || noLegs ? (f.helplessT ?? 0) + this.dt : 0;
       if (f.helplessT > YIELD.T) {
         f.out = true; f.yielded = true;
         this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
       }
     }
     // v0.8: a side with nobody left on his feet and fighting has lost
-    if (this.fighters[0] && this.fighters[0].arena === this && !this.over) for (const t of [0, 1]) {
-      if (this.fighters.filter((f) => f.team === t).every((f) => f.out)) {
-        this.over = { winner: 1 - t, t: this.time };
-        const up = this.fighters.filter((f) => f.team === 1 - t && !f.out).map((f) => f.name);
-        this.emit({ type: 'victory', team: 1 - t, text: `${this.teamName(1 - t)} win the field (${up.join(', ')} still standing).`, cls: 'sys' });
-        break;
+    // (v0.8b: with three or more sides, each beaten side gets a line; the last side with anyone up wins)
+    if (this.fighters[0] && this.fighters[0].arena === this && !this.over) {
+      const K = this.teamCount ??= Math.max(...this.fighters.map((f) => f.team)) + 1, live = [];
+      this.beaten ??= new Set();
+      for (let t = 0; t < K; t++) {
+        if (!this.fighters.some((f) => f.team === t && !f.out)) { if (!this.beaten.has(t) && K > 2) this.emit({ type: 'beaten', team: t, text: `${this.teamName(t)} are beaten.`, cls: 'sys' }); this.beaten.add(t); }
+        else live.push(t);
+      }
+      if (live.length <= 1) {
+        const w = live[0] ?? -1; this.over = { winner: w, t: this.time };
+        const up = this.fighters.filter((f) => f.team === w && !f.out).map((f) => f.name);
+        this.emit({ type: 'victory', team: w, text: w < 0 ? 'Nobody is left standing.' : `${this.teamName(w)} win the field (${up.join(', ')} still standing).`, cls: 'sys' });
+      }
+    }
+    // v0.8b (crowds): the out who have come to rest are frozen in place (kinematic, no joints to solve, no muscles)
+    if (FREEZE.on && this.frame % 24 === 0) for (const f of this.fighters) {
+      if (!f.out || f.frozen) continue;
+      const still = Object.values(f.body.parts).every((b) => b.kinematic ? vlen(b.vel) < FREEZE.v : vlen(b.vel) < FREEZE.v && vlen(b.angVel) < FREEZE.w);
+      f.stillT = still ? (f.stillT ?? 0) + 24 * this.dt : 0;
+      if (f.stillT > FREEZE.T) {
+        f.frozen = true;
+        for (const b of Object.values(f.body.parts)) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
+        if (f.weapon && !f.weapon.dropped) for (const b of f.weapon.bodies) { b.vel = v3(); b.angVel = v3(); b.setKinematic(true); }
       }
     }
     this.frame++;
@@ -302,6 +331,10 @@ export const SCENARIOS6 = {
   '3v3': (seed) => new Arena6(seed, { teams: [3, 3] }),
   '5v5': (seed) => new Arena6(seed, { teams: [5, 5], gap: 6 }),
   '8v8': (seed) => new Arena6(seed, { teams: [8, 8], gap: 7 }),
+  '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
+  // crowd mode (1/120 s step) for big battles
+  '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
+  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {

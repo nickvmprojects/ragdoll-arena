@@ -12,11 +12,11 @@ const T = { fights: 0, fm: 0, wins: [0, 0, 0], endT: [], surv: [], attacks: 0, l
   flankT: 0, standT: 0, falls: 0, yields: 0, ko: 0, dead: 0, look: newLook(), real: 0, downHits: 0, blocked: 0, thinkN: 0, gangT: 0 };
 for (let seed = s0; seed < s0 + n; seed++) {
   // sides 0,0: the 1v1 duel arena (no group brain), for comparison
-  const A = sides[0] === 0 ? new Arena6(seed, { fighters: 2 }) : new Arena6(seed, { teams: sides, gap: Math.max(...sides) >= 4 ? 6 : 4.5 });
+  const A = sides[0] === 0 ? new Arena6(seed, { fighters: 2, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined }) : new Arena6(seed, { teams: sides, gap: sides.length > 2 ? 8 : Math.max(...sides) >= 4 ? 6 : 4.5, dt: process.env.DT ? 1 / +process.env.DT : undefined, iters: +process.env.ITERS || undefined });
   if (sides[0] === 0) A.fighters.forEach((f, i) => { f.team = i; });
   const LP = new LookProbe(A, T.look);
   let li = 0, endT = null; const seen = new Map(), landed = new Set();
-  for (let i = 0; i < secs * 240 && endT == null; i++) {
+  for (let i = 0; i < secs / A.dt && endT == null; i++) {
     A.step(); LP.step();
     for (const f of A.fighters) { const m = f.puppet.move; if (m && seen.get(f) !== m.id) { seen.set(f, m.id); if (m.parry) T.parries++; else if (m.name !== 'knocked') T.attacks++; } }
     while (li < A.log.length) {
@@ -34,7 +34,7 @@ for (let seed = s0; seed < s0 + n; seed++) {
       if (e.type === 'wound' && e.source === 'weapon') { const real = (e.effects || []).some((x) => REAL.includes(x.effect)) || e.severed; if (real) { T.real++; if (e.attacker.team === e.victim.team && !e.attacker.down) T.ffReal++; } }
       if (e.type === 'fall') T.falls++;
     }
-    if (i % 24 === 0) for (const f of A.fighters) {
+    if (i % Math.round(0.1 / A.dt) === 0) for (const f of A.fighters) {
       if (f.out || f.down) continue;
       T.standT += 0.1; T.fm += 0.1 / 60;
       const o = f.opponent; if (!o) continue;
@@ -43,18 +43,19 @@ for (let seed = s0; seed < s0 + n; seed++) {
       if (f.brain.blocked) T.blocked += 0.1;
       if (A.alliesOf(f).some((a) => a.opponent === o)) T.gangT += 0.1;
     }
-    for (const t of [0, 1]) if (endT == null && A.fighters.filter((f) => f.team === t).every((f) => f.out)) { endT = A.time; T.wins[1 - t]++; }
+    if (endT == null && A.over) { endT = A.time; T.wins[A.over.winner === 0 ? 0 : A.over.winner === 1 ? 1 : 2]++; }
+    else if (endT == null && sides[0] === 0) for (const t of [0, 1]) if (endT == null && A.fighters.filter((f) => f.team === t).every((f) => f.out)) { endT = A.time; T.wins[1 - t]++; }
   }
-  if (endT == null) T.wins[2]++; else T.endT.push(endT);
-  T.surv.push(A.fighters.filter((f) => !f.out).map((f) => f.team === 0 ? 'A' : 'B').join(''));
+  if (endT == null) T.unended = (T.unended ?? 0) + 1; else T.endT.push(endT);
+  T.surv.push(A.fighters.filter((f) => !f.out).map((f) => 'ABCDEFGH'[f.team]).join('') || '-');
   for (const f of A.fighters) { T.threatTurns += f.brain.threatSwitch ?? 0; T.unseen += f.brain.unseen ?? 0; T.switches += f.brain.switches ?? 0; if (f.yielded) T.yields++; else if (f.out) T.ko++; }
-  T.fights++;
+  T.glitch = (T.glitch ?? 0) + (A.glitches ?? 0); T.maxV = Math.max(T.maxV ?? 0, A.world.stats.maxSpeed); T.fights++;
 }
 const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return +s[s.length >> 1].toFixed(1); };
 const pm = (x) => +(x / T.fm).toFixed(2), pc = (x, y) => Math.round(100 * x / Math.max(1e-9, y));
 const L = lookRates(T.look);
-console.log(JSON.stringify({ sides: sides.join('v'), fights: T.fights, winsA: T.wins[0], winsB: T.wins[1], unended: T.wins[2], end_med: med(T.endT), survivors: T.surv.join(' '),
+console.log(JSON.stringify({ sides: sides.join('v'), fights: T.fights, winsA: T.wins[0], winsB: T.wins[1], unended: T.unended ?? 0, winsC: T.wins[2], end_med: med(T.endT), survivors: T.surv.join(' '),
   attPerMin: pm(T.attacks), landPerMin: pm(T.landed), parriesPerMin: pm(T.parries), realWounds: T.real, friendlyHits: T.ff, friendlyReal: T.ffReal,
   behindPct: pc(T.behind, T.blows), onDownPct: pc(T.downHits, T.blows), unseenBlows: T.unseen, threatTurns: T.threatTurns, switchesPerMin: pm(T.switches),
   flankedPct: pc(T.flankT, T.standT), blockedPct: pc(T.blocked, T.standT), gangPct: pc(T.gangT, T.standT), falls: T.falls, yields: T.yields, outs: T.ko,
-  flailRadS: L.flailRadS, walkInsPerMin: L.walkInsPerMin, bladeTouchPct: L.bladeTouchPct, selfTanglePct: L.selfTanglePct }));
+  glitches: T.glitch, flailRadS: L.flailRadS, walkInsPerMin: L.walkInsPerMin, bladeTouchPct: L.bladeTouchPct, selfTanglePct: L.selfTanglePct }));

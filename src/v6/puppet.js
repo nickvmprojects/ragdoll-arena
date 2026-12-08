@@ -444,7 +444,7 @@ export class Puppet {
       if (!c.b || !c.b.isGround || !c.ln) continue;
       const part = c.a.userData && c.a.userData.part;
       if (!part || f.body.parts[part] !== c.a) continue;
-      const F = c.ln * 240;
+      const F = c.ln / (f.world.h ?? 1 / 240);
       this.groundParts.set(c.a, (this.groundParts.get(c.a) ?? 0) + F);
       if (part === 'footL') this.feet.L.load += F; else if (part === 'footR') this.feet.R.load += F;
     }
@@ -744,7 +744,7 @@ export class Puppet {
   }
   // ---------------------------------------------------------------- muscles
   drive(pose, dt) {
-    const f = this.f, rig = this.rig.solve(pose);
+    const f = this.f; this.rig.dtK = dt * 240; const rig = this.rig.solve(pose);
     const Q = rig.Q;
     const useArm = { L: this.limbUse('armL'), R: this.limbUse('armR') }, ruined = { L: this.armRuined('L'), R: this.armRuined('R') };
     const w = {};

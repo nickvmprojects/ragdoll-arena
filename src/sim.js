@@ -217,10 +217,10 @@ export class Arena {
     for (const c of this.world.contacts) {
       const ua = c.a.userData, ub = c.b.userData;
       if (!ua || !ub || !ua.weapon || !ub.weapon || ua.owner === ub.owner || ua.owner.weapon.dropped || ub.owner.weapon.dropped) continue;
-      const n = c.ln / DT;
+      const n = c.ln / (this.dt ?? DT);
       F.set(ua.owner, (F.get(ua.owner) ?? 0) + n); F.set(ub.owner, (F.get(ub.owner) ?? 0) + n);
     }
-    const a = DT / 0.1;
+    const a = (this.dt ?? DT) / 0.1;
     for (const f of this.fighters) f.bind = (f.bind ?? 0) + a * ((F.get(f) ?? 0) - (f.bind ?? 0));
   }
   emit(e) { e.t = this.time; this.log.push(e); if (this.onEvent) this.onEvent(e); }

@@ -69,9 +69,9 @@ export class Rig {
       const last = (this.sw ??= {})[s] ?? 0;
       // v0.8 (crowds): the full search runs every `searchEvery` solves; in between the elbow keeps walking toward the
       // swivel last found (the arm moves at most swivelRate per solve anyway). This was 18% of a 5v5's CPU.
-      const k = (this.solveN ??= {})[s] = ((this.solveN[s] ?? -1) + 1) % RIG.searchEvery, tgt = (this.swT ??= {})[s];
+      const k = (this.solveN ??= {})[s] = ((this.solveN[s] ?? -1) + 1) % Math.max(1, Math.round(RIG.searchEvery / (this.dtK ?? 1))), tgt = (this.swT ??= {})[s];
       if (k !== 0 && tgt != null) {
-        const sw = Math.abs(tgt - last) > RIG.swivelRate ? last + Math.sign(tgt - last) * RIG.swivelRate : tgt;
+        const sw = Math.abs(tgt - last) > RIG.swivelRate * (this.dtK ?? 1) ? last + Math.sign(tgt - last) * RIG.swivelRate * (this.dtK ?? 1) : tgt;
         best = this.arm(s, S, hd.p, dirB, sw ? rotAbout(hd.pole, ax, sw) : hd.pole); best.sw = sw;
       } else for (const sw of [last, ...RIG.swivels]) {
         const pole = sw ? rotAbout(hd.pole, ax, sw) : hd.pole;
@@ -82,8 +82,8 @@ export class Rig {
       }
       this.swT[s] = k === 0 || tgt == null ? best.sw : tgt;
       // move toward the best swivel gradually (at most swivelRate rad per solve)
-      if (Math.abs(best.sw - last) > RIG.swivelRate) {
-        const sw = last + Math.sign(best.sw - last) * RIG.swivelRate;
+      if (Math.abs(best.sw - last) > RIG.swivelRate * (this.dtK ?? 1)) {
+        const sw = last + Math.sign(best.sw - last) * RIG.swivelRate * (this.dtK ?? 1);
         best = this.arm(s, S, hd.p, dirB, rotAbout(hd.pole, ax, sw)); best.sw = sw;
       }
       this.sw[s] = best.sw; this.tw[s] = best.tw; this.twN[s] = best.twNeed;
@@ -120,7 +120,7 @@ export class Rig {
     while (lastNeed - twNeed > Math.PI) twNeed += 2 * Math.PI;
     if (Math.abs(twNeed) > 2 * Math.PI) twNeed -= Math.sign(twNeed) * 2 * Math.PI;
     let tw = clamp(twNeed, -RIG.twistMax, RIG.twistMax);
-    tw = lastTw + clamp(tw - lastTw, -RIG.twistRate, RIG.twistRate);
+    tw = lastTw + clamp(tw - lastTw, -RIG.twistRate * (this.dtK ?? 1), RIG.twistRate * (this.dtK ?? 1));
     Q['forearm' + s] = basisYZ(yF, vadd(vscale(zFlex, Math.cos(tw)), vscale(vcross(yF, zFlex), Math.sin(tw))));
     // the hand: the smallest turn of the wrist that points the blade (no twist in the wrist; the forearm rolls)
     Q['hand' + s] = qmul(qbetween(qrot(Q['forearm' + s], Z), dirB), Q['forearm' + s]);

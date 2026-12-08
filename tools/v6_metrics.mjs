@@ -86,7 +86,7 @@ export class LookProbe {
       }
     }
     if (++this.k % this.every) return;
-    const A = this.A, T = this.T, dt = this.every / 240;
+    const A = this.A, T = this.T, dt = this.every * (this.A.dt ?? 1 / 240);
     for (const f of A.fighters) {
       const o = f.opponent, pp = f.puppet, P = f.body.parts;
       if (!o || f.down || f.out) continue;
