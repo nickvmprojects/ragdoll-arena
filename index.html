@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.5l</title>
+<title>Ragdoll Arena v0.6a</title>
 <meta name="claude:search" content="A physics sandbox where two articulated ragdoll fighters, one with a sword and one with a flanged mace, duel under muscle-driven balance. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -29,8 +29,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.5l</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.6a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
 <div id="log"></div>
@@ -38,8 +38,10 @@
 <script>
 (() => {
 'use strict';
+const __M = {};
 
 // ===== math.js =====
+{
 // Minimal 3D math: vectors {x,y,z}, quaternions {x,y,z,w}, 3x3 matrices as flat arrays [9] (row-major).
 // Y is up. A fighter at rest faces +Z, its left is +X.
 
@@ -235,12 +237,16 @@ function closestSegSeg(p1, q1, p2, q2) {
   return { s, t, c1, c2, d2: vlen2(vsub(c1, c2)) };
 }
 
+__M.v3 = v3; __M.vcopy = vcopy; __M.vset = vset; __M.vadd = vadd; __M.vsub = vsub; __M.vscale = vscale; __M.vadds = vadds; __M.vdot = vdot; __M.vcross = vcross; __M.vlen = vlen; __M.vlen2 = vlen2; __M.vnorm = vnorm; __M.vlerp = vlerp; __M.vdist = vdist; __M.vflat = vflat; __M.qident = qident; __M.qcopy = qcopy; __M.qmul = qmul; __M.qconj = qconj; __M.qnorm = qnorm; __M.qaxis = qaxis; __M.qfromRotVec = qfromRotVec; __M.qtoRotVec = qtoRotVec; __M.qrot = qrot; __M.qinvrot = qinvrot; __M.qslerp = qslerp; __M.qbetween = qbetween; __M.qfromBasis = qfromBasis; __M.qyaw = qyaw; __M.mFromQuat = mFromQuat; __M.mMulV = mMulV; __M.mRDRt = mRDRt; __M.mAdd = mAdd; __M.mInv = mInv; __M.mSkew = mSkew; __M.mMul = mMul; __M.clamp = clamp; __M.lerp = lerp; __M.wrapAngle = wrapAngle; __M.makeRng = makeRng; __M.closestSegSeg = closestSegSeg;
+}
+
 // ===== physics.js =====
+{
 // Ragdoll Arena physics engine — written from scratch, no libraries.
 // Rigid bodies (capsules, spheres, boxes), ball joints with per-axis limits and muscle motors,
 // contacts with friction and speculative margins (to stop fast weapons tunnelling through limbs).
 // Sequential-impulse solver with warm starting. Fixed time step.
-
+const { v3, vadd, vsub, vscale, vadds, vdot, vcross, vlen, vnorm, qmul, qconj, qnorm, qrot, qtoRotVec, mFromQuat, mMulV, mRDRt, mAdd, mInv, mSkew, mMul, closestSegSeg, clamp } = __M;
 
 const ZERO_M = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 const IDENT_M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -573,6 +579,8 @@ class World {
       eWorld = qtoRotVec(qmul(qBdes, qconj(b.q)));
     }
     j.wDes = tq > 0 ? vscale(eWorld, j.kp) : v3();
+    // v0.6: feed-forward velocity of the animation target (world, child relative to parent)
+    if (j.wFF && tq > 0) j.wDes = vadd(j.wDes, j.wFF);
     // warm start
     if (j.maxForce) { j.saturated = false; const L = vlen(j.lambda), cap = j.maxForce * h; if (L > cap) j.lambda = vscale(j.lambda, cap / L); }
     a.applyImpulse(vscale(j.lambda, -1), j.rA); b.applyImpulse(j.lambda, j.rB);
@@ -624,11 +632,15 @@ class World {
   }
 }
 
+__M.Body = Body; __M.GROUND = GROUND; __M.Joint = Joint; __M.World = World;
+}
+
 // ===== body.js =====
+{
 // Human body builder: 16 rigid parts linked by muscle-driven joints.
 // Rest pose: standing straight, arms hanging, facing +Z, left = +X. Units: metres, kg.
-
-
+const { Body, Joint } = __M;
+const { v3, vadd, vscale, qrot, qyaw, qmul } = __M;
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 
@@ -702,7 +714,11 @@ function buildBody(world, { group, pos, yaw, stats }) {
   return { parts, joints, hs };
 }
 
+__M.PART_DEFS = PART_DEFS; __M.JOINT_DEFS = JOINT_DEFS; __M.LEG = LEG; __M.buildBody = buildBody;
+}
+
 // ===== stances.js =====
+{
 // Fighting stances, chosen by the weapon in hand. Each weapon has variants the AI moves between:
 //  guard  — the default fighting stance
 //  braced — wider and lower: hard to shove or knock over, slow to move (expecting a charge/shove)
@@ -746,7 +762,11 @@ function stanceFor(fighter, variant = 'guard') {
   return { ...(variant === 'pickup' ? PICKUP : set[variant]), lead, variant };
 }
 
+__M.STANCES = STANCES; __M.PICKUP = PICKUP; __M.stanceFor = stanceFor;
+}
+
 // ===== balance.js =====
+{
 // Whole-body balance controller (virtual model control with centre-of-pressure limits).
 //
 // Each control tick:
@@ -764,7 +784,7 @@ function stanceFor(fighter, variant = 'guard') {
 //        torque on the upper segment at joint j = M_i + (c - p_j) x F_i
 //     Each torque is capped by that muscle's strength (fatigue and injuries included), and each
 //     ankle by what the weight on that foot allows before it rolls onto its toe or heel.
-
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vflat, qmul, qconj, qrot, qtoRotVec, clamp } = __M;
 
 const GRAV = 9.81;
 
@@ -914,7 +934,11 @@ function releaseLegs(f) {
   for (const s of ['L', 'R']) for (const n of ['hip', 'knee', 'ankle']) { const j = f.body.joints[n + s]; j.tau = null; j.motorScale = 1; }
 }
 
+__M.soleCorners = soleCorners; __M.hull = hull; __M.clampToPoly = clampToPoly; __M.BAL = BAL; __M.wholeCom = wholeCom; __M.balanceStep = balanceStep; __M.releaseLegs = releaseLegs;
+}
+
 // ===== getup.js =====
+{
 // Getting up after a fall (v0.4b): the "technical stand-up" that martial artists and armoured
 // fighters use. The trunk stays fairly upright and the base stays wide the whole way, so the body's
 // centre of mass never ends up far in front of the feet (the deadlock of the hands-and-feet route,
@@ -940,9 +964,9 @@ function releaseLegs(f) {
 //    stage's trunk orientation. It weakens with wounds, fatigue and fresh blows.
 // Every stage waits until the body has settled into it before the next begins: slow and deliberate.
 // A stage that times out falls back to an earlier stage and the fighter rests before retrying.
-
-
-
+const { wholeCom } = __M;
+const { gripPoint, regrip } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, qmul, qconj, qrot, qtoRotVec, qfromBasis, qslerp, qfromRotVec, clamp } = __M;
 
 const GU_G = 9.81;
 const guBasisQ = (Y, Z) => { const Zo = vnorm(vsub(Z, vscale(Y, vdot(Z, Y)))); return qfromBasis(vcross(Y, Zo), Y, Zo); };
@@ -1688,7 +1712,11 @@ class GetUp {
 }
 if (typeof process !== 'undefined' && process.env && process.env.GETUP) Object.assign(GetUp.K, JSON.parse(process.env.GETUP));
 
+__M.GetUp = GetUp;
+}
+
 // ===== controller.js =====
+{
 // Combatant motor control. Nothing here pushes the body directly: the controller only decides
 // what each muscle (joint motor) is trying to do. Gravity, momentum and the ground do the rest.
 //
@@ -1699,12 +1727,12 @@ if (typeof process !== 'undefined' && process.env && process.env.GETUP) Object.a
 //          from the body's current momentum (capture point), so balance is kept by where the feet
 //          go, not by forcing the body upright. The standing hip keeps the torso upright.
 // The fighter switches to STEP to move, or when a push would topple it, and settles back to STAND.
-
-
-
-
-
-
+const { v3, vadd, vsub, vscale, vadds, vdot, vcross, vlen, vnorm, vlerp, vflat, qmul, qconj, qrot, qyaw, qaxis, qfromBasis, qfromRotVec, qtoRotVec, clamp, wrapAngle, lerp } = __M;
+const { LEG } = __M;
+const { GetUp } = __M;
+const { dropWeapon, DROP } = __M;
+const { stanceFor } = __M;
+const { balanceStep, releaseLegs, wholeCom, soleCorners, hull } = __M;
 
 const G = 9.81;
 const smooth = (s) => s * s * (3 - 2 * s);
@@ -2441,12 +2469,16 @@ class Controller {
   }
 }
 
+__M.Controller = Controller;
+}
+
 // ===== combat.js =====
+{
 // Combat: weapons as physical objects, attempted attack motions, combat AI, stamina.
 // Attacks are *intentions*: a sequence of hand/blade targets that the arm muscles try to reach.
 // Whether a swing lands, glances, gets blocked or throws the attacker off balance is up to physics.
-
-
+const { Body, Joint } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qfromBasis, qfromRotVec, qtoRotVec, qaxis, clamp, wrapAngle } = __M;
 
 const AXIS_Z = v3(0, 0, 1);
 const orth = (v, axis) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-6 ? vnorm(r) : null; };
@@ -3506,7 +3538,11 @@ function updateStamina(f, dt) {
   f.fatigueScale = 0.55 + 0.45 * Math.sqrt(f.stamina);
 }
 
+__M.WEAPONS = WEAPONS; __M.WEAPON_SELF = WEAPON_SELF; __M.weaponSelfCollide = weaponSelfCollide; __M.makeWeapon = makeWeapon; __M.DROP = DROP; __M.gripPoint = gripPoint; __M.dropWeapon = dropWeapon; __M.regrip = regrip; __M.settleGrip = settleGrip; __M.CLINCH = CLINCH; __M.grabPoint = grabPoint; __M.makeGrab = makeGrab; __M.releaseGrab = releaseGrab; __M.setSwingKeys = setSwingKeys; __M.ATTACKS = ATTACKS; __M.PART_NAMES = PART_NAMES; __M.Brain = Brain; __M.updateStamina = updateStamina;
+}
+
 // ===== anatomy.js =====
+{
 // Anatomy and armor: what each body part is made of, from the outside in.
 //
 // Every body part is a stack of layers: worn armor first, then skin, fat, muscle, bone and (for the
@@ -3610,7 +3646,11 @@ function partSeverity(p) {
   return s;
 }
 
+__M.MATERIALS = MATERIALS; __M.TISSUE = TISSUE; __M.ARMOR_SETS = ARMOR_SETS; __M.makeHealth = makeHealth; __M.SEVERITY = SEVERITY; __M.partSeverity = partSeverity;
+}
+
 // ===== damage.js =====
+{
 // Damage: turns a physical contact into wounds, layer by layer, and writes it up the way Dwarf
 // Fortress does. Nothing here is a dice roll: the contact's speed, the masses behind it, the striking
 // feature (edge, point, flange, flat...) and the layers of the struck part decide everything.
@@ -3625,9 +3665,9 @@ function partSeverity(p) {
 // 3. A blunt blow passes down the layers: each soft tissue bruises or tears by energy density
 //    (J/cm²), bone fractures by energy (more easily when concentrated), organs bruise or rupture.
 //    Each layer soaks up part of the energy and widens the area for the ones below.
-
-
-
+const { MATERIALS, SEVERITY } = __M;
+const { PART_NAMES } = __M;
+const { v3, vsub, qrot, qconj, vdot } = __M;
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
 const DMG = { transfer: 0.5 };
@@ -3773,7 +3813,11 @@ function layerColor(state) {
   return { ok: '#e8e8e8', dented: '#c0c0c0', bruised: '#e8d050', torn: '#f09040', cut: '#f09040', broken: '#ff5040', ruptured: '#ff5040' }[state] || '#e8e8e8';
 }
 
+__M.DMG = DMG; __M.FEATURES = FEATURES; __M.resolveHit = resolveHit; __M.layerColor = layerColor;
+}
+
 // ===== stability.js =====
+{
 // Core stability: a bounded "balance sense" that helps keep the trunk upright (Nick's call, Dec 6:
 // the muscle-only humanoid fell over from its own swings; physics melee games such as Exanima use a
 // hidden balance force that breaks down under hits). The muscles still do all the moving. This adds
@@ -3786,8 +3830,8 @@ function layerColor(state) {
 //  - being hit: each blow staggers it in proportion to its energy; it recovers over about a second
 //  - leaning too far: past `lost` radians it fades, so a real fall still happens
 // Everything is tunable through Stability.K, and every stagger strong enough to matter is logged.
-
-
+const { v3, vadd, vscale, vcross, vdot, vlen, qrot, qmul, qconj, qtoRotVec, clamp } = __M;
+const { partSeverity, SEVERITY } = __M;
 
 const Stability = {
   K: {
@@ -3889,7 +3933,11 @@ function applyStability(f, dt) {
 // headless tools: STAB='{"torque":150}' node tools/... overrides the tuning
 if (typeof process !== 'undefined' && process.env && process.env.STAB) Object.assign(Stability.K, JSON.parse(process.env.STAB));
 
+__M.Stability = Stability; __M.stabilityLevel = stabilityLevel; __M.staggerHit = staggerHit; __M.applyStability = applyStability;
+}
+
 // ===== injury.js =====
+{
 // Injury effects (v0.5): wounds change what the body can do.
 //
 //  - Local: a wounded part weakens the muscles that work through it. A joint's strength is scaled by
@@ -3903,7 +3951,7 @@ if (typeof process !== 'undefined' && process.env && process.env.STAB) Object.as
 //    bruised brain knocks out, a torn brain kills.
 // Everything is read by the motor code through joint.injuryScale (local × global) and f.out.
 // The numbers are estimates for Nick to tune (Injury.K).
-
+const { clamp } = __M;
 
 const Injury = {
   K: {
@@ -4030,17 +4078,21 @@ function legsCanStand(f) {
   return Math.max(leg('L'), leg('R')) > 0.5 && Math.min(leg('L'), leg('R')) > 0.2 && (f.injury.global ?? 1) > 0.5;
 }
 
+__M.Injury = Injury; __M.refreshInjury = refreshInjury; __M.updateInjury = updateInjury; __M.legsCanStand = legsCanStand;
+}
+
 // ===== sim.js =====
+{
 // Arena: owns the physics world, the fighters and the event log. Deterministic per seed.
-
-
-
-
-
-
-
-
-
+const { World } = __M;
+const { buildBody } = __M;
+const { Controller } = __M;
+const { v3, vadd, makeRng, vlen, vsub, vflat, vnorm, vdot, vscale, qrot } = __M;
+const { makeWeapon, weaponSelfCollide, settleGrip, Brain, updateStamina, PART_NAMES } = __M;
+const { makeHealth } = __M;
+const { resolveHit } = __M;
+const { applyStability, staggerHit } = __M;
+const { refreshInjury, updateInjury, legsCanStand } = __M;
 
 const DT = 1 / 240; // physics step (s)
 const HIT_WINDOW = 0.03; // s over which an impact's impulse is gathered
@@ -4275,91 +4327,15 @@ class Arena {
   get time() { return this.world.time; }
 }
 
-// ===== scenarios.js =====
-// Test and demo scenarios shared by the headless runner and the visual checker.
-
-
-
-const SCENARIOS = {
-  // two fighters approach and hold distance (stage 1 default)
-  duel: (seed) => new Arena(seed, { fighters: 2 }),
-  // four fighters, two pairs
-  four: (seed) => new Arena(seed, { fighters: 4 }),
-  // stand still, no stepping
-  stand: (seed) => {
-    const A = new Arena(seed, { fighters: 2 });
-    for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; f.ctrl.noStep = true; }
-    return A;
-  },
-  // stance formation only (no opponent, no goal): fighters step into their weapon stance and hold
-  form: (seed) => {
-    const A = new Arena(seed, { fighters: 2 });
-    for (const f of A.fighters) f.opponent = null;
-    return A;
-  },
-  // fighter 0 walks forward (A.walkDist, default 1.5 m) after 1 s; fighter 1 stands
-  walk: (seed) => {
-    const A = new Arena(seed, { fighters: 2 });
-    const f = A.fighters[0];
-    A.fighters[1].opponent = null; A.fighters[1].ctrl.noMove = true;
-    f.opponent = null;
-    A.onStep = () => {
-      const p = f.body.parts.pelvis.pos;
-      if (!f._walkGoal && A.time >= 1) f._walkGoal = v3(p.x, 0, p.z + (A.walkDist ?? 1.5));
-      f.ctrl.goal = f._walkGoal || null;
-    };
-    return A;
-  },
-  // shove: both fighters stand guard; at 1.5 s fighter 0's chest gets an impulse (N*s) from direction angle (deg, 0 = from front)
-  shove: (seed, impulse = 30, angleDeg = 0, who = 0) => {
-    const A = new Arena(seed, { fighters: 2 });
-    for (const f of A.fighters) { f.opponent = null; f.ctrl.noMove = true; }
-    const f = A.fighters[who];
-    let done = false;
-    A.onStep = () => {
-      if (!done && A.time >= 1.5) {
-        done = true;
-        const a = f.spawnYaw + Math.PI + angleDeg * Math.PI / 180; // pushed from the front = pushed backwards
-        f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
-      }
-    };
-    return A;
-  },
-  // stance shove: fighter `who` settles into its stance, then stepping is disabled at 2.6 s and its
-  // chest is shoved at 3 s (impulse N*s, angle deg: 0 = from the front)
-  stanceShove: (seed, impulse = 25, angleDeg = 0, who = 0) => {
-    const A = new Arena(seed, { fighters: 2 });
-    for (const f of A.fighters) f.opponent = null;
-    const f = A.fighters[who];
-    let pushed = false;
-    A.onStep = () => {
-      if (A.time > 2.6) { f.ctrl.noStep = true; f.ctrl.noMove = true; }
-      if (!pushed && A.time > 3) {
-        pushed = true;
-        const a = f.ctrl.yaw + Math.PI + angleDeg * Math.PI / 180;
-        f.body.parts.chest.applyImpulse(v3(Math.sin(a) * impulse, 0, Math.cos(a) * impulse), v3());
-      }
-    };
-    return A;
-  },
-  // footwork: fighter 0 moves to a goal in its own frame (dx = left, dz = forward), facing unchanged
-  footwork: (seed, dx = 1.0, dz = 0) => {
-    const A = new Arena(seed, { fighters: 2 });
-    for (const f of A.fighters) { f.opponent = null; }
-    const f = A.fighters[0];
-    A.fighters[1].ctrl.noMove = true;
-    const p = f.body.parts.pelvis.pos, c = Math.cos(f.spawnYaw), s = Math.sin(f.spawnYaw);
-    const goal = v3(p.x + dx * c + dz * s, 0, p.z - dx * s + dz * c);
-    A.onStep = () => { f.ctrl.goal = A.time > 1 ? goal : null; };
-    return A;
-  },
-};
+__M.DT = DT; __M.Fighter = Fighter; __M.ROSTER = ROSTER; __M.Bind = Bind; __M.FallDmg = FallDmg; __M.Arena = Arena;
+}
 
 // ===== render.js =====
+{
 // Canvas renderer (no WebGL, no libraries): perspective-projected capsules drawn back to front,
 // with ground grid and soft shadows. Works the same on phones and in headless test browsers.
-
-
+const { v3, vsub, vadd, vscale, vdot, vcross, vnorm, vlen } = __M;
+const { partSeverity } = __M;
 
 // Damage tint: each body part blends from the fighter's colour toward its worst wound's colour
 // (same scale as the body tab: yellow bruised, orange torn/cut, red broken, grey missing).
@@ -4537,12 +4513,16 @@ class Renderer {
   }
 }
 
+__M.RENDER = RENDER; __M.Camera = Camera; __M.Renderer = Renderer;
+}
+
 // ===== integrity.js =====
+{
 // Body-integrity tab, Dwarf Fortress style: every body part of every fighter, colored by its worst
 // wound. Tap a part to see its layers (armor first, then skin, fat, muscle, bone, organs).
-
-
-
+const { partSeverity } = __M;
+const { layerColor } = __M;
+const { PART_NAMES } = __M;
 
 const ORDER = ['head', 'chest', 'abdomen', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const SEV_COLOR = ['#e8e8e8', '#e8d050', '#f09040', '#ff5040', '#808080'];
@@ -4568,14 +4548,1063 @@ function renderBody(arena, open) {
   return h;
 }
 
-// ===== main.js =====
-// Browser entry point: runs the simulation in real time, draws it, shows the log.
+__M.SEV_COLOR = SEV_COLOR; __M.renderBody = renderBody;
+}
+
+// ===== v6/rig.js =====
+{
+// v0.6 rig: the kinematic target skeleton. Builds the pose a fighter wants (world orientation and centre of every
+// body part) from a compact description, using two-bone IK for legs and arms. The muscles then chase it
+// (src/v6/puppet.js). Body frame: X = left, Y = up, Z = forward. All parts' rest orientation is the spawn heading, so
+// a part's world orientation here is directly comparable with the physical body's `q`.
+const { PART_DEFS, JOINT_DEFS } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, qmul, qconj, qrot, qaxis, qyaw, qfromBasis, qtoRotVec, qbetween, clamp } = __M;
+
+const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
+const PC = {}, JP = {}, JN = {};
+for (const d of PART_DEFS) PC[d.name] = v3(...d.c);
+for (const d of JOINT_DEFS) { JP[d.name] = v3(...d.p); JN[d.name] = d; }
+const RIG = { twistMax: 1.2, elbowZ: 2.0, swivels: [0, -0.4, 0.4, -0.8, 0.8, -1.2, 1.2, -1.6, 1.6, -2.0, 2.0, -2.5, 2.5, 3.1], swivelCost: 0.08 };
+const RIG_JOINTS = JOINT_DEFS.map((d) => d.name);
+const orth = (v, axis, fb) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-4 ? vnorm(r) : fb; };
+const basisYZ = (Yw, Zw) => qfromBasis(vcross(Yw, Zw), Yw, Zw);
+
+// two-bone IK: root R, goal G, lengths a (R->mid), b (mid->G), bend direction hint n. Returns the middle joint.
+function twoBone(R, G, a, b, n) {
+  let d = vsub(G, R); let L = vlen(d);
+  const u = L > 1e-6 ? vscale(d, 1 / L) : v3(0, -1, 0);
+  L = clamp(L, Math.abs(a - b) + 1e-3, a + b - 1e-4);
+  const x = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - x * x));
+  const p = orth(n, u, orth(v3(0, 0, 1), u, v3(1, 0, 0)));
+  return { mid: vadd(vadd(R, vscale(u, x)), vscale(p, h)), end: vadd(R, vscale(u, L)), reach: vlen(d) <= a + b };
+}
+
+class Rig {
+  constructor(hs) { this.hs = hs; this.Q = {}; this.P = {}; }
+  rel(a, b) { return vscale(vsub(JP[b], PC[a]), this.hs); } // joint b's anchor in part a's frame
+  anchor(part, jn) { return vadd(this.P[part], qrot(this.Q[part], this.rel(part, jn))); }
+  place(part, jn, at) { this.P[part] = vadd(at, qrot(this.Q[part], vscale(vsub(PC[part], JP[jn]), this.hs))); }
+  // pose: { pelvisPos, pelvisQ, lowerBack, upperBack (relative quats), look (world dir),
+  //         feet: { L: { p, yaw, pitch }, R }, knee: { L, R } (world bend hints),
+  //         hands: { R: { p, blade, pole }, L: { p, dir, pole } } }
+  solve(pose) {
+    const { Q, P } = this, hs = this.hs;
+    Q.pelvis = pose.pelvisQ; P.pelvis = pose.pelvisPos;
+    Q.abdomen = qmul(Q.pelvis, pose.lowerBack); this.place('abdomen', 'lowerBack', this.anchor('pelvis', 'lowerBack'));
+    Q.chest = qmul(Q.abdomen, pose.upperBack); this.place('chest', 'upperBack', this.anchor('abdomen', 'upperBack'));
+    const neck = this.anchor('chest', 'neck');
+    const cu = qrot(Q.chest, Y), lz = orth(pose.look, cu, qrot(Q.chest, Z));
+    Q.head = basisYZ(orth(cu, lz, cu), lz); this.place('head', 'neck', neck);
+    this.reach = {};
+    for (const s of ['L', 'R']) {
+      // legs: ankle from the foot plant, knee from IK
+      const ft = pose.feet[s];
+      Q['foot' + s] = qmul(qyaw(ft.yaw), qaxis(X, ft.pitch || 0));
+      const ankleRel = vscale(v3(0, JP['ankle' + s].y, 0), hs);
+      const A = vadd(ft.p, qrot(Q['foot' + s], ankleRel));
+      const H = this.anchor('pelvis', 'hip' + s);
+      const kd = pose.knee[s];
+      const ik = twoBone(H, A, 0.43 * hs, 0.425 * hs, kd);
+      const K = ik.mid, Ae = ik.end;
+      const yT = vnorm(vsub(H, K)), yS = vnorm(vsub(K, Ae));
+      Q['thigh' + s] = basisYZ(yT, orth(kd, yT, qrot(Q.pelvis, Z)));
+      Q['shin' + s] = basisYZ(yS, orth(kd, yS, qrot(Q.pelvis, Z)));
+      this.place('thigh' + s, 'hip' + s, H); this.place('shin' + s, 'knee' + s, K);
+      this.place('foot' + s, 'ankle' + s, Ae);
+      this.reach['leg' + s] = ik.reach;
+      // arms: wrist from the hand target, elbow from IK; the hand turns the blade. The elbow's swivel about the
+      // shoulder-wrist line is searched around the authored pole so the forearm twist and the shoulder stay in range
+      const hd = pose.hands[s];
+      const S = this.anchor('chest', 'shoulder' + s);
+      const dirB = vnorm(s === 'R' ? hd.blade : (hd.dir || qrot(Q.chest, Z)));
+      const ax = vnorm(vsub(hd.p, S));
+      let best = null;
+      for (const sw of RIG.swivels) {
+        const pole = sw ? rotAbout(hd.pole, ax, sw) : hd.pole;
+        const r = this.arm(s, S, hd.p, dirB, pole);
+        r.cost = r.over + RIG.swivelCost * Math.abs(sw);
+        if (!best || r.cost < best.cost) best = r;
+        if (r.over < 1e-3 && !sw) break;
+      }
+      Object.assign(Q, best.Q);
+      this.place('upperArm' + s, 'shoulder' + s, S); this.place('forearm' + s, 'elbow' + s, best.E);
+      this.place('hand' + s, 'wrist' + s, best.W);
+      this.reach['arm' + s] = best.reach; (this.armInfo ??= {})[s] = best;
+    }
+    return this;
+  }
+  // one arm for one elbow pole: orientations, elbow / wrist points, and how far the forearm twist and the shoulder
+  // would have to go past their limits (rad)
+  arm(s, S, hp, dirB, pole) {
+    const hs = this.hs, Q = {};
+    let F = vnorm(vsub(S, hp)), r;
+    for (let it = 0; it < 2; it++) {
+      const qh = basisYZ(orth(F, dirB, orth(Y, dirB, X)), dirB);
+      const W = vadd(hp, qrot(qh, vscale(v3(0, JP['wrist' + s].y - PC['hand' + s].y, 0), hs)));
+      const ik2 = twoBone(S, W, 0.27 * hs, 0.26 * hs, pole);
+      F = vnorm(vsub(ik2.mid, ik2.end));
+      r = { E: ik2.mid, W: ik2.end, reach: ik2.reach };
+    }
+    const yU = vnorm(vsub(S, r.E)), yF = vnorm(vsub(r.E, r.W));
+    Q['upperArm' + s] = basisYZ(yU, orth(vsub(r.W, r.E), yU, orth(pole, yU, qrot(this.Q.chest, Z))));
+    // forearm: the elbow's own flexion, then a twist about the forearm (pronation) toward the blade, at most ±twistMax
+    const zFlex = vnorm(vcross(qrot(Q['upperArm' + s], X), yF)); // pure flexion keeps the upper arm's X axis
+    // (a blade near the forearm's line leaves the twist free: no twist then)
+    const bo = vsub(dirB, vscale(yF, vdot(dirB, yF))), boL = vlen(bo), wTw = clamp((boL - 0.25) / 0.35, 0, 1);
+    const zWant = boL > 1e-4 ? vscale(bo, 1 / boL) : zFlex;
+    const twNeed = wTw * Math.atan2(vdot(vcross(zFlex, zWant), yF), vdot(zFlex, zWant));
+    const tw = clamp(twNeed, -RIG.twistMax, RIG.twistMax);
+    Q['forearm' + s] = basisYZ(yF, vadd(vscale(zFlex, Math.cos(tw)), vscale(vcross(yF, zFlex), Math.sin(tw))));
+    // the hand: the smallest turn of the wrist that points the blade (no twist in the wrist; the forearm rolls)
+    Q['hand' + s] = qmul(qbetween(qrot(Q['forearm' + s], Z), dirB), Q['forearm' + s]);
+    // shoulder limits (rotation vector of the upper arm in the chest frame)
+    const sh = qtoRotVec(qmul(qconj(this.Q.chest), Q['upperArm' + s])), L = JN['shoulder' + s].lim;
+    let over = Math.abs(twNeed - tw); this.dbg = { twNeed, sh };
+    for (const k of ['x', 'y', 'z']) over += Math.max(0, L[k][0] - sh[k], sh[k] - L[k][1]);
+    return { Q, E: r.E, W: r.W, reach: r.reach, over, twNeed, sh };
+  }
+}
+const rotAbout = (v, a, ang) => { const c = Math.cos(ang), s = Math.sin(ang); return vadd(vadd(vscale(v, c), vscale(vcross(a, v), s)), vscale(a, vdot(a, v) * (1 - c))); };
+
+// joint target (relative to rest) from the rig's world orientations: qRest is identity for every body joint
+const jointTarget = (Q, j) => qmul(qconj(Q[j.a.userData.part]), Q[j.b.userData.part]);
+const angVel = (q1, q0, dt) => vscale(qtoRotVec(qmul(q1, qconj(q0))), 1 / dt);
+
+__M.RIG = RIG; __M.RIG_JOINTS = RIG_JOINTS; __M.twoBone = twoBone; __M.Rig = Rig; __M.jointTarget = jointTarget; __M.angVel = angVel;
+}
+
+// ===== v6/moves.js =====
+{
+// v0.6 moves: authored key poses with timing windows (Dark Souls style), followed by the muscles.
+// Coordinates are in the fighter's root frame for a 1.0-height fighter: x = left, y = up (absolute height),
+// z = forward. h = weapon hand (the grip), b = blade / haft direction (out of the fist), tw = trunk twist
+// (+ = right shoulder forward), ln = trunk lean forward, dp = pelvis drop (m), l = off hand.
+// A key with `aim` is re-aimed at runtime so the weapon's sweet spot meets the named target on the opponent.
+// Phases: windup until active[0], active until active[1], then recovery. adv = an entry step taken with the blow
+// (the root moves d metres over [t0, t1]; the feet step to keep up).
+// Timings are from the reference clips (REFERENCE_footage.md): the mace strikes ~0.2 s from the chamber, a cut
+// ~0.15-0.25 s from its top; wind-ups are short and compact.
+
+const GUARDS = {
+  sword: { h: [-0.12, 1.14, 0.36], b: [0.08, 0.5, 1], l: [0.14, 1.02, 0.14], tw: 0.12, ln: 0.08, pole: [-0.6, -1, -0.2] },
+  mace: { h: [-0.2, 1.22, 0.22], b: [-0.1, 0.75, -0.65], l: [0.16, 1.22, 0.34], tw: -0.05, ln: 0.12, pole: [-0.3, -1, 0] },
+  none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
+};
+
+const MOVES = {
+  sword: {
+    // diagonal descending cut from the right shoulder (oberhau)
+    cutHigh: { reach: 1.05, cost: 0.2, poise: 0.3, active: [0.36, 0.56], adv: [0.2, 0.5, 0.28], end: 1.0, target: 'head',
+      keys: [
+        { t: 0.28, h: [-0.2, 1.56, 0.04], b: [-0.35, 0.8, -0.5], tw: 0.3, ln: 0.02 },
+        { t: 0.38, h: [-0.12, 1.5, 0.3], b: [-0.15, 0.85, 0.5], tw: 0.15, ln: 0.08 },
+        { t: 0.46, h: [-0.02, 1.3, 0.48], b: [0.2, 0.2, 1], tw: -0.15, ln: 0.16, dp: 0.03, aim: true },
+        { t: 0.56, h: [0.1, 1.05, 0.4], b: [0.6, -0.6, 0.5], tw: -0.3, ln: 0.2, dp: 0.04 },
+        { t: 0.75, h: [0.0, 1.05, 0.32], b: [0.3, 0.1, 1], tw: -0.1, ln: 0.12 },
+      ] },
+    // straight thrust with a step (the point leads)
+    thrust: { reach: 1.15, cost: 0.15, poise: 0.2, active: [0.26, 0.5], adv: [0.12, 0.42, 0.32], end: 0.85, target: 'chest',
+      keys: [
+        { t: 0.2, h: [-0.14, 1.18, 0.12], b: [0.05, 0.12, 1], tw: 0.25, ln: 0.04 },
+        { t: 0.38, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05, aim: true },
+        { t: 0.48, h: [-0.05, 1.3, 0.54], b: [0.04, 0.04, 1], tw: 0.35, ln: 0.2, dp: 0.05 },
+        { t: 0.66, h: [-0.12, 1.16, 0.38], b: [0.08, 0.4, 1], tw: 0.15, ln: 0.1 },
+      ] },
+    // rising-to-level cut at the lead leg
+    cutLow: { reach: 1.0, cost: 0.18, poise: 0.25, active: [0.34, 0.54], adv: [0.18, 0.46, 0.22], end: 0.95, target: 'thigh',
+      keys: [
+        { t: 0.26, h: [-0.38, 1.25, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.05 },
+        { t: 0.36, h: [-0.2, 1.15, 0.3], b: [-0.3, -0.1, 0.9], tw: 0.1, ln: 0.18, dp: 0.04 },
+        { t: 0.44, h: [0.0, 0.98, 0.45], b: [0.5, -0.5, 0.7], tw: -0.2, ln: 0.3, dp: 0.08, aim: true },
+        { t: 0.54, h: [0.15, 0.95, 0.32], b: [0.8, -0.3, 0.2], tw: -0.35, ln: 0.3, dp: 0.08 },
+        { t: 0.74, h: [-0.04, 1.08, 0.32], b: [0.2, 0.3, 1], tw: 0, ln: 0.14 },
+      ] },
+    // downward thrust at a fallen opponent
+    down: { reach: 1.0, cost: 0.15, poise: 0.2, active: [0.32, 0.58], end: 1.0, target: 'downChest', down: true,
+      keys: [
+        { t: 0.26, h: [-0.12, 1.5, 0.2], b: [0, -0.2, 1], tw: 0.2, ln: 0.1 },
+        { t: 0.44, h: [-0.08, 1.02, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.56, h: [-0.08, 1.0, 0.4], b: [0, -0.85, 0.5], tw: 0.2, ln: 0.45, dp: 0.15 },
+        { t: 0.78, h: [-0.1, 1.12, 0.36], b: [0.05, 0.3, 1], tw: 0.1, ln: 0.15 },
+      ] },
+  },
+  mace: {
+    // overhead smash from the shoulder chamber
+    smash: { reach: 0.95, cost: 0.22, poise: 0.4, active: [0.3, 0.5], adv: [0.15, 0.45, 0.3], end: 0.95, target: 'head',
+      keys: [
+        { t: 0.22, h: [-0.18, 1.68, -0.04], b: [-0.1, 0.55, -0.85], tw: 0.2, ln: 0.0 },
+        { t: 0.32, h: [-0.12, 1.6, 0.26], b: [-0.05, 0.95, 0.2], tw: 0.05, ln: 0.1 },
+        { t: 0.4, h: [-0.02, 1.3, 0.48], b: [0.05, -0.1, 1], tw: -0.15, ln: 0.2, dp: 0.04, aim: true },
+        { t: 0.5, h: [0.04, 1.0, 0.4], b: [0.1, -0.85, 0.5], tw: -0.25, ln: 0.25, dp: 0.05 },
+        { t: 0.72, h: [-0.15, 1.25, 0.2], b: [-0.1, 0.9, 0.2], tw: -0.05, ln: 0.14 },
+      ] },
+    // forehand hook at the head / shoulder
+    hook: { reach: 0.95, cost: 0.2, poise: 0.35, active: [0.3, 0.5], adv: [0.12, 0.42, 0.25], end: 0.9, target: 'head',
+      keys: [
+        { t: 0.2, h: [-0.38, 1.2, 0.05], b: [-0.6, 0.4, -0.6], tw: 0.35, ln: 0.04 },
+        { t: 0.32, h: [-0.3, 1.3, 0.28], b: [-0.8, 0.5, 0.2], tw: 0.15, ln: 0.1 },
+        { t: 0.4, h: [-0.02, 1.34, 0.48], b: [0.8, 0.1, 0.6], tw: -0.25, ln: 0.15, dp: 0.03, aim: true },
+        { t: 0.5, h: [0.18, 1.28, 0.3], b: [0.9, 0.0, -0.3], tw: -0.4, ln: 0.15, dp: 0.03 },
+        { t: 0.7, h: [-0.12, 1.3, 0.15], b: [-0.2, 0.9, 0.1], tw: -0.1, ln: 0.12 },
+      ] },
+    // low swing at the lead knee
+    low: { reach: 0.9, cost: 0.2, poise: 0.3, active: [0.3, 0.5], adv: [0.12, 0.42, 0.2], end: 0.95, target: 'shin',
+      keys: [
+        { t: 0.22, h: [-0.38, 1.28, 0.05], b: [-0.6, 0.5, -0.6], tw: 0.3, ln: 0.05 },
+        { t: 0.33, h: [-0.25, 1.1, 0.3], b: [-0.4, -0.3, 0.85], tw: 0.1, ln: 0.25, dp: 0.06 },
+        { t: 0.41, h: [0.0, 0.92, 0.42], b: [0.6, -0.55, 0.55], tw: -0.25, ln: 0.35, dp: 0.1, aim: true },
+        { t: 0.5, h: [0.12, 0.98, 0.3], b: [0.85, -0.3, 0.1], tw: -0.4, ln: 0.3, dp: 0.1 },
+        { t: 0.72, h: [-0.14, 1.25, 0.15], b: [-0.15, 0.9, 0.1], tw: -0.1, ln: 0.14 },
+      ] },
+    down: { reach: 0.95, cost: 0.18, poise: 0.3, active: [0.32, 0.56], end: 1.0, target: 'downChest', down: true,
+      keys: [
+        { t: 0.24, h: [-0.16, 1.72, 0.0], b: [-0.05, 0.6, -0.8], tw: 0.15, ln: 0.05 },
+        { t: 0.44, h: [-0.04, 1.0, 0.45], b: [0.0, -0.9, 0.4], tw: -0.1, ln: 0.45, dp: 0.15, aim: true },
+        { t: 0.56, h: [-0.04, 1.0, 0.4], b: [0.0, -0.95, 0.3], tw: -0.1, ln: 0.45, dp: 0.15 },
+        { t: 0.8, h: [-0.16, 1.3, 0.12], b: [-0.1, 0.9, -0.2], tw: 0, ln: 0.15 },
+      ] },
+  },
+};
+// parry: built at runtime from the incoming weapon (see Puppet.parryPose); these are only its timings
+const PARRY = { t: 0.16, hold: 0.32, end: 0.65, cost: 0.1 };
+// target points on the opponent: body part, height fraction along it
+const TARGETS = { head: ['head', 0], chest: ['chest', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
+
+__M.GUARDS = GUARDS; __M.MOVES = MOVES; __M.PARRY = PARRY; __M.TARGETS = TARGETS;
+}
+
+// ===== v6/brain6.js =====
+{
+// v0.6 brain: picks moves from what it sees, like a Dark Souls enemy with a fencer's habits.
+//  - keeps just outside the opponent's reach, then enters with a blow (the entry step is part of the move);
+//  - reads the opponent's wind-up after a reaction time: parries, gives ground, or trades if it can land first;
+//  - punishes a recovery; backs off after its own blow now and then; circles a little;
+//  - attacks a fallen opponent with a downward blow;
+//  - stamina gates everything (low stamina: hang back, no parries).
+const { MOVES } = __M;
+const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, clamp } = __M;
+
+const B6 = {
+  think: 0.1, react: [0.16, 0.3], parryP: 0.55, backP: 0.25, punishP: 0.85, attackRate: 1.6, retreatP: 0.45,
+  margin: 0.15, minD: 0.75, walkV: 0.9, circleV: 0.25, lowStam: 0.25, downD: 0.95,
+};
+if (typeof process !== 'undefined' && process.env && process.env.B6) Object.assign(B6, JSON.parse(process.env.B6));
+
+class Brain6 {
+  constructor(f, rng) {
+    this.f = f; this.rng = rng; this.t = rng.range(0, B6.think); this.seen = new Map(); this.retreat = 0; this.circle = rng.range(-1, 1);
+    this.cool = rng.range(0.5, 1.5); this.attacks = 0;
+  }
+  moveSet() { return MOVES[this.f.weapon ? this.f.weapon.kind : 'none'] || {}; }
+  think(dt) {
+    const f = this.f, pp = f.puppet, opp = f.opponent;
+    this.cool -= dt; this.retreat -= dt;
+    this.t -= dt; if (this.t > 0) return; this.t = B6.think;
+    if (!opp || f.down || f.out) { pp.wantV = v3(); return; }
+    const me = vflat(f.body.parts.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
+    const toward = vsub(them, me), d = vlen(toward), dir = vnorm(toward);
+    pp.wantYaw = Math.atan2(dir.x, dir.z);
+    const side = v3(dir.z, 0, -dir.x);
+    if (opp.out) { pp.wantV = v3(); return; }
+    const set = this.moveSet(), om = opp.puppet.move;
+    const myReach = Math.max(...Object.values(set).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+    const oppSet = MOVES[opp.weapon ? opp.weapon.kind : 'none'] || {};
+    const oppReach = Math.max(...Object.values(oppSet).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+    // the opponent is down: walk up and strike down at him
+    if (opp.down) {
+      const want = B6.downD;
+      pp.wantV = d > want + 0.1 ? vscale(dir, B6.walkV * 0.8) : d < want - 0.15 ? vscale(dir, -0.4) : v3();
+      if (d < want + 0.2 && pp.canAct() && this.cool <= 0 && set.down) { if (pp.startMove('down')) { this.cool = 0.6; this.attacks++; } }
+      return;
+    }
+    // reading his wind-up (once per move, after a reaction time)
+    if (om && !om.parry && om.phase !== 'recover' && d < om.def.reach + (om.def.adv ? om.def.adv[2] : 0) + 0.3) {
+      let s = this.seen.get(om.id);
+      if (!s) { s = { at: om.t + this.rng.range(B6.react[0], B6.react[1]), done: false }; this.seen.set(om.id, s); }
+      if (!s.done && om.t >= s.at) {
+        s.done = true;
+        const r = this.rng();
+        const stam = pp.stamina > B6.lowStam;
+        if (stam && r < B6.parryP && pp.canAct()) { pp.startParry(); return; }
+        if (r < B6.parryP + B6.backP) { this.retreat = 0.5; }
+      }
+    }
+    // after my own blow, or out of breath: give ground
+    if (this.retreat > 0 || (pp.stamina < B6.lowStam && d < oppReach + 0.2)) {
+      pp.wantV = vadd(vscale(dir, -B6.walkV * 0.8), vscale(side, this.circle * B6.circleV));
+      return;
+    }
+    // punish a recovery, or attack at my rate when in range
+    const inRange = (m) => d <= m.reach + (m.adv ? m.adv[2] : 0) + 0.05;
+    const punish = om && om.phase === 'recover' && !om.parry && this.rng() < B6.punishP;
+    const choices = Object.entries(set).filter(([, m]) => !m.down && inRange(m) && pp.stamina > m.cost * 0.7);
+    if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think)) {
+      const [name] = choices[Math.floor(this.rng() * choices.length)];
+      if (pp.startMove(name)) {
+        this.attacks++; this.cool = this.rng.range(0.3, 0.9);
+        if (this.rng() < B6.retreatP) this.pendingRetreat = true;
+        return;
+      }
+    }
+    if (this.pendingRetreat && !pp.move) { this.pendingRetreat = false; this.retreat = this.rng.range(0.3, 0.7); }
+    // footwork: hold just outside his reach (inside mine if I'm longer), circle a little
+    const hold = Math.max(B6.minD, Math.min(myReach - 0.05, oppReach + B6.margin));
+    if (this.rng() < 0.05) this.circle = this.rng.range(-1, 1);
+    let v = v3();
+    if (d > hold + 0.08) v = vscale(dir, clamp((d - hold) * 2, 0.2, 1) * B6.walkV);
+    else if (d < hold - 0.12) v = vscale(dir, -0.5);
+    pp.wantV = vadd(v, vscale(side, this.circle * B6.circleV));
+  }
+}
+
+__M.B6 = B6; __M.Brain6 = Brain6;
+}
+
+// ===== v6/puppet.js =====
+{
+// v0.6 puppet: the active-ragdoll controller. Every physics step it
+//   1. moves the root (position, heading) and plans footsteps (procedural stepping, never shuffling),
+//   2. builds the wanted pose from the stance, the footsteps and the move in progress (key poses, src/v6/moves.js),
+//   3. solves the rig (src/v6/rig.js) and sets every joint's target, feed-forward velocity and muscle tone,
+//   4. applies the bounded balance assist (see DESIGN_v0.6.md §6),
+//   5. watches for falls, and runs the ragdoll and get-up states.
+// Hits, clashes, poise and stamina come in through onHit / onClash (called by the arena).
+const { Rig, jointTarget, angVel } = __M;
+const { MOVES, GUARDS, PARRY, TARGETS } = __M;
+const { stanceFor } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, clamp, wrapAngle } = __M;
+const qslerpS = (a, b, t) => qslerp(a, b, t);
+
+const G = 9.81, Y = v3(0, 1, 0), Xa = v3(1, 0, 0), Za = v3(0, 0, 1);
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
+  const u2 = u * u, u3 = u2 * u;
+  const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
+  return v3(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y), f(p0.z, p1.z, p2.z, p3.z));
+};
+const arr = (a) => v3(a[0], a[1], a[2]);
+const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
+
+const P6 = {
+  kp: { legs: 30, trunk: 30, armR: 40, armL: 30 },
+  ffMax: 30, // rad/s: cap on feed-forward joint velocity
+  ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
+  assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015 },
+  follow: { stand: 3, stagger: 9, dead: 0.05 },
+  fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
+  react: { flinchJ: 1.5, staggerJ: 7, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
+  stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
+  rag: { tone: 0.08, settleV: 0.35, minT: 1.2 },
+  getUp: { sideT: 0.45, proneT: 0.5, kneesT: 0.7, kneelT: 0.8, riseT: 0.8, kneelH: 0.5, T: 1, Tc: 160 },
+};
+if (typeof process !== 'undefined' && process.env && process.env.P6) {
+  const o = JSON.parse(process.env.P6);
+  for (const [k, v] of Object.entries(o)) { if (typeof v === 'object' && P6[k]) Object.assign(P6[k], v); else P6[k] = v; }
+}
+const REGION = (n) => /hip|knee|ankle/.test(n) ? 'legs' : /Back|neck/.test(n) ? 'trunk' : /R$/.test(n) ? 'armR' : 'armL';
+let MOVE_ID = 0;
+
+// a move in progress: key poses in the root frame, sampled every step
+class MoveRun {
+  constructor(name, def, start, opts = {}) {
+    this.id = ++MOVE_ID; this.name = name; this.def = def; this.t = 0; this.phase = 'windup';
+    const end = { t: def.end, ...opts.guardKey };
+    this.keys = [{ ...start, t: 0 }, ...def.keys.map((k) => ({ ...k, h: arr(k.h), b: vnorm(arr(k.b)) })), end];
+    this.aimOff = v3(); this.aimLocked = false;
+    this.aimKey = this.keys.find((k) => k.aim);
+    this.parry = !!opts.parry;
+  }
+  get active() { return this.def.active; }
+  sample() {
+    const K = this.keys, t = this.t;
+    let i = 0; while (i < K.length - 2 && t >= K[i + 1].t) i++;
+    const a = K[i], b = K[i + 1], u = clamp((t - a.t) / Math.max(1e-3, b.t - a.t), 0, 1), s = smooth(u);
+    const h = cr(K[Math.max(0, i - 1)].h, a.h, b.h, K[Math.min(K.length - 1, i + 2)].h, u);
+    const bl = vnorm(vlerp(a.b, b.b, s));
+    const num = (k) => (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * s;
+    // aim weight: ramps in to the aimed key, holds through the next key, fades out by the end
+    let w = 0;
+    if (this.aimKey) {
+      const ta = this.aimKey.t, ia = K.indexOf(this.aimKey), tf = K[Math.min(K.length - 1, ia + 1)].t, te = K[K.length - 1].t;
+      w = t < ta ? smooth(t / ta) : t < tf ? 1 : 1 - smooth((t - tf) / Math.max(0.05, te - tf));
+    }
+    return { h: vadd(h, vscale(this.aimOff, w)), b: bl, tw: num('tw'), ln: num('ln'), dp: num('dp'), l: a.l && b.l ? vlerp(a.l, b.l, s) : null };
+  }
+}
+
+class Puppet {
+  constructor(f) {
+    this.f = f;
+    const P = f.body.parts;
+    this.hs = f.body.hs;
+    this.rig = new Rig(this.hs);
+    this.mass = Object.values(P).reduce((s, b) => s + b.mass, 0) + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0);
+    const fwd = qrot(P.pelvis.q, Za);
+    this.root = { p: vflat(P.pelvis.pos), v: v3(), yaw: Math.atan2(fwd.x, fwd.z) };
+    this.feet = {};
+    for (const s of ['L', 'R']) {
+      const fp = P['foot' + s];
+      const fz = qrot(fp.q, Za);
+      this.feet[s] = { p: v3(fp.pos.x, 0, fp.pos.z), yaw: Math.atan2(fz.x, fz.z), step: null, load: 0 };
+      // the plant point is under the ankle, not the foot's centre
+      this.feet[s].p = vsub(this.feet[s].p, qrot(qyaw(this.feet[s].yaw), vscale(v3(0, 0, 0.05), this.hs)));
+    }
+    this.wantV = v3(); this.wantYaw = this.root.yaw;
+    this.move = null; this.lastQ = null;
+    this.tone = { legs: 1, trunk: 1, armR: 1, armL: 1 };
+    this.dip = { legs: 0, trunk: 0, armR: 0, armL: 0 };
+    this.poise = 1; this.poiseT = 0; this.stamina = 1; this.stagger = 0;
+    this.state = 'stand'; this.downT = 0; this.air = 0;
+    this.lean = v3(); // a flinch leans the trunk away from the blow (root frame x/z)
+    this.debug = {}; this.goal = null;
+    this.stepCount = 0;
+    this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
+  }
+  stance() { return stanceFor(this.f, this.state === 'stand' && this.move && this.move.def.down ? 'guard' : 'guard'); }
+  guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
+  R() { return qyaw(this.root.yaw); }
+  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
+  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, 0, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  footOffset(s, st) {
+    const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
+    const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
+    return { p: v3(sx * st.width / 2, 0, z), yaw: sx * (lead ? st.leadToe : st.rearToe) };
+  }
+  // ---------------------------------------------------------------- actions (called by the brain)
+  canAct() { return this.state === 'stand' && this.stagger <= 0 && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
+  startMove(name) {
+    const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
+    if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
+    this.stamina -= def.cost;
+    this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
+    return this.move;
+  }
+  startParry() {
+    if (!this.canAct() || this.stamina < PARRY.cost * 0.5) return null;
+    this.stamina -= PARRY.cost;
+    const def = { reach: 0, cost: PARRY.cost, poise: 0.3, active: [PARRY.t * 0.6, PARRY.hold], end: PARRY.end, keys: [] };
+    this.move = new MoveRun('parry', def, this.currentKey(), { guardKey: this.guardKey(), parry: true });
+    return this.move;
+  }
+  guardKey() { const g = this.guard(); return { h: arr(g.h), b: vnorm(arr(g.b)), tw: g.tw, ln: g.ln, dp: 0 }; }
+  currentKey() {
+    const rh = this.rig.P.handR;
+    if (!rh || !this.last) return this.guardKey();
+    const R = this.R();
+    return { h: this.toL(rh, R), b: vnorm(qrot(qconj(R), this.last.blade)), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
+  }
+  // recoil: the move stops where the weapon physically is and returns to guard (a parried or landed blow)
+  rebase(why) {
+    const mv = this.move; if (!mv) return;
+    const f = this.f, w = f.weapon, R = this.R();
+    const hp = f.body.parts.handR.pos, bl = w ? qrot(w.bodies[0].q, Za) : this.last.blade;
+    const k0 = { t: mv.t, h: this.toL(hp, R), b: vnorm(qrot(qconj(R), bl)), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
+    const back = why === 'clash' ? 0.45 : 0.35;
+    mv.keys = [{ ...k0, t: mv.t - 0.01 }, k0, { ...this.guardKey(), t: mv.t + back }];
+    mv.def = { ...mv.def, active: [-1, -1], end: mv.t + back, adv: null };
+    mv.aimKey = null; mv.aimOff = v3(); mv.phase = 'recover'; mv[why] = true;
+  }
+  // ---------------------------------------------------------------- reactions
+  onHit(J, dir, part, src) {
+    if (this.f.down) return;
+    const r = P6.react, k = /head/.test(part) ? 1.4 : /thigh|shin|foot/.test(part) ? 1.25 : 1;
+    const armor = this.move && this.move.phase !== 'recover' ? (this.move.def.poise ?? 0) : 0;
+    const drain = J * k / (r.poiseJ * this.mass);
+    this.poise -= Math.max(0, drain - armor * 0.5 * drain);
+    this.poiseT = 0;
+    const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
+    let tier = 'none';
+    if (J * k > r.downJ || this.poise < -0.6) tier = 'down';
+    else if (J * k > r.staggerJ || this.poise < 0) tier = 'stagger';
+    else if (J * k > r.flinchJ) tier = 'flinch';
+    if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = P6.react.flinchT; }
+    if (tier === 'stagger') {
+      this.stagger = r.staggerT * (1 + Math.max(0, -this.poise)); if (this.poise < 0) this.poise = 0.35;
+      if (this.move && !(this.move.phase === 'active' && armor >= 0.35)) this.rebase('stagger');
+      this.f.events.push({ t: this.f.world.time, type: 'stagger', who: this.f.name, text: `${this.f.name} staggers.`, cls: 'warn', hidden: true });
+    }
+    if (tier === 'down') this.fall('knocked down', true);
+    this.lastTier = tier;
+    return tier;
+  }
+  onClash(speed) {
+    const mv = this.move;
+    if (mv && !mv.parry && (mv.phase === 'active' || mv.phase === 'windup') && speed > 2.0) this.rebase('clash');
+  }
+  fall(why, hit = false) {
+    if (this.f.down) return;
+    const f = this.f;
+    f.down = true; this.state = 'down'; this.downT = 0; this.move = null; this.stagger = 0; this.getUp = null;
+    f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
+  }
+  // ---------------------------------------------------------------- per step
+  update(dt) {
+    const f = this.f, P = f.body.parts;
+    this.time = f.world.time;
+    this.readLoads();
+    // stamina and poise
+    const busy = this.move || this.stagger > 0;
+    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen), 0, 1);
+    this.poiseT += dt; if (this.poiseT > P6.react.poiseWait) this.poise = Math.min(1, this.poise + P6.react.poiseRegen * dt);
+    f.fatigueScale = 0.75 + 0.25 * Math.sqrt(this.stamina);
+    f.stamina = this.stamina;
+    for (const k in this.dip) this.dip[k] = Math.max(0, this.dip[k] - dt * 3);
+    if (f.out && this.state !== 'down') this.fall('unconscious');
+    if (this.state === 'down') return this.updateDown(dt);
+    this.stagger = Math.max(0, this.stagger - dt);
+    if (this.move) {
+      const mv = this.move; mv.t += dt;
+      const a = mv.def.active;
+      mv.phase = mv.t < a[0] ? 'windup' : mv.t < a[1] ? 'active' : 'recover';
+      if (mv.t >= mv.def.end) this.move = null;
+    }
+    this.locomote(dt);
+    const pose = this.buildPose(dt);
+    this.drive(pose, dt);
+    this.assist(dt, this.balance());
+    this.checkFall(dt);
+    this.measure(dt);
+  }
+  balance() {
+    const f = this.f, inj = f.injury, J = inj && inj.joint;
+    const leg = J ? Math.max(0.15, Math.min(1, (Math.min(J.hipL ?? 1, J.kneeL ?? 1, J.ankleL ?? 1) + Math.min(J.hipR ?? 1, J.kneeR ?? 1, J.ankleR ?? 1)) / 2)) : 1;
+    const daze = inj && inj.daze > 0 ? 0.4 : 1;
+    const st = this.stagger > 0 ? 0.45 : 1;
+    return leg * daze * st * (inj ? inj.global ?? 1 : 1) * (0.8 + 0.2 * this.stamina);
+  }
+  readLoads() {
+    const f = this.f;
+    for (const s of ['L', 'R']) this.feet[s].load = 0;
+    this.groundParts = new Map();
+    for (const c of f.world.contacts) {
+      if (!c.b || !c.b.isGround || !c.ln) continue;
+      const part = c.a.userData && c.a.userData.part;
+      if (!part || f.body.parts[part] !== c.a) continue;
+      const F = c.ln * 240;
+      this.groundParts.set(c.a, (this.groundParts.get(c.a) ?? 0) + F);
+      if (part === 'footL') this.feet.L.load += F; else if (part === 'footR') this.feet.R.load += F;
+    }
+  }
+  // ---------------------------------------------------------------- locomotion
+  locomote(dt) {
+    const W = P6.walk, root = this.root, f = this.f, pel = f.body.parts.pelvis;
+    // follow the physical pelvis: the body is pushed, the plan accepts it instead of fighting back
+    const k = this.stagger > 0 ? P6.follow.stagger : P6.follow.stand;
+    // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
+    const err = vsub(vflat(pel.pos), vflat(this.rigPelvis ?? pel.pos)), eL = vlen(err), dz = this.stagger > 0 ? 0 : P6.follow.dead;
+    if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
+    let want = this.stagger > 0 ? vflat(pel.vel) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
+    // the entry step taken with a blow
+    const mv = this.move;
+    if (mv && mv.def.adv && this.stagger <= 0) {
+      const [t0, t1, d] = mv.def.adv;
+      if (mv.t > t0 && mv.t < t1) { const u = (mv.t - t0) / (t1 - t0); want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), d / (t1 - t0) * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
+    }
+    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + (mv && mv.def.adv ? 6 : 0)) * dt;
+    root.v = vadd(root.v, clampLen(dv, acc));
+    root.p = vadd(root.p, vscale(root.v, dt));
+    const dy = wrapAngle(this.wantYaw - root.yaw);
+    root.yaw = wrapAngle(root.yaw + clamp(dy, -W.yawRate * dt, W.yawRate * dt));
+    this.steps(dt);
+  }
+  steps(dt) {
+    const W = P6.walk, st = this.stance(), R = this.R(), root = this.root, hs = this.hs;
+    const busy = ['L', 'R'].find((s) => this.feet[s].step);
+    const ideal = (s, ahead) => {
+      const o = this.footOffset(s, st);
+      const p = vadd(vadd(root.p, vscale(root.v, ahead)), qrot(R, vscale(o.p, hs)));
+      return { p: v3(p.x, 0, p.z), yaw: root.yaw + o.yaw };
+    };
+    if (!busy && (this.time - (this.lastStepEnd ?? -1)) > 0.04) {
+      const speed = vlen(root.v), thr = speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle;
+      let best = null, bestE = thr;
+      for (const s of ['L', 'R']) {
+        const ft = this.feet[s], id = ideal(s, W.lead);
+        let e = vlen(vsub(id.p, ft.p)) + 0.15 * Math.max(0, Math.abs(wrapAngle(id.yaw - ft.yaw)) - 0.1);
+        if (Math.abs(wrapAngle(id.yaw - ft.yaw)) > W.yawThresh) e = Math.max(e, thr + 0.01);
+        if (speed > 0.1) e += 0.02 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
+        if (s === this.lastStep && speed < 0.1) e -= 0.01;
+        if (e > bestE) { bestE = e; best = s; }
+      }
+      if (best) {
+        const entry = this.move && this.move.def.adv && this.move.phase !== 'recover';
+        const T = entry ? W.entryT : this.stagger > 0 ? W.entryT : W.stepT;
+        this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw };
+        this.stepCount++;
+      }
+    }
+    for (const s of ['L', 'R']) {
+      const ft = this.feet[s], sp = ft.step;
+      if (!sp) {
+        // a planted foot is wherever the real foot is: the stance leg's targets then push the pelvis through it
+        if (ft.load > 60 || this.time - (this.lastStepEnd ?? -1) < 0.05) { const pp = this.physPlant(s); if (vlen(vsub(pp.p, ft.p)) > W.slip) { ft.p = pp.p; ft.yaw = pp.yaw; } }
+        continue;
+      }
+      sp.t += dt;
+      const u = clamp(sp.t / sp.T, 0, 1);
+      if (u < 0.75) { // retarget until late in the swing
+        const id = ideal(s, Math.max(0, sp.T - sp.t) + W.lead * 0.5);
+        // never cross over or crowd the other foot (in the root frame)
+        const o = this.feet[s === 'L' ? 'R' : 'L'];
+        let l = qrot(qconj(R), vsub(id.p, root.p)); const lo = qrot(qconj(R), vsub(o.p, root.p));
+        const sx = s === 'L' ? 1 : -1;
+        if ((l.x - lo.x) * sx < W.minGap * hs) l.x = lo.x + sx * W.minGap * hs;
+        let tgt = vadd(root.p, qrot(R, l));
+        const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
+        sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
+      }
+      const s2 = smooth(u);
+      const p = vlerp(sp.from, sp.to, s2);
+      p.y = Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vsub(sp.to, sp.from))) * hs;
+      ft.p = p; ft.yaw = sp.fromYaw + wrapAngle(sp.toYaw - sp.fromYaw) * s2;
+      ft.pitch = 0.25 * Math.sin(Math.PI * u);
+      if (u >= 1) { ft.step = null; const pp = this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; }
+    }
+  }
+  physPlant(s) {
+    const fp = this.f.body.parts['foot' + s], fz = qrot(fp.q, Za), yaw = Math.atan2(fz.x, fz.z);
+    const p = vsub(fp.pos, qrot(qyaw(yaw), vscale(v3(0, 0.035, 0.05), this.hs)));
+    return { p: v3(p.x, 0, p.z), yaw };
+  }
+  // ---------------------------------------------------------------- the wanted pose
+  buildPose(dt) {
+    const f = this.f, st = this.stance(), R = this.R(), hs = this.hs, root = this.root;
+    const g = this.guard();
+    let k = { h: arr(g.h), b: vnorm(arr(g.b)), tw: g.tw, ln: g.ln + (st.lean ?? 0), dp: 0, l: arr(g.l) };
+    const mv = this.move;
+    if (mv) {
+      if (mv.parry) this.parryKeys(mv);
+      else if (mv.aimKey && mv.phase === 'windup') this.aim(mv);
+      const s = mv.sample();
+      k = { ...k, h: s.h, b: s.b, tw: s.tw, ln: s.ln + (st.lean ?? 0) * 0.5, dp: s.dp ?? 0 };
+    }
+    // weight shift: during a step the pelvis moves a little over the standing foot
+    const stepping = ['L', 'R'].find((s) => this.feet[s].step);
+    let shift = v3();
+    if (stepping) {
+      const other = this.feet[stepping === 'L' ? 'R' : 'L'];
+      const u = this.feet[stepping].step.t / this.feet[stepping].step.T;
+      shift = vscale(vflat(vsub(other.p, root.p)), 0.18 * Math.sin(Math.PI * clamp(u, 0, 1)));
+    }
+    // flinch lean (root frame), decays
+    this.lean = vscale(this.lean, Math.max(0, 1 - dt * 5));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth - k.dp) * hs, root.p.z), shift), v3());
+    this.rigPelvis = pelvisPos;
+    const pelYaw = root.yaw + k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
+    const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
+    const twU = k.tw * 0.65 - (st.lead === 'R' ? 0.25 : -0.2);
+    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1));
+    const upperBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5));
+    const opp = f.opponent;
+    const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
+    const feet = {}, knee = {};
+    for (const s of ['L', 'R']) { const ft = this.feet[s]; feet[s] = { p: ft.p, yaw: ft.yaw, pitch: ft.pitch || 0 }; knee[s] = qrot(qyaw(ft.yaw), Za); }
+    const blade = vnorm(qrot(R, k.b));
+    const pole = vnorm(qrot(R, arr(g.pole)));
+    const hands = {
+      R: { p: this.toW(k.h, R), blade, pole },
+      L: { p: this.toW(k.l, R), dir: qrot(R, vnorm(v3(-0.2, 0.3, 1))), pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) },
+    };
+    this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
+    return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
+  }
+  // the blow is re-aimed during the wind-up so the sweet spot meets the target (with a little lead)
+  aim(mv) {
+    const f = this.f, opp = f.opponent; if (!opp || !f.weapon) return;
+    const tp = this.targetPoint(opp, mv.def.target);
+    const lead = Math.max(0, mv.aimKey.t - mv.t);
+    const T = vadd(tp, vscale(vflat(opp.body.parts.pelvis.vel), lead));
+    const R = this.R();
+    // where the root will be at the aimed key (entry step included)
+    let adv = 0;
+    if (mv.def.adv) { const [t0, t1, d] = mv.def.adv; adv = d * clamp((mv.aimKey.t - Math.max(t0, mv.t)) / (t1 - t0), 0, 1); }
+    const fwd = v3(Math.sin(this.root.yaw), 0, Math.cos(this.root.yaw));
+    const blade = vnorm(qrot(R, mv.aimKey.b));
+    const handW = vadd(this.toW(mv.aimKey.h, R), vscale(fwd, adv * this.hs));
+    const want = vsub(T, vscale(blade, f.weapon.def.sweet));
+    const off = qrot(qconj(R), vsub(want, handW));
+    off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
+    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45, 0.35), clamp(off.z, -0.35, 0.3));
+  }
+  targetPoint(opp, name) {
+    const [part] = TARGETS[name] || ['chest'];
+    const P = opp.body.parts, me = this.f.body.parts.pelvis.pos;
+    if (part === 'thigh' || part === 'shin') {
+      const L = P[part + 'L'], Rr = P[part + 'R'];
+      return vlen(vsub(L.pos, me)) < vlen(vsub(Rr.pos, me)) ? L.pos : Rr.pos;
+    }
+    return P[part].pos;
+  }
+  // a parry: put the middle of the blade across the line of the incoming weapon
+  parryKeys(mv) {
+    const f = this.f, opp = f.opponent, R = this.R();
+    if (!opp || !opp.weapon || !f.weapon) return;
+    const ow = opp.weapon, head = ow.bodies[ow.bodies.length - 1];
+    const sweet = vadd(ow.bodies[0].pos, vscale(qrot(ow.bodies[0].q, Za), ow.def.sweet));
+    const chest = f.body.parts.chest.pos;
+    let line = vsub(sweet, chest); const d = vlen(line); line = vnorm(line);
+    const P = vadd(chest, vscale(line, clamp(d - 0.1, 0.35, 0.55)));
+    const oAxis = qrot(ow.bodies[0].q, Za);
+    let bl = vcross(line, oAxis); if (vlen(bl) < 0.2) bl = vcross(line, Y);
+    bl = vnorm(bl); if (bl.y < -0.2 || (Math.abs(bl.y) < 0.2 && vdot(bl, qrot(R, Xa)) < 0)) bl = vscale(bl, -1);
+    bl = vnorm(vadd(bl, vscale(Y, 0.3)));
+    const hand = vsub(P, vscale(bl, f.weapon.def.kind === 'mace' ? 0.3 : 0.42 * this.hs));
+    const key = { h: this.toL(hand, R), b: vnorm(qrot(qconj(R), bl)), tw: 0, ln: 0.1, dp: 0.02 };
+    const k0 = mv.keys[0];
+    mv.keys = [k0, { ...key, t: PARRY.t }, { ...key, t: PARRY.hold }, mv.keys[mv.keys.length - 1]];
+    void head;
+  }
+  // ---------------------------------------------------------------- muscles
+  drive(pose, dt) {
+    const f = this.f, rig = this.rig.solve(pose);
+    const Q = rig.Q;
+    const w = {};
+    if (this.lastQ) for (const k in Q) w[k] = angVel(Q[k], this.lastQ[k], dt);
+    this.lastQ = { ...Q };
+    for (const [n, j] of Object.entries(f.body.joints)) {
+      const reg = REGION(n);
+      j.tau = null;
+      j.target = jointTarget(Q, j);
+      const a = j.a.userData.part, b = j.b.userData.part;
+      j.wFF = w[b] && P6.ff[reg] ? clampLen(vscale(vsub(w[b], w[a]), P6.ff[reg]), P6.ffMax) : null;
+      j.kp = P6.kp[reg];
+      j.motorScale = this.tone[reg] * (1 - this.dip[reg]) * (reg === 'armR' ? (f.bindScale ?? 1) : 1);
+      j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
+    }
+  }
+  // ---------------------------------------------------------------- the balance assist
+  assist(dt, bal, opts = {}) {
+    const A = P6.assist; if (!A.on) return;
+    const f = this.f, P = f.body.parts, pel = P.pelvis, M = this.mass, hs = this.hs;
+    const tgt = this.rigPelvis;
+    const eH = vflat(vsub(tgt, pel.pos)), vH = vsub(vflat(this.root.v), vflat(pel.vel));
+    let Fh = clampLen(vscale(vadd(vscale(eH, A.kp), vscale(vH, A.kd)), M), A.Fh * M * G * bal);
+    const Fv = clamp(M * (A.kpy * (tgt.y - pel.pos.y) - A.kdy * pel.vel.y), -0.1 * M * G, (opts.Fv ?? A.Fv) * M * G * Math.max(bal, opts.minBal ?? 0));
+    // pushed through whatever of this fighter is on the ground (the feet when standing): internal, like the legs
+    const sup = opts.anyPart ? this.groundParts : new Map([[P.footL, this.feet.L.load], [P.footR, this.feet.R.load]]);
+    let tot = 0; for (const v of sup.values()) tot += v;
+    const sf = clamp(tot / (M * G * 0.3), 0, 1);
+    const F = vscale(vadd(Fh, v3(0, Fv, 0)), sf);
+    if (sf > 0) {
+      pel.addForceAt(F, pel.pos);
+      for (const [b, v] of sup) if (v > 0) b.addForceAt(vscale(F, -v / tot), b.pos);
+    }
+    // the hidden part: a torque holding the pelvis to the rig's heading and uprightness
+    const qd = this.rig.Q.pelvis;
+    const e = qtoRotVec(qmul(qd, qconj(pel.q)));
+    const wd = this.lastW ? this.lastW : v3();
+    const T = clampLen(vsub(vscale(e, A.kT), vscale(vsub(pel.angVel, wd), A.dT)), A.T * (opts.Tscale ?? bal));
+    pel.torque = vadd(pel.torque, T);
+    const Tc = opts.chest ?? A.Tc;
+    if (Tc) {
+      const ch = P.chest, ec = qtoRotVec(qmul(this.rig.Q.chest, qconj(ch.q)));
+      ch.torque = vadd(ch.torque, clampLen(vsub(vscale(ec, A.kT * 0.5), vscale(ch.angVel, A.dT * 0.5)), Tc * bal));
+    }
+    this.aF = vlen(F); this.aT = vlen(T);
+  }
+  checkFall(dt) {
+    const P = this.f.body.parts, Fl = P6.fall;
+    const tilt = Math.acos(clamp(qrot(P.pelvis.q, Y).y, -1, 1)), ct = Math.acos(clamp(qrot(P.chest.q, Y).y, -1, 1));
+    const grounded = this.feet.L.load + this.feet.R.load > 50;
+    this.air = grounded ? 0 : this.air + dt;
+    if (tilt > Fl.tilt || ct > Fl.chestTilt || P.pelvis.pos.y < Fl.lowH * this.hs || this.air > Fl.air) this.fall(tilt > Fl.tilt || ct > Fl.chestTilt ? 'tipped' : P.pelvis.pos.y < Fl.lowH * this.hs ? 'low' : 'air');
+  }
+  // ---------------------------------------------------------------- down: ragdoll, then get up
+  updateDown(dt) {
+    const f = this.f, P = f.body.parts;
+    this.downT += dt;
+    const gu = this.getUp;
+    if (!gu) {
+      for (const [n, j] of Object.entries(f.body.joints)) {
+        j.tau = null; j.wFF = null; j.target = j.relRot(); j.kp = 10;
+        j.motorScale = P6.rag.tone; j.strengthScale = (j.injuryScale ?? 1);
+      }
+      this.aF = 0; this.aT = 0;
+      const v = vlen(P.pelvis.vel);
+      if (this.downT > P6.rag.minT && v < P6.rag.settleV && !f.out && !(f.cannotStand && f.cannotStand())) this.startGetUp();
+      this.measure(dt);
+      return;
+    }
+    // the get-up: a sequence of key poses (roll to the front, hands and knees, one knee, stand) that the muscles
+    // follow, with the assist pushing through whatever touches the ground (hands, knees, feet)
+    gu.t += dt;
+    const ph = gu.phases[gu.i], u = clamp(gu.t / ph.T, 0, 1), s = smooth(u);
+    const K = P6.getUp, st = this.stance(), hs = this.hs, pel = P.pelvis;
+    if (ph.turn && f.opponent) { const d = vsub(f.opponent.body.parts.pelvis.pos, pel.pos); this.wantYaw = Math.atan2(d.x, d.z); this.root.yaw = wrapAngle(this.root.yaw + clamp(wrapAngle(this.wantYaw - this.root.yaw), -1.5 * dt, 1.5 * dt)); }
+    const h = this.root.yaw, R = qyaw(h), fwd = v3(Math.sin(h), 0, Math.cos(h)), left = v3(Math.cos(h), 0, -Math.sin(h));
+    const pose = this.getUpPose(ph.name, R, fwd, left, st);
+    // feet that have to move get there first, as steps from where they were when the phase began; the pelvis
+    // rises once they are under it (kneel, rise)
+    if (!gu.feet0) gu.feet0 = { L: this.physPlant('L'), R: this.physPlant('R') };
+    const stepU = smooth(u / 0.55);
+    for (const sd of ['L', 'R']) {
+      const ft = pose.rig.feet[sd], f0 = gu.feet0[sd], d = vlen(vsub(ft.p, f0.p));
+      if (d < 0.08 || ph.name === 'side' || ph.name === 'prone') continue;
+      const p = vlerp(f0.p, ft.p, stepU); p.y = Math.sin(Math.PI * clamp(u / 0.55, 0, 1)) * Math.min(0.12, 0.3 * d) * hs;
+      pose.rig.feet[sd] = { ...ft, p };
+    }
+    const sP = ph.name === 'kneel' || ph.name === 'rise' ? smooth((u - 0.35) / 0.65) : s;
+    const tgtH = pose.h * hs;
+    this.rigPelvis = v3(this.root.p.x, gu.h0 + (tgtH - gu.h0) * sP, this.root.p.z);
+    pose.rig.pelvisPos = this.rigPelvis;
+    pose.rig.pelvisQ = qslerpS(gu.q0, pose.q, ph.name === 'rise' ? sP : s);
+    this.root.v = v3();
+    const ramp = clamp((gu.tAll + gu.t) / 0.6, 0.3, 1);
+    for (const k in this.tone) this.tone[k] = 0.5 + 0.5 * ramp;
+    this.drive(pose.rig, dt);
+    this.assist(dt, ramp, { anyPart: true, Fv: P6.assist.getUpFv, minBal: ramp, Tscale: ramp * K.T, chest: K.Tc });
+    this.measure(dt);
+    if (u >= 1) {
+      gu.tAll += gu.t; gu.t = 0; gu.i++;
+      gu.h0 = this.rigPelvis.y; gu.q0 = pose.q; gu.feet0 = null;
+      if (gu.i >= gu.phases.length) this.endGetUp();
+    }
+  }
+  getUpPose(name, R, fwd, left, st) {
+    const hs = this.hs, g = this.guard(), L = (x, y, z) => this.toW(v3(x, y, z), R);
+    const lie = (front) => { const Yb = fwd, Zb = front; return qfromBasis(vcross(Yb, Zb), Yb, Zb); };
+    const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, 0, p.z), yaw: this.root.yaw, pitch }; };
+    const kneeF = { L: vnorm(vadd(fwd, v3(0, -0.6, 0))), R: vnorm(vadd(fwd, v3(0, -0.6, 0))) };
+    const handsDown = (z) => ({ R: { p: L(-0.18, 0.06, z), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: L(0.18, 0.06, z), dir: fwd, pole: v3(0, 1, 0) } });
+    const guardHands = { R: { p: L(...g.h), blade: vnorm(qrot(R, arr(g.b))), pole: vnorm(qrot(R, arr(g.pole))) }, L: { p: L(0.18, 1.0, 0.25), dir: fwd, pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) } };
+    const base = { lowerBack: qident(), upperBack: qident(), look: vnorm(vadd(fwd, v3(0, -0.4, 0))) };
+    if (name === 'side') return { h: 0.14, q: lie(left), rig: { ...base, feet: { L: footAt(0.1, -0.85, 0.3), R: footAt(-0.1, -0.85, 0.3) }, knee: { L: fwd, R: fwd }, hands: handsDown(0.1) } };
+    if (name === 'prone') return { h: 0.14, q: lie(v3(0, -1, 0)), rig: { ...base, feet: { L: footAt(0.1, -0.85, 1.2), R: footAt(-0.1, -0.85, 1.2) }, knee: { L: v3(0, -1, 0), R: v3(0, -1, 0) }, hands: handsDown(0.25) } };
+    if (name === 'knees') return { h: 0.42, q: qmul(qyaw(this.root.yaw), qaxis(Xa, 1.2)), rig: { ...base, lowerBack: qaxis(Xa, 0.1), feet: { L: footAt(0.12, -0.42, 1.3), R: footAt(-0.12, -0.42, 1.3) }, knee: kneeF, hands: handsDown(0.42) } };
+    const lead = st.lead, lx = lead === 'L' ? 0.12 : -0.12;
+    if (name === 'kneel') {
+      const feet = { [lead]: footAt(lx, 0.3, 0), [lead === 'L' ? 'R' : 'L']: footAt(-lx, -0.4, 1.0) };
+      return { h: P6.getUp.kneelH, q: qmul(qyaw(this.root.yaw), qaxis(Xa, 0.25)), rig: { ...base, upperBack: qaxis(Xa, 0.1), look: fwd, feet, knee: { [lead]: fwd, [lead === 'L' ? 'R' : 'L']: kneeF.L }, hands: guardHands } };
+    }
+    // rise: into the stance
+    const feet = {};
+    for (const sd of ['L', 'R']) { const o = this.footOffset(sd, st); feet[sd] = footAt(o.p.x, sd === lead ? 0.3 : -0.25, 0); feet[sd].yaw = this.root.yaw + o.yaw; }
+    return { h: st.depth, q: qmul(qyaw(this.root.yaw + (lead === 'R' ? 0.25 : -0.2)), qaxis(Xa, 0.1)), rig: { ...base, look: fwd, feet, knee: { L: qrot(qyaw(feet.L.yaw), Za), R: qrot(qyaw(feet.R.yaw), Za) }, hands: guardHands } };
+  }
+  startGetUp() {
+    const f = this.f, P = f.body.parts, pel = P.pelvis;
+    const up = qrot(P.chest.q, Za).y; // the chest's front: up = lying on the back
+    const spine = vflat(vsub(P.head.pos, pel.pos));
+    this.root.p = vflat(pel.pos);
+    this.root.yaw = Math.atan2(spine.x, spine.z);
+    const K = P6.getUp;
+    const phases = [];
+    if (up > 0.3) phases.push({ name: 'side', T: K.sideT }, { name: 'prone', T: K.proneT });
+    else if (up > -0.5) phases.push({ name: 'prone', T: K.proneT });
+    phases.push({ name: 'knees', T: K.kneesT }, { name: 'kneel', T: K.kneelT, turn: true }, { name: 'rise', T: K.riseT, turn: true });
+    this.getUp = { t: 0, tAll: 0, i: 0, phases, h0: pel.pos.y, q0: pel.q };
+    this.lastQ = null;
+    f.events.push({ t: f.world.time, type: 'getupStart', who: f.name, hidden: true });
+  }
+  endGetUp() {
+    const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs;
+    for (const k in this.tone) this.tone[k] = 1;
+    const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
+    if (tilt < 0.6 && pel.pos.y > 0.65 * hs) {
+      f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.stagger = 0.3;
+      for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
+      this.root.p = vflat(pel.pos);
+      f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
+    } else { this.getUp = null; this.downT = 0; this.failedGetUps = (this.failedGetUps ?? 0) + 1; } // failed: lie back and try again
+  }
+  // ---------------------------------------------------------------- numbers for the review tools
+  measure(dt) {
+    const m = this.m, f = this.f, P = f.body.parts, Q = this.rig.Q;
+    if (!Q.pelvis || this.state === 'down' && !this.getUp) return;
+    m.n++;
+    const sums = { legs: [0, 0], trunk: [0, 0], armR: [0, 0], armL: [0, 0] };
+    for (const [k, b] of Object.entries(P)) {
+      const reg = /thigh|shin|foot/.test(k) ? 'legs' : /pelvis|abdomen|chest|head/.test(k) ? 'trunk' : /R$/.test(k) ? 'armR' : 'armL';
+      sums[reg][0] += vlen(qtoRotVec(qmul(Q[k], qconj(b.q)))); sums[reg][1]++;
+    }
+    for (const k in sums) m.err[k] += sums[k][0] / sums[k][1];
+    m.aF += this.aF ?? 0; m.aT += this.aT ?? 0; m.aFmax = Math.max(m.aFmax, this.aF ?? 0); m.aTmax = Math.max(m.aTmax, this.aT ?? 0);
+    if (this.state === 'stand' && !this.move) {
+      m.standN++;
+      m.width += vlen(vflat(vsub(P.footL.pos, P.footR.pos)));
+      m.tilt += Math.acos(clamp(qrot(P.chest.q, Y).y, -1, 1));
+    }
+    this.debug = { cp: P.pelvis.pos, support: this.rigPelvis, pelvisDes: this.rigPelvis };
+  }
+}
+
+__M.P6 = P6; __M.Puppet = Puppet;
+}
+
+// ===== v6/sim6.js =====
+{
+// v0.6 arena: the same world, damage model and log as v0.5, with fighters driven by the Puppet (active ragdoll
+// following authored moves) and Brain6. Hit impulses feed the reaction tiers; weapon clashes recoil the blow.
+const { World } = __M;
+const { buildBody } = __M;
+const { Arena, ROSTER, FallDmg, Bind } = __M;
+const { makeWeapon, weaponSelfCollide, settleGrip, PART_NAMES } = __M;
+const { makeHealth } = __M;
+const { resolveHit } = __M;
+const { refreshInjury, updateInjury, legsCanStand } = __M;
+const { v3, vlen, vscale, makeRng } = __M;
+const { Puppet } = __M;
+const { RIG } = __M;
+const { Brain6 } = __M;
+
+const DT6 = 1 / 240;
+const HIT_WINDOW = 0.03;
+const REACT = { armMass: 2.0, bodyK: 3 };
+
+class Fighter6 {
+  constructor(world, opts) {
+    this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
+    this.forceColor = opts.forceColor || opts.color;
+    this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
+    this.opponent = null; this.down = false; this.out = false; this.events = [];
+    this.stamina = 1; this.fatigueScale = 1;
+    this.armor = opts.armor || null;
+    this.health = makeHealth(this.armor);
+    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
+    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
+    this.puppet = new Puppet(this);
+    this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
+    if (opts.rng) this.brain = new Brain6(this, opts.rng);
+    this.cannotStand = () => !legsCanStand(this);
+  }
+}
+
+class Arena6 {
+  constructor(seed = 1, opts = {}) {
+    this.seed = seed; this.rng = makeRng(seed);
+    this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
+    const count = opts.fighters ?? 2;
+    const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
+    for (let i = 0; i < count; i++) {
+      const r = ROSTER[i], s = spots[i];
+      const jit = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
+      this.fighters.push(new Fighter6(this.world, {
+        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
+        pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
+      }));
+    }
+    this.world.impactListeners.push((c) => this.onImpact(c));
+    this.world.impactListeners.push((c, h) => this.recordForce(c, h));
+    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.contacts = 0;
+    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
+  }
+  onImpact(c) {
+    let A = c.a, B = c.b;
+    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    let fa = ownerOf(A), fb = ownerOf(B);
+    if (!fa || !fb || fa === fb) return;
+    let swapped = false;
+    if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; swapped = true; }
+    const speed = -c.vn0, impulse = c.ln;
+    if (B.userData.weapon) {
+      // weapon on weapon: a blow that is met recoils (both sides feel it); the log gets one clash a second
+      if (speed > 2) { fa.puppet.onClash(speed); fb.puppet.onClash(speed); }
+      const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
+      if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
+        this.lastHit.set(pk, this.time);
+        const mv = fb.puppet.move, by = mv && mv.parry ? `${fb.name} parries ${fa.name}'s ${fa.weapon.def.short}` : `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}`;
+        this.emit({ type: 'parry', parried: !!(mv && mv.parry), who: fb.name, by: fa.name, speed, text: `${by}.`, cls: 'sys' });
+      }
+      return;
+    }
+    const key = A.id + ':' + B.id;
+    const pend = this.pending.get(key);
+    if (pend) { pend.impulse += impulse; return; }
+    const weaponHit = !!A.userData.weapon;
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
+    if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
+    this.lastHit.set(key, this.time);
+    this.contacts++;
+    const feature = weaponHit ? this.weaponFeature(A, c) : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    // direction the victim is pushed: the solver gives +n to c.a
+    const dir = (swapped ? 1 : -1) === 1 ? c.n : vscale(c.n, -1);
+    const act = fa.puppet.move;
+    this.emit({ type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c, feature, hidden: true,
+      move: act ? act.name : null, phase: act ? act.phase : null, moveId: act ? act.id : null,
+      text: `${fa.name} hits ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s.` });
+    if (weaponHit && act && act.phase === 'active') act.landed = true;
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
+  }
+  settleHits(force = false) {
+    for (const [key, h] of this.pending) {
+      if (!force && this.time - h.t0 < HIT_WINDOW) continue;
+      this.pending.delete(key);
+      if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
+      let tier = null;
+      if (!h.ground) {
+        // the reaction reads the blow's momentum, not the solver's whole 30 ms impulse (which also holds the
+        // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
+        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.mass * REACT.bodyK;
+        h.Jr = Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        tier = h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body');
+        // a blow that lands stops and comes back (no pressing on through the body)
+        const mv = h.attacker.puppet.move;
+        if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
+        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, speed: h.speed });
+      }
+      if (r && r.text) {
+        const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
+        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+      }
+      if (r && r.effects.length) refreshInjury(h.victim);
+    }
+  }
+  bindYield(f) {
+    if (f.down) { f.bindScale = 1; return; }
+    f.bindScale = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
+  }
+  step() {
+    if (this.onStep) this.onStep();
+    for (const f of this.fighters) { if (f.brain) f.brain.think(DT6); this.bindYield(f); f.puppet.update(DT6); }
+    for (const f of this.fighters) { weaponSelfCollide(f); settleGrip(f); }
+    this.world.step(DT6);
+    this.measureBind();
+    this.groundImpacts();
+    this.settleHits();
+    for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
+    for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
+    this.frame++;
+    for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
+  }
+  get time() { return this.world.time; }
+}
+// shared with v0.5: force arrows, weapon features, ground impacts, bind measurement, the log
+for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind', 'emit']) Arena6.prototype[k] = Arena.prototype[k];
+
+const SCENARIOS6 = {
+  duel: (seed) => new Arena6(seed, { fighters: 2 }),
+  stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
+  // fighter 0 is knocked over at 1 s (get-up check)
+  fallTest: (seed) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true });
+    const f = A.fighters[0];
+    A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test'); for (const b of Object.values(f.body.parts)) if (b.pos.y > 1) b.vel = v3(b.vel.x, b.vel.y, b.vel.z - 2.5); } };
+    return A;
+  },
+  walk: (seed) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true });
+    const f = A.fighters[0]; A.fighters[1].opponent = null; f.opponent = null;
+    A.onStep = () => { f.puppet.wantV = A.time > 1 && A.time < 4 ? v3(0, 0, 0.8) : v3(); };
+    return A;
+  },
+};
+
+__M.DT6 = DT6; __M.REACT = REACT; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
+}
+
+// ===== v6/main6.js =====
+{
+// v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
 // URL options: ?scenario=duel&seed=7&debug=1
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
-
-
-
-
+const { SCENARIOS6: SCENARIOS, DT6: DT } = __M;
+const { Renderer } = __M;
+const { renderBody } = __M;
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -4602,7 +5631,7 @@ function start(newSeed) {
   lastLogLen = 0; logEl.innerHTML = '';
   document.getElementById('seed').textContent = `seed ${seed}`;
   addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
-  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, agility ${f.stats.agility}`, 'sys');
+  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}`, 'sys');
 }
 function addLog(text, cls = '') {
   const d = document.createElement('div');
@@ -4633,7 +5662,7 @@ function sheet(times) {
     const fc = params.get('focus') ? arena.fighters[+params.get('focus')] : null;
     const hc = params.get('hcam');
     if (fc && hc) {
-      const g = fc.ctrl.getUp, h = g && g.heading ? g.heading : (() => { const q = fc.body.parts.pelvis.q; return { x: 2 * (q.x * q.z + q.w * q.y), z: 1 - 2 * (q.x * q.x + q.y * q.y) }; })();
+      const h = (() => { const q = fc.body.parts.pelvis.q; return { x: 2 * (q.x * q.z + q.w * q.y), z: 1 - 2 * (q.x * q.x + q.y * q.y) }; })();
       const a = Math.atan2(h.x, h.z);
       renderer.cam.yaw = hc === 'side' ? a + Math.PI / 2 : a; renderer.cam.pitch = 0.15;
     }
@@ -4702,6 +5731,9 @@ if (params.get('sheet')) {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
+}
+
+
 }
 
 })();

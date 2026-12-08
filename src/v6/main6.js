@@ -1,0 +1,133 @@
+// v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
+// URL options: ?scenario=duel&seed=7&debug=1
+// Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
+import { SCENARIOS6 as SCENARIOS, DT6 as DT } from './sim6.js';
+import { Renderer } from '../render.js';
+import { renderBody } from '../integrity.js';
+
+const params = new URLSearchParams(location.search);
+const canvas = document.getElementById('view');
+const logEl = document.getElementById('log');
+const renderer = new Renderer(canvas);
+renderer.showDebug = params.get('debug') === '1';
+renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
+
+let scenario = params.get('scenario') || 'duel';
+let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
+let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
+
+function setCam(name) {
+  const c = renderer.cam;
+  if (name === 'side') { c.yaw = Math.PI / 2; c.pitch = 0.12; }
+  else if (name === 'front') { c.yaw = 0; c.pitch = 0.15; }
+  else if (name === 'top') { c.yaw = 0.3; c.pitch = 1.2; }
+}
+
+function start(newSeed) {
+  seed = newSeed ?? seed;
+  arena = SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  window.__arena = arena; // for automated checks
+  lastLogLen = 0; logEl.innerHTML = '';
+  document.getElementById('seed').textContent = `seed ${seed}`;
+  addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
+  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}`, 'sys');
+}
+function addLog(text, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'l ' + cls; d.textContent = text;
+  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+}
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
+}
+
+function sheet(times) {
+  // render a grid of moments for automated visual checks
+  const cols = Math.ceil(Math.sqrt(times.length)), rows = Math.ceil(times.length / cols);
+  canvas.style.width = (cols * 320) + 'px'; canvas.style.height = (rows * 240) + 'px';
+  canvas.width = cols * 320; canvas.height = rows * 240;
+  start(seed);
+  let i = 0;
+  for (const t of times) {
+    while (arena.time < t) arena.step();
+    renderer.follow(arena, 10);
+    if (params.get('focus')) {
+      const fp = arena.fighters[+params.get('focus')].body.parts.pelvis.pos;
+      renderer.cam.target = { x: fp.x, y: 0.8, z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
+    }
+    if (params.get('cam')) setCam(params.get('cam'));
+    // hside / hfront: camera relative to the focused fighter's heading (get-up checks)
+    const fc = params.get('focus') ? arena.fighters[+params.get('focus')] : null;
+    const hc = params.get('hcam');
+    if (fc && hc) {
+      const h = (() => { const q = fc.body.parts.pelvis.q; return { x: 2 * (q.x * q.z + q.w * q.y), z: 1 - 2 * (q.x * q.x + q.y * q.y) }; })();
+      const a = Math.atan2(h.x, h.z);
+      renderer.cam.yaw = hc === 'side' ? a + Math.PI / 2 : a; renderer.cam.pitch = 0.15;
+    }
+    renderer.draw(arena, { x: (i % cols) * 320, y: Math.floor(i / cols) * 240, w: 318, h: 238 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
+    i++;
+  }
+  window.SHEET_DONE = true;
+}
+
+// camera drag (touch + mouse)
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
+  renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
+  drag = { x: e.clientX, y: e.clientY };
+});
+
+document.getElementById('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
+document.getElementById('replay').onclick = () => start(seed);
+document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
+document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
+document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+document.getElementById('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
+// log / body-integrity tabs
+const bodyEl = document.getElementById('body');
+let tab = 'log', bodyT = 0;
+const openParts = new Set(); // "fighter:part" rows showing their layers
+bodyEl.addEventListener('click', (e) => { const r = e.target.closest('[data-k]'); if (!r) return; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); bodyEl.innerHTML = renderBody(arena, openParts); });
+function setTab(t) {
+  tab = t; logEl.style.display = t === 'log' ? 'block' : 'none'; bodyEl.style.display = t === 'body' ? 'block' : 'none';
+  document.getElementById('tabLog').className = t === 'log' ? 'on' : ''; document.getElementById('tabBody').className = t === 'body' ? 'on' : '';
+  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+}
+document.getElementById('tabLog').onclick = () => setTab('log');
+document.getElementById('tabBody').onclick = () => setTab('body');
+const scnSel = document.getElementById('scn');
+scnSel.value = scenario;
+scnSel.onchange = () => { scenario = scnSel.value; start(); };
+
+if (params.get('sheet')) {
+  sheet(params.get('sheet').split(',').map(Number));
+} else {
+  resize(); window.addEventListener('resize', resize);
+  start(seed);
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!paused) {
+      acc += dt * speed;
+      let n = 0;
+      while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
+      if (n >= 40) acc = 0;
+    }
+    while (lastLogLen < arena.log.length) {
+      const e = arena.log[lastLogLen++];
+      if (e.hidden) continue;
+      addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
+    }
+    renderer.follow(arena, dt);
+    renderer.draw(arena);
+    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's';
+    bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}

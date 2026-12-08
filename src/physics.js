@@ -339,6 +339,8 @@ export class World {
       eWorld = qtoRotVec(qmul(qBdes, qconj(b.q)));
     }
     j.wDes = tq > 0 ? vscale(eWorld, j.kp) : v3();
+    // v0.6: feed-forward velocity of the animation target (world, child relative to parent)
+    if (j.wFF && tq > 0) j.wDes = vadd(j.wDes, j.wFF);
     // warm start
     if (j.maxForce) { j.saturated = false; const L = vlen(j.lambda), cap = j.maxForce * h; if (L > cap) j.lambda = vscale(j.lambda, cap / L); }
     a.applyImpulse(vscale(j.lambda, -1), j.rA); b.applyImpulse(j.lambda, j.rB);

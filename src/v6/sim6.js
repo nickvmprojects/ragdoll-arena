@@ -1,0 +1,163 @@
+// v0.6 arena: the same world, damage model and log as v0.5, with fighters driven by the Puppet (active ragdoll
+// following authored moves) and Brain6. Hit impulses feed the reaction tiers; weapon clashes recoil the blow.
+import { World } from '../physics.js';
+import { buildBody } from '../body.js';
+import { Arena, ROSTER, FallDmg, Bind } from '../sim.js';
+import { makeWeapon, weaponSelfCollide, settleGrip, PART_NAMES } from '../combat.js';
+import { makeHealth } from '../anatomy.js';
+import { resolveHit } from '../damage.js';
+import { refreshInjury, updateInjury, legsCanStand } from '../injury.js';
+import { v3, vlen, vscale, makeRng } from '../math.js';
+import { Puppet } from './puppet.js';
+import { RIG } from './rig.js';
+import { Brain6 } from './brain6.js';
+
+export const DT6 = 1 / 240;
+export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
+const HIT_WINDOW = 0.03;
+export const REACT = { armMass: 2.0, bodyK: 3 };
+
+export class Fighter6 {
+  constructor(world, opts) {
+    this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
+    this.forceColor = opts.forceColor || opts.color;
+    this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
+    this.opponent = null; this.down = false; this.out = false; this.events = [];
+    this.stamina = 1; this.fatigueScale = 1;
+    this.armor = opts.armor || null;
+    this.health = makeHealth(this.armor);
+    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
+    // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
+    // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
+    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * (opts.stats.strength ?? 1);
+    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
+    this.puppet = new Puppet(this);
+    this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
+    if (opts.rng) this.brain = new Brain6(this, opts.rng);
+    this.cannotStand = () => !legsCanStand(this);
+  }
+}
+
+export class Arena6 {
+  constructor(seed = 1, opts = {}) {
+    this.seed = seed; this.rng = makeRng(seed);
+    this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
+    const count = opts.fighters ?? 2;
+    const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
+    for (let i = 0; i < count; i++) {
+      const r = ROSTER[i], s = spots[i];
+      const jit = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
+      this.fighters.push(new Fighter6(this.world, {
+        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        weapon: opts.unarmed ? null : r.weapon, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
+        pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
+      }));
+    }
+    this.world.impactListeners.push((c) => this.onImpact(c));
+    this.world.impactListeners.push((c, h) => this.recordForce(c, h));
+    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.contacts = 0;
+    for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
+  }
+  onImpact(c) {
+    let A = c.a, B = c.b;
+    const ownerOf = (b) => b.userData.weapon ? (b.userData.owner.weapon.dropped ? null : b.userData.owner) : this.fighters.find((f) => f.body.parts[b.userData.part] === b);
+    let fa = ownerOf(A), fb = ownerOf(B);
+    if (!fa || !fb || fa === fb) return;
+    let swapped = false;
+    if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; swapped = true; }
+    const speed = -c.vn0, impulse = c.ln;
+    if (B.userData.weapon) {
+      // weapon on weapon: a blow that is met recoils (both sides feel it); the log gets one clash a second
+      if (speed > 2) { fa.puppet.onClash(speed); fb.puppet.onClash(speed); }
+      const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
+      if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
+        this.lastHit.set(pk, this.time);
+        const mv = fb.puppet.move, by = mv && mv.parry ? `${fb.name} parries ${fa.name}'s ${fa.weapon.def.short}` : `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}`;
+        this.emit({ type: 'parry', parried: !!(mv && mv.parry), who: fb.name, by: fa.name, speed, text: `${by}.`, cls: 'sys' });
+      }
+      return;
+    }
+    const key = A.id + ':' + B.id;
+    const pend = this.pending.get(key);
+    if (pend) { pend.impulse += impulse; return; }
+    const weaponHit = !!A.userData.weapon;
+    if (speed < (weaponHit ? 1.0 : 1.2) && impulse < 3) return;
+    if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
+    this.lastHit.set(key, this.time);
+    this.contacts++;
+    const feature = weaponHit ? this.weaponFeature(A, c) : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    // direction the victim is pushed: the solver gives +n to c.a
+    const dir = (swapped ? 1 : -1) === 1 ? c.n : vscale(c.n, -1);
+    const act = fa.puppet.move;
+    this.emit({ type: 'impact', attacker: fa, victim: fb, striker: A, struck: B, speed, impulse, contact: c, feature, hidden: true,
+      move: act ? act.name : null, phase: act ? act.phase : null, moveId: act ? act.id : null,
+      text: `${fa.name} hits ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s.` });
+    if (weaponHit && act && act.phase === 'active') act.landed = true;
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
+  }
+  settleHits(force = false) {
+    for (const [key, h] of this.pending) {
+      if (!force && this.time - h.t0 < HIT_WINDOW) continue;
+      this.pending.delete(key);
+      if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
+      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : {});
+      if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
+      let tier = null;
+      if (!h.ground) {
+        // the reaction reads the blow's momentum, not the solver's whole 30 ms impulse (which also holds the
+        // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
+        const mStr = h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.mass * REACT.bodyK;
+        h.Jr = Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        tier = h.victim.puppet.onHit(h.Jr, h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body');
+        // a blow that lands stops and comes back (no pressing on through the body)
+        const mv = h.attacker.puppet.move;
+        if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
+        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, speed: h.speed });
+      }
+      if (r && r.text) {
+        const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
+        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+      }
+      if (r && r.effects.length) refreshInjury(h.victim);
+    }
+  }
+  bindYield(f) {
+    if (f.down) { f.bindScale = 1; return; }
+    f.bindScale = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
+  }
+  step() {
+    if (this.onStep) this.onStep();
+    for (const f of this.fighters) { if (f.brain) f.brain.think(DT6); this.bindYield(f); f.puppet.update(DT6); }
+    for (const f of this.fighters) { weaponSelfCollide(f); settleGrip(f); }
+    this.world.step(DT6);
+    this.measureBind();
+    this.groundImpacts();
+    this.settleHits();
+    for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
+    for (const f of this.fighters) updateInjury(f, DT6, (e) => this.emit(e));
+    this.frame++;
+    for (const f of this.fighters) while (f.events.length) this.log.push(f.events.shift());
+  }
+  get time() { return this.world.time; }
+}
+// shared with v0.5: force arrows, weapon features, ground impacts, bind measurement, the log
+for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind', 'emit']) Arena6.prototype[k] = Arena.prototype[k];
+
+export const SCENARIOS6 = {
+  duel: (seed) => new Arena6(seed, { fighters: 2 }),
+  stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
+  // fighter 0 is knocked over at 1 s (get-up check)
+  fallTest: (seed) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true });
+    const f = A.fighters[0];
+    A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test'); for (const b of Object.values(f.body.parts)) if (b.pos.y > 1) b.vel = v3(b.vel.x, b.vel.y, b.vel.z - 2.5); } };
+    return A;
+  },
+  walk: (seed) => {
+    const A = new Arena6(seed, { fighters: 2, noBrain: true });
+    const f = A.fighters[0]; A.fighters[1].opponent = null; f.opponent = null;
+    A.onStep = () => { f.puppet.wantV = A.time > 1 && A.time < 4 ? v3(0, 0, 0.8) : v3(); };
+    return A;
+  },
+};
