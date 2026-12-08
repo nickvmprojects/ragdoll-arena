@@ -52,3 +52,26 @@ or trunk 11.5% -> 5.3%, hands behind back 2.4% -> 0.85%, weapon tangled in own b
   real ranges are the other way round. Many chambers need the wrong axis. Fixing it means re-running v6_keyopt.
 - After an entry the fighters often end chest to chest; there is no clinch or exit logic in v0.6 yet.
 - Stances still deep (knee ~64°); a taller guard costs balance. Foot placement while moving is the next lever.
+
+## v0.6c (Dec 8, Nick: "wounds do nothing; clashes don't push the fighters")
+Wounds (`P6.wound`, `Puppet.limbUse / armRuined / onWound / updateSwitch`, `takeGrip` in combat.js):
+- Each limb's use = min of its joints' injury strength (and the grip for the weapon hand). The weapon arm's use
+  slows the whole blow (`rateMin`), loosens its tracking (kp, motor, feed-forward) and lowers the attack rate.
+- A ruined weapon arm (broken or cut bone in upper arm / forearm / hand, severed, or use < 0.3) hands the weapon
+  to the other hand: the off hand reaches for the handle, takes a new grip (keys are mirrored, `Puppet.wh`), the
+  ruined arm hangs. Off hand blows are 0.8x as fast. Both arms ruined: the weapon drops; a disarmed fighter keeps away.
+- Legs: walking speed and stride scale with the worse leg; a limp (quick off the bad leg). A broken thigh keeps
+  the fighter down (legsCanStand).
+- Visual check: `snap.mjs ... "seed=1&break=0:forearmR@3&sheet=..."` breaks a part's bones at time T.
+Clashes (`P6.clash`, `Arena6.pendingClash`, `Puppet.onClash(speed, J, dir)`): the contact impulse is gathered
+over the clash (capped at 1.5 kg x closing speed). The weapon arm gives (muscles slacken in proportion to J over
+arm strength), the trunk leans with the push, poise drains, J/use > 14 N·s rocks the fighter back (0.2 s stagger),
+J > 26 x use x strength tears the weapon out of the hand.
+New metrics (probe `look`): blowSpeed and walkSpeed by limb state, switches, drops, disarms, clashJ, clashHandCm,
+clashTrunkDeg, clashStaggers.
+
+Numbers (64 duels x 40 s): blow speed healthy arm 6.2 m/s, hurt 4.9-5.1, off hand ~3.8; walking healthy legs 0.57,
+hurt 0.46 m/s; 5 hand switches, 10 drops (4 disarms); clashes ~2.8 N·s, hand knocked ~29 cm off its pose (23 with
+reactions off), trunk 6.3° (5.0). Cost: falls 40 -> ~59 per 32 duels (mostly 'low'); isolating stagger, lean,
+poise and arm give each stayed within the ±8 seed noise, clash reactions off gave 50 on the same block. Duels
+ended 27/64 (35). Next: balance under perturbation is the weak link (legs fold), and a weapon pick-up.

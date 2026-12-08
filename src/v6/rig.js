@@ -61,7 +61,7 @@ export class Rig {
       // shoulder-wrist line is searched around the authored pole so the forearm twist and the shoulder stay in range
       const hd = pose.hands[s];
       const S = this.anchor('chest', 'shoulder' + s);
-      const dirB = vnorm(s === 'R' ? hd.blade : (hd.dir || qrot(Q.chest, Z)));
+      const dirB = vnorm(hd.blade || hd.dir || qrot(Q.chest, Z));
       const ax = vnorm(vsub(hd.p, S));
       // (the swivel stays near last step's: jumping between elbow solutions jerks the arm and can trap it)
       let best = null;

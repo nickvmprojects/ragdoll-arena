@@ -32,6 +32,13 @@ export class Brain6 {
     pp.wantYaw = Math.atan2(dir.x, dir.z);
     const side = v3(dir.z, 0, -dir.x);
     if (opp.out) { pp.wantV = v3(); return; }
+    // disarmed: keep out of his reach and circle (no pick-up yet)
+    if (!f.weapon || f.weapon.dropped) {
+      const oR = Math.max(...Object.values(MOVES[opp.weapon ? opp.weapon.kind : 'none'] || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+      const keep = oR + 0.6;
+      pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
+      return;
+    }
     const set = this.moveSet(), om = opp.puppet.move, mm = pp.move;
     // my entry: keep walking in through the wind-up of a blow started from outside his point
     if (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover') { pp.wantV = d > mm.def.reach + (mm.def.adv ? mm.def.adv[2] : 0) - 0.05 ? vscale(dir, B6.entryV) : v3(); return; }
@@ -75,7 +82,7 @@ export class Brain6 {
     let choices = Object.entries(set).filter(([, m]) => !m.down && inRange(m) && pp.stamina > m.cost * 0.7);
     let entering = false;
     if (!choices.length && d > safeD - 0.1) { choices = Object.entries(set).filter(([, m]) => !m.down && entryOK(m) && pp.stamina > m.cost * 0.7); entering = choices.length > 0; }
-    if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think)) {
+    if (choices.length && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
       const [name] = choices[Math.floor(this.rng() * choices.length)];
       if (pp.startMove(name)) {
         this.attacks++; this.entering = entering ? pp.move.id : null; this.cool = this.rng.range(B6.cool[0], B6.cool[1]);

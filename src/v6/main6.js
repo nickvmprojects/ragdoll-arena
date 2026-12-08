@@ -4,6 +4,7 @@
 import { SCENARIOS6 as SCENARIOS, DT6 as DT } from './sim6.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
+import { refreshInjury } from '../injury.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -42,6 +43,16 @@ function resize() {
   canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
 }
 
+// visual checks of wounds: break=WHO:PART@T breaks that part's bones at time T (sheet mode only)
+let broke = false;
+function breakAt() {
+  const b = params.get('break'); if (!b || broke) return;
+  const [, who, part, t] = b.match(/(\d):(\w+)@([\d.]+)/) || [];
+  if (!who || arena.time < +t) return;
+  const f = arena.fighters[+who], p = f.health.parts[part];
+  for (const l of p.layers) if (l.mat === 'bone') l.state = 'broken';
+  refreshInjury(f); f.puppet.onWound(); broke = true;
+}
 function sheet(times) {
   // render a grid of moments for automated visual checks
   const cols = Math.ceil(Math.sqrt(times.length)), rows = Math.ceil(times.length / cols);
@@ -50,7 +61,7 @@ function sheet(times) {
   start(seed);
   let i = 0;
   for (const t of times) {
-    while (arena.time < t) arena.step();
+    while (arena.time < t) { arena.step(); breakAt(); }
     renderer.follow(arena, 10);
     if (params.get('focus')) {
       const fp = arena.fighters[+params.get('focus')].body.parts.pelvis.pos;

@@ -15,7 +15,7 @@ import { Brain6 } from './brain6.js';
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
-export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40 };
+export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5 };
 
 export class Fighter6 {
   constructor(world, opts) {
@@ -56,7 +56,7 @@ export class Arena6 {
     }
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
-    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.contacts = 0;
+    this.forces = new Map(); this.lastHit = new Map(); this.pending = new Map(); this.pendingClash = new Map(); this.contacts = 0;
     for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
   onImpact(c) {
@@ -70,6 +70,14 @@ export class Arena6 {
     if (B.userData.weapon) {
       // weapon on weapon: a blow that is met recoils (both sides feel it); the log gets one clash a second
       if (speed > 2) { fa.puppet.onClash(speed); fb.puppet.onClash(speed); }
+      // the clash's impulse is gathered over the contact (a few steps) and then pushes back through both fighters
+      if (speed > 1 && speed < REACT.vGlitch) {
+        const ck = 'clash:' + A.id + ':' + B.id, pc = this.pendingClash.get(ck);
+        // +n goes to c.a: after the swap above A may be c.b
+        const nA = swapped ? vscale(c.n, -1) : c.n;
+        if (pc) { pc.J += impulse; pc.speed = Math.max(pc.speed, speed); }
+        else this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA });
+      }
       const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
       if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
         this.lastHit.set(pk, this.time);
@@ -99,6 +107,14 @@ export class Arena6 {
     this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
   }
   settleHits(force = false) {
+    for (const [k, c] of this.pendingClash) {
+      if (!force && this.time - c.t0 < HIT_WINDOW) continue;
+      this.pendingClash.delete(k);
+      // the contact impulse can't be more than the weapon's momentum (the solver also holds arms pressing on)
+      const J = Math.min(c.J, REACT.clashMass * c.speed);
+      c.fa.puppet.onClash(0, J, c.nA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1));
+      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, hidden: true });
+    }
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
@@ -124,7 +140,7 @@ export class Arena6 {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', source: h.ground ? 'ground' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
-      if (r && r.effects.length) refreshInjury(h.victim);
+      if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
     }
   }
   bindYield(f) {

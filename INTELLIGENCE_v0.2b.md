@@ -440,6 +440,11 @@ Half of the falls happen with no attack at all, during approach footwork.
   bounce and weight shift instead.
 - **Get-up success needs upright, not just height:** the old test failed rises that were still straightening.
 - Fall counts on 16 duels swing 12-33 for the same build; decide on 64 duels.
+- **Strength loss alone is invisible under a pose servo** (v0.6c): wounds cut joint strength, but the arm motors had
+  so much headroom that a broken forearm still tracked its swing. Wounds have to change the plan too (slower blows,
+  looser tracking, hand switch, limp), not only the torque cap.
+- **Clash reactions cost balance**: making clashes push back through arm and trunk raised falls ~40 -> ~59 per 32
+  duels, and no single part of the reaction explained it. Every added perturbation finds the weak balance.
 
 ## 5. Where human help would be valuable
 1. **Reference motion, even rough:**

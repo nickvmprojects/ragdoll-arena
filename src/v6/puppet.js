@@ -8,6 +8,7 @@
 import { Rig, jointTarget, angVel } from './rig.js';
 import { MOVES, GUARDS, PARRY, TARGETS } from './moves.js';
 import { stanceFor } from '../stances.js';
+import { gripPoint, dropWeapon, takeGrip } from '../combat.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -19,6 +20,7 @@ const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
   return v3(f(p0.x, p1.x, p2.x, p3.x), f(p0.y, p1.y, p2.y, p3.y), f(p0.z, p1.z, p2.z, p3.z));
 };
 const arr = (a) => v3(a[0], a[1], a[2]);
+const mirX = (v) => v3(-v.x, v.y, v.z); // a right-hand key for the left hand
 const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
 
 export const P6 = {
@@ -31,6 +33,15 @@ export const P6 = {
   walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.42 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   weakLeg: { raise: 0 },
+  // v0.6c (Nick: wounds do nothing): how much of a limb is left (min of its joints' injury strength) changes how
+  // it moves. Weapon arm: blows slow down (rate), the arm follows its pose more loosely (kp, motor), a ruined arm
+  // (broken bone, cut through, severed, or use < ruinUse) hands the weapon to the other hand (switchT s) or drops
+  // it. Legs: slower walking, shorter strides, a limp (quick off the bad leg).
+  wound: { on: 1, rateMin: 0.45, offHand: 0.8, kpMin: 0.35, motorMin: 0.5, ruinUse: 0.3, switchT: 0.7, legV: 0.35, legStride: 0.5, limpFast: 0.75, limpSlow: 1.3, hangTone: 0.12 },
+  // v0.6c (Nick: clashes don't push the fighters): a clash's impulse goes back through the arm and body. The
+  // weapon arm gives (its muscles slacken for a moment) in proportion to the impulse over the arm's strength; the
+  // trunk leans with it; a big one rocks the fighter back a step, a huge one against a weak grip disarms.
+  clash: { on: 1, armJ: 4, armMax: 0.8, leanK: 0.035, leanMax: 0.25, poiseK: 0.15, staggerJ: 14, staggerT: 0.2, disarmJ: 26 },
   // v0.6b (Nick: stances stiff): a less crouched guard, and a living stance while holding (a slow weight shift
   // between the feet and a small bounce), so the fighter is never a statue
   stance: { depthAdd: 0, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
@@ -95,6 +106,7 @@ export class Puppet {
     this.wantV = v3(); this.wantYaw = this.root.yaw;
     this.move = null; this.lastQ = null;
     this.tone = { legs: 1, trunk: 1, armR: 1, armL: 1 };
+    this.wh = 'R'; // the hand holding the weapon (the other takes it if this arm is ruined)
     this.dip = { legs: 0, trunk: 0, armR: 0, armL: 0 };
     this.poise = 1; this.poiseT = 0; this.stamina = 1; this.stagger = 0;
     this.state = 'stand'; this.downT = 0; this.air = 0;
@@ -113,8 +125,43 @@ export class Puppet {
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
     return { p: v3(sx * st.width / 2, 0, z), yaw: sx * (lead ? st.leadToe : st.rearToe) };
   }
+  // ---------------------------------------------------------------- wounds (v0.6c)
+  limbUse(name) { // 0..1 strength left: armL/armR/legL/legR
+    const J = this.f.injury && this.f.injury.joint; if (!J || !P6.wound.on) return 1;
+    const s = name.slice(-1);
+    if (name.startsWith('arm')) return Math.min(J['shoulder' + s] ?? 1, J['elbow' + s] ?? 1, J['wrist' + s] ?? 1, s === this.wh && this.f.weapon && !this.f.weapon.dropped ? (J[s === 'R' ? 'grip' : 'gripL'] ?? 1) : 1);
+    return Math.min(J['hip' + s] ?? 1, J['knee' + s] ?? 1, J['ankle' + s] ?? 1);
+  }
+  armRuined(s) { // a broken or cut bone, a severed part, or almost no strength left
+    const H = this.f.health && this.f.health.parts; if (!H || !P6.wound.on) return false;
+    for (const k of ['upperArm', 'forearm', 'hand']) {
+      const p = H[k + s]; if (!p) continue;
+      if (p.severed) return true;
+      if (p.layers.some((l) => !l.armor && l.mat === 'bone' && l.state !== 'ok' && l.state !== 'bruised' && l.state !== 'dented')) return true;
+    }
+    return this.limbUse('arm' + s) < P6.wound.ruinUse;
+  }
+  // called after every wound: a ruined weapon arm hands the weapon to the other hand, or lets it fall
+  onWound() {
+    const f = this.f, w = f.weapon; if (!w || w.dropped || this.switching) return;
+    if (!this.armRuined(this.wh)) return;
+    const other = this.wh === 'R' ? 'L' : 'R';
+    if (!this.armRuined(other) && !f.down) { this.switching = { t: 0, to: other }; this.move = null; return; }
+    dropWeapon(f);
+  }
+  // the off hand reaches for the handle; once there (or after switchT) it takes the grip
+  updateSwitch(dt) {
+    const sw = this.switching, f = this.f, w = f.weapon; if (!sw) return;
+    sw.t += dt;
+    if (!w || w.dropped || f.down) { this.switching = null; return; }
+    const hand = f.body.parts['hand' + sw.to], gp = gripPoint(w);
+    if (sw.t > P6.wound.switchT || (sw.t > 0.25 && vlen(vsub(hand.pos, gp)) < 0.08 * this.hs)) {
+      takeGrip(f, sw.to); this.wh = sw.to; this.switching = null; this.settle = Math.max(this.settle ?? 0, 0.3);
+      f.events.push({ t: f.world.time, type: 'switch', who: f.name, text: `${f.name} takes the ${w.def.short} in his ${sw.to === 'L' ? 'left' : 'right'} hand.`, cls: 'warn' });
+    }
+  }
   // ---------------------------------------------------------------- actions (called by the brain)
-  canAct() { return this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
+  canAct() { return !this.switching && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
   startMove(name) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
@@ -131,17 +178,17 @@ export class Puppet {
   }
   guardKey() { const g = this.guard(); return { h: arr(g.h), b: vnorm(arr(g.b)), tw: g.tw, ln: g.ln, dp: 0 }; }
   currentKey() {
-    const rh = this.rig.P.handR;
+    const rh = this.rig.P['hand' + this.wh];
     if (!rh || !this.last) return this.guardKey();
-    const R = this.R();
-    return { h: this.toL(rh, R), b: vnorm(qrot(qconj(R), this.last.blade)), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
+    const R = this.R(), m = this.wh === 'L' ? mirX : (v) => v;
+    return { h: m(this.toL(rh, R)), b: m(vnorm(qrot(qconj(R), this.last.blade))), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
   }
   // recoil: the move stops where the weapon physically is and returns to guard (a parried or landed blow)
   rebase(why) {
     const mv = this.move; if (!mv) return;
     const f = this.f, w = f.weapon, R = this.R();
-    const hp = f.body.parts.handR.pos, bl = w ? qrot(w.bodies[0].q, Za) : this.last.blade;
-    const k0 = { t: mv.t, h: this.toL(hp, R), b: vnorm(qrot(qconj(R), bl)), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
+    const hp = f.body.parts['hand' + this.wh].pos, bl = w ? qrot(w.bodies[0].q, Za) : this.last.blade, m = this.wh === 'L' ? mirX : (v) => v;
+    const k0 = { t: mv.t, h: m(this.toL(hp, R)), b: m(vnorm(qrot(qconj(R), bl))), tw: this.last.tw, ln: this.last.ln, dp: this.last.dp };
     const back = why === 'clash' ? 0.45 : 0.35;
     mv.keys = [{ ...k0, t: mv.t - 0.01 }, k0, { ...this.guardKey(), t: mv.t + back }];
     mv.def = { ...mv.def, active: [-1, -1], end: mv.t + back, adv: null };
@@ -171,9 +218,27 @@ export class Puppet {
     this.lastTier = tier;
     return tier;
   }
-  onClash(speed) {
-    const mv = this.move;
+  // a weapon clash: J the impulse the contact passed (N·s), dir the way it pushes my weapon (world)
+  onClash(speed, J = 0, dir = null) {
+    const mv = this.move, C = P6.clash, f = this.f;
     if (mv && !mv.parry && (mv.phase === 'active' || mv.phase === 'windup') && speed > 2.0) this.rebase('clash');
+    if (!J || f.down || !P6.clash.on) return;
+    const use = Math.max(0.15, this.limbUse('arm' + this.wh)), str = f.stats.strength ?? 1;
+    // the arm gives: its muscles slacken for a moment, so the weapon and arm are knocked back by the impulse
+    const reg = 'arm' + this.wh, give = clamp(J / (C.armJ * use * str), 0, C.armMax);
+    this.dip[reg] = Math.max(this.dip[reg], give);
+    // the body takes the rest through the shoulder: the trunk leans with the push, poise drains
+    if (dir) { const l = qrot(qconj(this.R()), vflat(dir)); const k = Math.min(C.leanMax, J * C.leanK / use); this.lean = vadd(this.lean, v3(l.x * k, 0, l.z * k)); }
+    this.poise -= C.poiseK * J / (P6.react.poiseJ * this.mass) / use; this.poiseT = 0;
+    this.clashLog = { t: f.world.time, J, give };
+    if (J / use > C.staggerJ && !(mv && !mv.parry && mv.phase === 'active')) {
+      this.stagger = Math.max(this.stagger, C.staggerT);
+      f.events.push({ t: f.world.time, type: 'stagger', who: f.name, why: 'clash', hidden: true });
+    }
+    if (J > C.disarmJ * Math.max(0.3, use) * str && f.weapon && !f.weapon.dropped && !this.switching) {
+      dropWeapon(f);
+      f.events.push({ t: f.world.time, type: 'disarm', who: f.name, text: `The blow tears the ${f.weapon.def.short} from ${f.name}'s hand!`, cls: 'warn' });
+    }
   }
   fall(why, hit = false) {
     if (this.f.down) return;
@@ -197,11 +262,15 @@ export class Puppet {
     if (this.state === 'down') return this.updateDown(dt);
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.move) {
-      const mv = this.move; mv.t += dt;
+      const mv = this.move, Wd = P6.wound;
+      // a hurt weapon arm (or the off hand) is slower through the whole blow
+      if (mv.rate == null) mv.rate = (Wd.rateMin + (1 - Wd.rateMin) * this.limbUse('arm' + this.wh)) * (this.wh === 'L' ? Wd.offHand : 1);
+      mv.t += dt * mv.rate;
       const a = mv.def.active;
       mv.phase = mv.t < a[0] ? 'windup' : mv.t < a[1] ? 'active' : 'recover';
       if (mv.t >= mv.def.end) this.move = null;
     }
+    this.updateSwitch(dt);
     this.locomote(dt);
     const pose = this.buildPose(dt);
     this.drive(pose, dt);
@@ -239,7 +308,7 @@ export class Puppet {
     if (eL > dz) root.p = vadd(root.p, vscale(err, Math.min(1, k * dt) * (eL - dz) / eL));
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
-    let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()));
+    let want = this.stagger > 0 ? clampLen(vflat(pel.vel), W.vStagger) : clampLen(this.wantV, W.vMax * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
@@ -279,7 +348,11 @@ export class Puppet {
       }
       if (best) {
         const entry = this.move && this.move.def.adv && this.move.phase !== 'recover';
-        const T = entry ? W.entryT : this.stagger > 0 ? W.entryT : W.stepT;
+        let T = entry ? W.entryT : this.stagger > 0 ? W.entryT : W.stepT;
+        // a limp: the good foot hurries (the bad leg can't hold the body long), the bad one swings slowly
+        const uB = this.limbUse('leg' + best), uO = this.limbUse('leg' + (best === 'L' ? 'R' : 'L'));
+        if (uO < 0.8 && uO < uB) T *= 1 - (1 - P6.wound.limpFast) * clamp((uB - uO) / 0.4, 0, 1);
+        else if (uB < 0.8 && uB < uO) T *= 1 + (P6.wound.limpSlow - 1) * clamp((uO - uB) / 0.4, 0, 1);
         this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw };
         this.stepCount++;
       }
@@ -304,7 +377,7 @@ export class Puppet {
         if (Math.abs(l.z - lo.z) > W.maxSpan * hs) l.z = lo.z + Math.sign(l.z - lo.z) * W.maxSpan * hs;
         let tgt = vadd(root.p, qrot(R, l));
         { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
-        const d = vsub(tgt, sp.from); if (vlen(d) > W.maxStride * hs) tgt = vadd(sp.from, vscale(vnorm(d), W.maxStride * hs));
+        const d = vsub(tgt, sp.from), mS = W.maxStride * hs * (P6.wound.legStride + (1 - P6.wound.legStride) * this.limbUse('leg' + s)); if (vlen(d) > mS) tgt = vadd(sp.from, vscale(vnorm(d), mS));
         sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
       }
       const s2 = smooth(u);
@@ -353,21 +426,30 @@ export class Puppet {
     const fwdV = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw));
     const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
-    const pelYaw = root.yaw + k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
+    const twS = this.wh === 'L' ? -1 : 1;
+    const pelYaw = root.yaw + twS * k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
     const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
-    const twU = k.tw * 0.65 - (st.lead === 'R' ? 0.25 : -0.2);
+    const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? 0.25 : -0.2);
     const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1));
     const upperBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5));
     const opp = f.opponent;
     const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
     const feet = {}, knee = {};
     for (const s of ['L', 'R']) { const ft = this.feet[s]; feet[s] = { p: ft.p, yaw: ft.yaw, pitch: ft.pitch || 0 }; knee[s] = qrot(qyaw(ft.yaw), Za); }
-    const blade = vnorm(qrot(R, k.b));
-    const pole = vnorm(qrot(R, arr(g.pole)));
+    // the weapon hand follows the keys (mirrored for the left hand); the other hand keeps its guard place, or hangs
+    // if its arm is ruined; while switching hands the off hand reaches for the handle
+    const wh = this.wh, oh = wh === 'R' ? 'L' : 'R', m = wh === 'L' ? mirX : (v) => v;
+    const blade = vnorm(qrot(R, m(k.b)));
+    const pole = vnorm(qrot(R, m(arr(g.pole))));
     const hands = {
-      R: { p: this.toW(k.h, R), blade, pole },
-      L: { p: this.toW(k.l, R), dir: qrot(R, vnorm(v3(-0.2, 0.3, 1))), pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) },
+      [wh]: { p: this.toW(m(k.h), R), blade, pole },
+      [oh]: { p: this.toW(m(k.l), R), dir: qrot(R, vnorm(m(v3(-0.2, 0.3, 1)))), pole: vnorm(qrot(R, m(v3(0.7, -1, -0.2)))) },
     };
+    if (this.switching && f.weapon && !f.weapon.dropped) {
+      const to = this.switching.to;
+      hands[to] = { p: gripPoint(f.weapon), dir: qrot(f.weapon.bodies[0].q, Za), pole: vnorm(qrot(R, to === 'L' ? v3(0.7, -1, -0.2) : v3(-0.7, -1, -0.2))) };
+    }
+    if (this.armRuined(oh) && !(this.switching && this.switching.to === oh)) hands[oh] = { p: this.toW(v3(oh === 'L' ? 0.22 : -0.22, 0.88, 0.05), R), dir: qrot(R, v3(0, -0.2, 1)), pole: vnorm(qrot(R, v3(oh === 'L' ? 1 : -1, 0, -0.3))) };
     this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
     return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
   }
@@ -382,10 +464,11 @@ export class Puppet {
     let adv = 0;
     if (mv.def.adv) { const [t0, t1, d] = mv.def.adv; adv = d * clamp((mv.aimKey.t - Math.max(t0, mv.t)) / (t1 - t0), 0, 1); }
     const fwd = v3(Math.sin(this.root.yaw), 0, Math.cos(this.root.yaw));
-    const blade = vnorm(qrot(R, mv.aimKey.b));
-    const handW = vadd(this.toW(mv.aimKey.h, R), vscale(fwd, adv * this.hs));
+    const m = this.wh === 'L' ? mirX : (v) => v;
+    const blade = vnorm(qrot(R, m(mv.aimKey.b)));
+    const handW = vadd(this.toW(m(mv.aimKey.h), R), vscale(fwd, adv * this.hs));
     const want = vsub(T, vscale(blade, f.weapon.def.sweet));
-    const off = qrot(qconj(R), vsub(want, handW));
+    const off = m(qrot(qconj(R), vsub(want, handW)));
     off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
     mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45, 0.35), clamp(off.z, -0.35, 0.3));
   }
@@ -421,6 +504,7 @@ export class Puppet {
   drive(pose, dt) {
     const f = this.f, rig = this.rig.solve(pose);
     const Q = rig.Q;
+    const useArm = { L: this.limbUse('armL'), R: this.limbUse('armR') }, ruined = { L: this.armRuined('L'), R: this.armRuined('R') };
     const w = {};
     if (this.lastQ) for (const k in Q) w[k] = angVel(Q[k], this.lastQ[k], dt);
     this.lastQ = { ...Q };
@@ -438,8 +522,11 @@ export class Puppet {
       // (legs: only the swinging leg gets its rig velocity fed forward; on a planted leg it fed back through the root)
       const ffK = reg === 'legs' ? (this.feet[n.slice(-1)] && this.feet[n.slice(-1)].step ? P6.ffSwing : 0) : P6.ff[reg];
       j.wFF = w[b] && ffK ? clampLen(vscale(vsub(w[b], w[a]), ffK), P6.ffMax) : null;
-      j.kp = P6.kp[reg];
-      j.motorScale = this.tone[reg] * (1 - this.dip[reg]) * (reg === 'armR' ? (f.bindScale ?? 1) : 1);
+      const Wd = P6.wound, armSide = reg === 'armR' ? 'R' : reg === 'armL' ? 'L' : null;
+      const use = armSide ? useArm[armSide] : 1, hang = armSide && ruined[armSide] && !(this.switching && this.switching.to === armSide) && armSide !== this.wh;
+      j.kp = P6.kp[reg] * (Wd.kpMin + (1 - Wd.kpMin) * use);
+      if (j.wFF && armSide) j.wFF = vscale(j.wFF, use);
+      j.motorScale = (hang ? Wd.hangTone : this.tone[reg]) * (1 - this.dip[reg]) * (armSide === this.wh ? (f.bindScale ?? 1) : 1) * (Wd.motorMin + (1 - Wd.motorMin) * use);
       j.strengthScale = (j.injuryScale ?? 1) * (f.fatigueScale ?? 1);
     }
   }
