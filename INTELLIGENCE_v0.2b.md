@@ -492,3 +492,13 @@ Half of the falls happen with no attack at all, during approach footwork.
   wins. Several "fixes" today were reverted this way within minutes.
 - Trace the *first* thing that goes wrong (often 0.5 s before the fall). The fall itself is noise.
 - Sessions get long and context runs out: commit and write the handoff before big rewrites.
+
+### 4r. v0.7c lessons (Dec 8; HANDOFF_v0.6.md v0.7c)
+- Measure against the reference before tuning: the "stiff" stance was 0.19 H long vs 0.35-0.6 H real, and the guard
+  had 16 s statue runs. tools/v6_footwork.mjs prints both.
+- A longer stance needs the step reach and stride limits raised with it, or feet never land on their target and the
+  fighter re-steps forever (falls doubled before this was found).
+- Quicker steps + per-step hip sway whip the physical arms (forearm flail x3). Keep the pelvis quiet; let the feet move.
+- "Who wins" needs its own probe (v6_matchup.mjs): Domas's dominance looked like an AI problem but was kit (no helmet).
+- A parry that chases the weapon every frame moves wildly; read the blow once and set the block.
+- Event bookkeeping can be one-sided (parry only counted for one contact body): check both orderings.

@@ -109,3 +109,28 @@ missing a leg just lies there (kneel / crawl planned); stances are animated but 
   slow-mo passing and gathering steps, idle guard. Next footwork pass should be built from those.
 Numbers (64 duels x 40 s): falls 48.5 per 32 duels (25.5 meter + 22.5 knock-outs), 0 folding; ended 52/64;
 blows landed 9.4/min; clash share sword 0.64; sword recovers 0.56 s vs mace 0.45 s.
+
+## v0.7c (Dec 8, footwork from the reference clips; Nick: block and counter, sidestep, Domas dominates with overheads)
+Live: "Ragdoll Arena v0.7c". References: REFERENCE_footage.md §12-§16 (PR 13).
+- **Guard** (`P6.guard`): from the §12 numbers. Stance length 0.19 H -> ~0.4 H (sword stagger 0.72 hs, mace 0.62), width ~0.22 H,
+  rear toe ~60°, 50/50 weight, hips 0.55 rad off the line, pelvis ~86% of standing. `walk.reach` 0.42 -> 0.55 and `maxStride`
+  0.8: the old reach clamp kept the long guard's feet from ever arriving (constant re-stepping, falls x2).
+- **Never still** (`P6.fidget`): every 0.3-0.5 s a knee sink, heel lift, rear-foot pivot on the ball, or (every 0.5-1 s) an
+  adjusting step to a new spot (`fOff`, fades while moving). Statue runs: max 16 s -> 0.6 s (tools/v6_footwork.mjs).
+- **Steps**: stepT 0.25 / entry 0.2, the next foot may lift at 80% of the last step (overlap), landing squash, slight lean
+  into travel (`P6.gait`). Footing is weak only mid-swing (sin profile) and a long base holds better (`guard.baseK`).
+  Hip sway per step cut to 0.02 (it whipped the arms once steps got quicker: flail 2.2 -> 0.9 rad/s; v0.7b 0.7).
+- **Blocks** (`P6.block`): the parry reads his blow once (target part + blade angle at the aimed key), sets the blade across
+  that line 0.28 m out, within arm's reach; braced parry x2.5 effective mass in the clash split, oblique blade contact
+  passes less impulse (`REACT.parryBrace`, `oblique`). A met parry can turn straight into a riposte (`ripostable()`).
+  Parry/clash count fixed (sim6 only counted fb's parry). Parries that met: 50 -> 140 per 64 duels.
+- **Sidesteps** (B6 sideP 0.3): a read blow may be voided off its line (to his outside; away from a horizontal swing) at
+  1.3 m/s (`walk.vDodge`, `dodgeAcc`); his miss is answered. Circling comes in lateral bursts (circleBurst).
+- **Matchup**: Domas won 22/24 finished duels (tools/v6_matchup.mjs). Cause: Urist had no helmet; mace head blows ~70 J.
+  Nick picked "steel cap for Urist" (anatomy mailPadded). Head blows now add up (`CONCUSS` in sim6: x0.5 through a helmet,
+  dazed 45 J, out 100 J). Sword weights blows away from plate (`hardFor`, B6.plateW). Wins now ~10:6 Domas.
+- 64 duels x 40 s vs v0.7b: ended 53 (57), end median ~14 s (7) - longer because of the cap, first real wound ~4.4 s,
+  falls 124 (98; meter 81 vs 50, KO 43 vs 48), arm err ~10° (8), flail 0.9 (0.7), walk-ins 2.9/min (3.3).
+- Weak / next: meter falls up ~60% (more steps = more mid-swing hits); ripostes still rare (~1 in 3 met parries; the
+  riposte needs range); legs err 3-6° (rig outruns anim maxV on quick steps); pass / gather / triangle step types (§14)
+  not built as distinct steps yet; armour-scaled stance (§16) not built.

@@ -30,7 +30,7 @@ export const P6 = {
   ffMax: 30, // rad/s: cap on feed-forward joint velocity
   ff: { legs: 0, trunk: 0.5, armR: 1, armL: 1 }, // share of the rig's own joint velocity fed forward (legs: 0, it fed back through the root and bounced)
   assist: { on: 1, Fh: 0.3, Fv: 0.35, kp: 40, kd: 12, kpy: 60, kdy: 14, T: 260, kT: 900, dT: 110, Tc: 0, getUpFv: 0.8 },
-  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.34, entryT: 0.26, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.62, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.42 },
+  walk: { vMax: 1.1, acc: 2.5, yawRate: 3.5, stepT: 0.25, entryT: 0.2, stepH: 0.07, thresh: 0.07, threshIdle: 0.1, yawThresh: 0.35, lead: 0.22, maxStride: 0.8, minGap: 0.14, slip: 0.015, vBack: 0.45, vSide: 0.35, maxWidth: 9, maxSpan: 9, vStagger: 0.9, reach: 0.55, vDodge: 1.3, vDodgeBack: 0.7, dodgeAcc: 9 },
   follow: { stand: 3, stagger: 9, dead: 0.05 },
   weakLeg: { raise: 0 },
   // v0.7 (Nick, Dec 8: animated legs): while standing, the pelvis and legs are animated (kinematic: they follow the
@@ -52,8 +52,21 @@ export const P6 = {
   clash: { on: 1, armJ: 4, armMax: 0.8, leanK: 0.035, leanMax: 0.25, poiseK: 0.15, staggerJ: 14, staggerT: 0.2, disarmJ: 26, dispK: 0.08, dispMax: 0.7 },
   // v0.6b (Nick: stances stiff): a less crouched guard, and a living stance while holding (a slow weight shift
   // between the feet and a small bounce), so the fighter is never a statue
+  // v0.7c blocks (Nick: "they need to react to each other's stances to block hits and counteract"): the parry reads
+  // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
+  // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
+  block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
+  // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
+  // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
+  fidget: { on: 1, every: [0.3, 0.5], sink: 0.015, sinkT: 0.4, heel: 0.3, heelT: 0.35, pivot: 0.12, pivotT: 0.4, adjustP: 0.5, adjustEvery: [0.5, 1.0], adjust: [0.03, 0.08], fade: 1.5 },
+  // reference §13 (animator's tutorial): the pelvis settles onto the front foot after contact and the knees squash
+  // after a lunge or hop; the trunk leans along the travel during a step
+  // (HEMA lesson §14: head nearly level, no upper-body lurch; with quicker steps the old hip sway whipped the arms)
+  gait: { land: 0.006, landBig: 0.012, landT: 0.14, travelLean: 0.05, shift: 0.02 },
   // v0.7b footwork (Nick: still stiff): with animated legs a taller stance costs no balance any more
-  stance: { depthAdd: 0.04, rearHeel: 0.35, toe: 0.17, stepBob: 0.014, stepYaw: 0.07, heelOff: 0.35, heelStrike: 0.2, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
+  stance: { depthAdd: 0, rearHeel: 0.35, toe: 0.17, stepBob: 0.006, stepYaw: 0.03, heelOff: 0.35, heelStrike: 0.2, widthK: 1, bob: 0.008, bobHz: 1.3, shift: 0.025, shiftHz: 0.35 },
   fall: { tilt: 0.85, chestTilt: 1.15, lowH: 0.5, air: 0.5 },
   react: { flinchJ: 1.5, staggerJ: 10, downJ: 34, poiseJ: 0.35, poiseRegen: 0.6, poiseWait: 1.5, staggerT: 0.55, flinchT: 0.16 },
   stamina: { regen: 0.22, regenBusy: 0.06, step: 0.004 },
@@ -123,10 +136,19 @@ export class Puppet {
     this.state = 'stand'; this.downT = 0; this.air = 0;
     this.lean = v3(); // a flinch leans the trunk away from the blow (root frame x/z)
     this.debug = {}; this.goal = null;
+    this.fOff = { L: v3(), R: v3() }; this.fg = null; this.fgNext = 0.4; this.adjNext = 0.8; this.fgN = { sink: 0, heel: 0, pivot: 0, adjust: 0 };
+    let sd = 0; for (const c of f.name) sd = (sd * 31 + c.charCodeAt(0)) >>> 0; this.rs = sd || 1;
     this.stepCount = 0;
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
-  stance() { const st = stanceFor(this.f, 'guard'); st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st; }
+  // v0.7c guard from Nick's sparring reference (REFERENCE_footage.md §12; H = stature ~1.75 hs): feet 0.35-0.6 H
+  // apart front to back and 0.15-0.25 H sideways, pelvis at 85-90% of standing (the long stance lowers it, not bent
+  // knees), rear foot turned out 45-90°, weight slightly back
+  stance() {
+    const st = stanceFor(this.f, 'guard'), G = P6.guard, k = this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none';
+    if (G.on) Object.assign(st, { stagger: G.stagger[k], width: G.width[k], depth: G.depth[k], rearToe: G.rearToe, rearWeight: G.rearWeight });
+    st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st;
+  }
   guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
@@ -134,7 +156,8 @@ export class Puppet {
   footOffset(s, st) {
     const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
-    return { p: v3(sx * st.width / 2, 0, z), yaw: sx * (lead ? st.leadToe : st.rearToe) };
+    const o = this.fOff && this.fOff[s];
+    return { p: v3(sx * st.width / 2 + (o ? o.x : 0), 0, z + (o ? o.z : 0)), yaw: sx * (lead ? st.leadToe : st.rearToe) };
   }
   // ---------------------------------------------------------------- animated legs + stability meter (v0.7)
   setAnim(on) {
@@ -155,10 +178,15 @@ export class Puppet {
     }
   }
   footing() {
-    const S = P6.stab, stepping = this.feet.L.step || this.feet.R.step;
+    const S = P6.stab, sp = this.feet.L.step || this.feet.R.step;
+    // v0.7c: only the middle of a swing is weak footing (a foot just lifting or landing still takes weight)
+    const stepping = sp ? Math.sin(Math.PI * clamp(sp.t / sp.T, 0, 1)) : 0;
     const legs = Math.min(this.limbUse('legL'), this.limbUse('legR'));
     const mv = this.move && !this.move.parry && this.move.phase !== 'windup' ? S.moveFoot : 1;
-    return (stepping ? S.stepFoot : 1) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
+    // v0.7c: a long base along the line holds a push better (why fencers stand long): planted span in H, 0.2 H -> x0.9, 0.4 H -> x1.05
+    const span = sp ? 0 : vlen(vflat(vsub(this.feet.L.p, this.feet.R.p))) / (1.75 * this.hs);
+    const base = P6.guard.on ? 1 + P6.guard.baseK * clamp(span - 0.35, -0.3, 0.15) : 1;
+    return base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
   }
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
@@ -214,7 +242,9 @@ export class Puppet {
     }
   }
   // ---------------------------------------------------------------- actions (called by the brain)
-  canAct() { return !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2); }
+  // (a parry that met his blade may turn straight into a riposte: the reaction loop, v0.7c)
+  canAct() { return !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
+  ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
   startMove(name) {
     const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'], def = set && set[name];
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5) return null;
@@ -410,7 +440,8 @@ export class Puppet {
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
-      want = vadd(vscale(fw, a < 0 ? Math.max(a, -W.vBack) : a), vscale(sd, clamp(b, -W.vSide, W.vSide)));
+      const vS = this.dodge > 0 ? W.vDodge : W.vSide; // a sidestep is quick (Nick: feet move faster than weapons)
+      want = vadd(vscale(fw, a < 0 ? Math.max(a, -(this.dodge > 0 ? W.vDodgeBack : W.vBack)) : a), vscale(sd, clamp(b, -vS, vS)));
     }
     // the entry step taken with a blow
     const mv = this.move;
@@ -418,16 +449,44 @@ export class Puppet {
       const [t0, t1, d] = mv.def.adv;
       if (mv.t > t0 && mv.t < t1) { const u = (mv.t - t0) / (t1 - t0); want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), d / (t1 - t0) * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     }
-    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + (mv && mv.def.adv ? 6 : 0)) * dt;
+    this.dodge = Math.max(0, (this.dodge ?? 0) - dt);
+    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + (mv && mv.def.adv ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
     root.yaw = wrapAngle(root.yaw + clamp(dy, -W.yawRate * dt, W.yawRate * dt));
     this.steps(dt);
   }
+  rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
+  // v0.7c the guard is never still (reference §12: something every 0.3-0.5 s): a knee sink, a heel lift, a rear-foot
+  // pivot on the ball, or a small adjusting step to a new spot in the guard
+  fidget(dt) {
+    const F = P6.fidget, H = 1.75; if (!F.on || !this.anim) return;
+    const stepping = this.feet.L.step || this.feet.R.step;
+    const quiet = !this.move && this.stagger <= 0 && !stepping && vlen(this.root.v) < 0.15 && this.state === 'stand';
+    if (this.fg) { this.fg.t += dt; if (this.fg.t >= this.fg.T || !quiet) this.fg = null; }
+    if (!quiet) { const k = Math.max(0, 1 - dt * F.fade); for (const s of ['L', 'R']) this.fOff[s] = vscale(this.fOff[s], k); return; }
+    if (this.fg || this.time < this.fgNext) return;
+    this.fgNext = this.time + this.rnd(F.every[0], F.every[1]);
+    const st = this.stance(), rear = st.lead === 'L' ? 'R' : 'L';
+    if (this.time >= this.adjNext && this.rnd() < F.adjustP) {
+      this.adjNext = this.time + this.rnd(F.adjustEvery[0], F.adjustEvery[1]);
+      const s = this.rnd() < 0.5 ? 'L' : 'R', m = this.rnd(F.adjust[0], F.adjust[1]) * H, a = this.rnd(0, 2 * Math.PI);
+      // mostly along the line (in and out of the guard), a little sideways
+      this.fOff[s] = v3(0.35 * m * Math.sin(a), 0, m * Math.cos(a)); this.fOff[s === 'L' ? 'R' : 'L'] = vscale(this.fOff[s === 'L' ? 'R' : 'L'], 0.5);
+      this.fgN.adjust++; this.adjustFoot = s; return;
+    }
+    const r = this.rnd();
+    if (r < 0.4) this.fg = { kind: 'sink', t: 0, T: F.sinkT, a: F.sink * H * this.rnd(0.6, 1.2) };
+    else if (r < 0.75) this.fg = { kind: 'heel', t: 0, T: F.heelT, s: this.rnd() < 0.6 ? st.lead : rear, a: F.heel * this.rnd(0.6, 1.2) };
+    else this.fg = { kind: 'pivot', t: 0, T: F.pivotT, s: rear, a: F.pivot * (this.rnd() < 0.5 ? -1 : 1) * this.rnd(0.5, 1) };
+    this.fgN[this.fg.kind]++;
+  }
   steps(dt) {
+    this.fidget(dt);
     const W = P6.walk, st = this.stance(), R = this.R(), root = this.root, hs = this.hs;
-    const busy = ['L', 'R'].find((s) => this.feet[s].step);
+    // the follow foot may lift as the first one lands (reference: the pair overlaps)
+    const busy = ['L', 'R'].find((s) => this.feet[s].step && this.feet[s].step.t < 0.8 * this.feet[s].step.T);
     const ideal = (s, ahead) => {
       const o = this.footOffset(s, st);
       const p = vadd(vadd(root.p, vscale(root.v, ahead)), qrot(R, vscale(o.p, hs)));
@@ -437,21 +496,24 @@ export class Puppet {
       const speed = vlen(root.v), thr = speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle;
       let best = null, bestE = thr;
       for (const s of ['L', 'R']) {
+        if (this.feet[s].step) continue;
         const ft = this.feet[s], id = ideal(s, W.lead);
         let e = vlen(vsub(id.p, ft.p)) + 0.15 * Math.max(0, Math.abs(wrapAngle(id.yaw - ft.yaw)) - 0.1);
         if (Math.abs(wrapAngle(id.yaw - ft.yaw)) > W.yawThresh) e = Math.max(e, thr + 0.01);
         if (speed > 0.1) e += 0.04 * Math.sign(vdot(qrot(R, this.footOffset(s, st).p), root.v)); // the foot on the side of travel leads
         if (s === this.lastStep && speed < 0.1) e -= 0.01;
+        if (s === this.adjustFoot && e > 0.03) e = Math.max(e, thr + 0.005);
         if (e > bestE) { bestE = e; best = s; }
       }
       if (best) {
         const entry = this.move && this.move.def.adv && this.move.phase !== 'recover';
-        let T = entry ? W.entryT : this.stagger > 0 ? W.entryT : W.stepT;
+        let T = entry || this.dodge > 0 ? W.entryT : this.stagger > 0 ? W.entryT : W.stepT;
         // a limp: the good foot hurries (the bad leg can't hold the body long), the bad one swings slowly
         const uB = this.limbUse('leg' + best), uO = this.limbUse('leg' + (best === 'L' ? 'R' : 'L'));
         if (uO < 0.8 && uO < uB) T *= 1 - (1 - P6.wound.limpFast) * clamp((uB - uO) / 0.4, 0, 1);
         else if (uB < 0.8 && uB < uO) T *= 1 + (P6.wound.limpSlow - 1) * clamp((uO - uB) / 0.4, 0, 1);
-        this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw };
+        if (best === this.adjustFoot) this.adjustFoot = null;
+        this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw, entry: !!entry };
         this.stepCount++;
       }
     }
@@ -483,7 +545,7 @@ export class Puppet {
       p.y = Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vsub(sp.to, sp.from))) * hs;
       ft.p = p; ft.yaw = sp.fromYaw + wrapAngle(sp.toYaw - sp.fromYaw) * s2;
       ft.pitch = 0.25 * Math.sin(Math.PI * u);
-      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, 0, sp.to.z), yaw: sp.toYaw } : this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; }
+      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, 0, sp.to.z), yaw: sp.toYaw } : this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; this.landAmp = sp.entry || vlen(vsub(sp.to, sp.from)) > 0.3 * hs ? P6.gait.landBig : P6.gait.land; }
     }
   }
   physPlant(s) {
@@ -509,7 +571,7 @@ export class Puppet {
     if (stepping) {
       const other = this.feet[stepping === 'L' ? 'R' : 'L'];
       const u = this.feet[stepping].step.t / this.feet[stepping].step.T;
-      shift = vscale(vflat(vsub(other.p, root.p)), 0.18 * Math.sin(Math.PI * clamp(u, 0, 1)));
+      shift = vscale(vflat(vsub(other.p, root.p)), (this.anim ? P6.gait.shift : 0.18) * Math.sin(Math.PI * clamp(u, 0, 1)));
     }
     // flinch lean (root frame), decays
     this.lean = vscale(this.lean, Math.max(0, 1 - dt * 5));
@@ -526,13 +588,22 @@ export class Puppet {
     let stepBob = 0, stepYaw = 0;
     if (stepping && this.anim) { const sp = this.feet[stepping].step, u = clamp(sp.t / sp.T, 0, 1); stepBob = Sx.stepBob * Math.sin(Math.PI * u) - 0.5 * Sx.stepBob * Math.sin(Math.PI * clamp((u - 0.7) / 0.3, 0, 1)); const fz = vdot(vsub(this.feet[stepping].p, sp.from), v3(Math.sin(root.yaw), 0, Math.cos(root.yaw))); stepYaw = (stepping === 'L' ? -1 : 1) * Math.sign(fz) * Sx.stepYaw * Math.sin(Math.PI * u); }
     this.stepYaw = stepYaw;
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
+    // after contact the weight drops onto the landing foot and the knees take it (more after an entry or long step)
+    const Gt = P6.gait, sinceLand = this.time - (this.lastStepEnd ?? -9);
+    const land = this.anim && sinceLand < Gt.landT ? -(this.landAmp ?? Gt.land) * Math.sin(Math.PI * sinceLand / Gt.landT) : 0;
+    const fg = this.fg, fgU = fg ? clamp(fg.t / fg.T, 0, 1) : 0, fgW = Math.sin(Math.PI * fgU);
+    const sink = fg && fg.kind === 'sink' ? -fg.a * fgW : 0;
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
-    const pelYaw = root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? 0.25 : -0.2);
+    const hipOff = P6.guard.on ? P6.guard.hipOff : 0.25;
+    const pelYaw = root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? hipOff : -hipOff * 0.9);
     const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
-    const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? 0.25 : -0.2);
-    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1));
+    const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? hipOff : -hipOff * 0.9);
+    // the trunk leans along the travel while stepping (root-frame forward speed; a sidestep leans less)
+    const vf = this.anim && stepping ? clamp(vdot(root.v, fwdV) / P6.walk.vMax, -1, 1) : 0;
+    this.travelLean = (this.travelLean ?? 0) + (Gt.travelLean * vf - (this.travelLean ?? 0)) * Math.min(1, dt * 8);
+    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1 + this.travelLean));
     const upperBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5));
     const opp = f.opponent;
     const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
@@ -546,10 +617,14 @@ export class Puppet {
         const rear = s !== st.lead;
         if (sp) { const u = clamp(sp.t / sp.T, 0, 1); pitch += Sx.heelOff * Math.sin(Math.PI * clamp(u / 0.4, 0, 1)) * (u < 0.4 ? 1 : 0) - Sx.heelStrike * Math.sin(Math.PI * clamp((u - 0.65) / 0.35, 0, 1)); }
         else if (rear) pitch += Sx.rearHeel;
+        if (!sp && fg && fg.kind === 'heel' && fg.s === s) pitch += fg.a * fgW;
       }
       let p = ft.p;
       if (pitch > 0) { const fw = v3(Math.sin(ft.yaw), 0, Math.cos(ft.yaw)), L = Sx.toe * hs; p = vadd(p, vadd(vscale(fw, L * (1 - Math.cos(pitch))), v3(0, L * Math.sin(pitch), 0))); }
-      feet[s] = { p, yaw: ft.yaw, pitch }; knee[s] = qrot(qyaw(ft.yaw), Za);
+      // a pivot on the ball of the foot: the heel swings, the toe stays
+      let yaw = ft.yaw;
+      if (!sp && fg && fg.kind === 'pivot' && fg.s === s) { const dy = fg.a * fgW, L = Sx.toe * hs, fw0 = v3(Math.sin(ft.yaw), 0, Math.cos(ft.yaw)); yaw = ft.yaw + dy; p = vadd(p, vscale(vsub(fw0, v3(Math.sin(yaw), 0, Math.cos(yaw))), L)); }
+      feet[s] = { p, yaw, pitch }; knee[s] = qrot(qyaw(yaw), Za);
     }
     // the weapon hand follows the keys (mirrored for the left hand); the other hand keeps its guard place, or hangs
     // if its arm is ruined; while switching hands the off hand reaches for the handle
@@ -600,7 +675,33 @@ export class Puppet {
   parryKeys(mv) {
     const f = this.f, opp = f.opponent, R = this.R();
     if (!opp || !opp.weapon || !f.weapon) return;
-    const ow = opp.weapon, head = ow.bodies[ow.bodies.length - 1];
+    const om = opp.puppet.move;
+    if (P6.block.on && om && !om.parry && om.def.target && om.phase !== 'recover') {
+      if (mv.pkFor === om.id) return; // read once per blow: the block is set, not chased
+      mv.pkFor = om.id;
+      const op = opp.puppet, oR = op.R(), om_ = op.wh === 'L' ? mirX : (v) => v;
+      // where his blow is going (the part he aims at) and how his blade lies when it gets there
+      const T = op.targetPoint(f, om.def.target);
+      const ak = om.aimKey || om.keys.find((k) => k.t >= om.def.active[0]) || om.keys[1];
+      const ob = vnorm(qrot(oR, om_(ak.b)));
+      const hc = vsub(T, vscale(ob, opp.weapon.def.sweet)); // his hand at contact
+      let out = vsub(hc, T); out = vlen(out) > 1e-3 ? vnorm(out) : vnorm(vsub(opp.body.parts.chest.pos, T));
+      const P = vadd(T, vscale(out, P6.block.out));
+      let bl = vcross(out, ob); if (vlen(bl) < 0.2) bl = vcross(out, Y);
+      bl = vnorm(bl); if (bl.y < -0.2 || (Math.abs(bl.y) < 0.2 && vdot(bl, qrot(R, Xa)) < 0)) bl = vscale(bl, -1);
+      bl = vnorm(vadd(bl, vscale(Y, 0.25)));
+      let hand = vsub(P, vscale(bl, f.weapon.def.kind === 'mace' ? 0.3 : 0.38 * this.hs));
+      // within arm's reach of the shoulder
+      const sh = f.body.parts['upperArm' + this.wh] ? f.body.parts['upperArm' + this.wh].pos : f.body.parts.chest.pos;
+      const dv = vsub(hand, sh), L = vlen(dv), mx = P6.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
+      const m = this.wh === 'L' ? mirX : (v) => v;
+      const key = { h: m(this.toL(hand, R)), b: m(vnorm(qrot(qconj(R), bl))), tw: 0, ln: 0.1, dp: 0.02 };
+      const k0 = mv.keys[0];
+      mv.keys = [k0, { ...key, t: PARRY.t }, { ...key, t: PARRY.hold }, mv.keys[mv.keys.length - 1]];
+      mv.read = om.name;
+      return;
+    }
+    const ow = opp.weapon;
     const sweet = vadd(ow.bodies[0].pos, vscale(qrot(ow.bodies[0].q, Za), ow.def.sweet));
     const chest = f.body.parts.chest.pos;
     let line = vsub(sweet, chest); const d = vlen(line); line = vnorm(line);
@@ -613,7 +714,6 @@ export class Puppet {
     const key = { h: this.toL(hand, R), b: vnorm(qrot(qconj(R), bl)), tw: 0, ln: 0.1, dp: 0.02 };
     const k0 = mv.keys[0];
     mv.keys = [k0, { ...key, t: PARRY.t }, { ...key, t: PARRY.hold }, mv.keys[mv.keys.length - 1]];
-    void head;
   }
   // ---------------------------------------------------------------- muscles
   drive(pose, dt) {

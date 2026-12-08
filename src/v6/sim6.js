@@ -4,10 +4,10 @@ import { World } from '../physics.js';
 import { buildBody } from '../body.js';
 import { Arena, ROSTER, FallDmg, Bind } from '../sim.js';
 import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } from '../combat.js';
-import { makeHealth } from '../anatomy.js';
+import { makeHealth, MATERIALS } from '../anatomy.js';
 import { resolveHit } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand } from '../injury.js';
-import { v3, vlen, vscale, vsub, vadd, vflat, vdot, makeRng } from '../math.js';
+import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6 } from './brain6.js';
@@ -15,7 +15,8 @@ import { Brain6 } from './brain6.js';
 export const DT6 = 1 / 240;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
-export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5 };
+export const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
+export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
 
 export class Fighter6 {
   constructor(world, opts) {
@@ -93,8 +94,12 @@ export class Arena6 {
       const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
       if (speed > 3 && this.time - (this.lastHit.get(pk) ?? -9) > 1.0) {
         this.lastHit.set(pk, this.time);
-        const mv = fb.puppet.move, by = mv && mv.parry ? `${fb.name} parries ${fa.name}'s ${fa.weapon.def.short}` : `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}`;
-        this.emit({ type: 'parry', parried: !!(mv && mv.parry), who: fb.name, by: fa.name, speed, text: `${by}.`, cls: 'sys' });
+        // (whichever side is parrying: before v0.7c only fb's parry counted)
+        let pf = fb, of = fa; if (!(fb.puppet.move && fb.puppet.move.parry) && fa.puppet.move && fa.puppet.move.parry) { pf = fa; of = fb; }
+        const mv = pf.puppet.move, by = mv && mv.parry ? `${pf.name} parries ${of.name}'s ${of.weapon.def.short}` : `${fa.name}'s ${fa.weapon.def.short} clashes against ${fb.name}'s ${fb.weapon.def.short}`;
+        if (mv && mv.parry && !mv.met) { mv.met = true; mv.metT = mv.t; }
+        const om = of.puppet.move;
+        this.emit({ type: 'parry', parried: !!(mv && mv.parry), who: pf.name, by: of.name, vsMove: om && !om.parry ? om.name : null, speed, text: `${by}.`, cls: 'sys' });
       }
       return;
     }
@@ -123,8 +128,14 @@ export class Arena6 {
       if (!force && this.time - c.t0 < HIT_WINDOW) continue;
       this.pendingClash.delete(k);
       // the contact impulse can't be more than the weapon's momentum (the solver also holds arms pressing on)
-      const J = Math.min(c.J, REACT.clashMass * c.speed);
-      const shA = c.pB / (c.pA + c.pB), shB = 1 - shA; // the share of the clash each side takes
+      let J = Math.min(c.J, REACT.clashMass * c.speed);
+      // v0.7c: a set parry is braced (forte, arm and body behind it), so it stands against a heavier weapon and the
+      // blow is the one knocked aside; contact along the blades (oblique) slides off and passes less of the beat
+      // than square contact (reference §15)
+      const braced = (f) => { const m = f.puppet.move; return m && m.parry && m.phase !== 'recover' ? REACT.parryBrace : 1; };
+      const pA = c.pA * braced(c.fa), pB = c.pB * braced(c.fb);
+      if (c.fa.weapon && c.fb.weapon) { const ca = Math.abs(vdot(qrot(c.fa.weapon.bodies[0].q, v3(0, 0, 1)), qrot(c.fb.weapon.bodies[0].q, v3(0, 0, 1)))); J *= 1 - REACT.oblique * ca * ca; }
+      const shA = pB / (pA + pB), shB = 1 - shA; // the share of the clash each side takes
       c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
       this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, hidden: true });
     }
@@ -161,6 +172,15 @@ export class Arena6 {
       }
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
+      // v0.7c concussion: blows to the head add up even through a helmet (it spreads the blow, the brain still shakes);
+      // dazed past dazeJ, out past koJ
+      if (r && CONCUSS.on && h.struck.userData.part === 'head' && !h.ground && r.energy > CONCUSS.minJ) {
+        const v = h.victim, helm = (v.health.parts.head?.layers || []).some((l) => l.armor && MATERIALS[l.mat]?.rigid);
+        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1);
+        if (!v.injury) refreshInjury(v);
+        if (v.concussJ > CONCUSS.dazeJ && !v.injury.dazed) { v.injury.dazed = true; v.injury.daze = 1.5; }
+        if (v.concussJ > CONCUSS.koJ && !v.injury.knockout) { v.injury.knockout = true; this.emit({ type: 'concussion', who: v.name, J: v.concussJ, hidden: true }); }
+      }
     }
   }
   bindYield(f) {

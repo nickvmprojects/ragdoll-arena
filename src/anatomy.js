@@ -56,6 +56,8 @@ export const ARMOR_SETS = {
   mailPadded: [
     { name: 'padded jacket', mat: 'padded', t: 1.5, covers: [...TORSO, ...ARMS, ...THIGHS] },
     { name: 'mail shirt', mat: 'mail', t: 0.2, covers: [...TORSO, ...UPPER_ARMS, ...THIGHS] },
+    // v0.7c (pending Nick's pick): a steel cap, the usual partner of a mail shirt; without it every mace blow to the head ended the duel
+    { name: 'steel cap', mat: 'plate', t: 0.08, covers: ['head'] },
   ],
   // Domas: leather jerkin, steel breastplate and helmet
   leatherPlate: [
