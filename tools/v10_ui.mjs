@@ -1,0 +1,41 @@
+// v0.10 interface check in headless Chromium: plays a scenario live, takes screenshots, picks a fighter, opens the
+// setup and starts a custom battle. Usage: node tools/v10_ui.mjs <outdir> [query=scenario=8v8x&seed=3] [secs=15]
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+const require = createRequire(execSync('npm root -g').toString().trim() + '/');
+const { chromium } = require('playwright');
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+const [out = '/tmp/ui', query = 'scenario=8v8x&seed=3', secs = '15'] = process.argv.slice(2);
+execSync(`mkdir -p ${out}`);
+const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 900, height: 1000 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await page.goto(pathToFileURL(resolve('index.html')).href + '?' + query);
+await page.waitForTimeout(+secs * 1000);
+await page.screenshot({ path: `${out}/1_live.png` });
+// click through the page's own pick data
+const xy = await page.evaluate(() => { const c = document.getElementById('view'), r = c.getBoundingClientRect(); const P = window.__picks(); const p = P.sort((a, b) => a.z - b.z)[Math.floor(P.length / 2)]; return p ? { x: r.left + p.x * r.width / c.width, y: r.top + p.y * r.height / c.height } : null; });
+if (xy) await page.mouse.click(xy.x, xy.y);
+await page.waitForTimeout(3000);
+await page.screenshot({ path: `${out}/2_picked.png` });
+const sel = await page.evaluate(() => document.getElementById('fighter').innerText.slice(0, 300));
+console.log('fighter tab:', sel.replace(/\n/g, ' | '));
+await page.mouse.wheel(0, -600); await page.waitForTimeout(1500);
+await page.screenshot({ path: `${out}/3_zoom.png` });
+await page.click('#tabKills'); await page.waitForTimeout(500);
+console.log('kills:', (await page.evaluate(() => document.getElementById('kills').innerText)).replace(/\n/g, ' | '));
+await page.click('#setupBtn'); await page.waitForTimeout(300);
+await page.selectOption('#sN', '3');
+await page.screenshot({ path: `${out}/4_setup.png` });
+await page.fill('.sn[data-t="0"]', '4'); await page.fill('.sn[data-t="1"]', '4'); await page.fill('.sn[data-t="2"]', '4');
+await page.selectOption('.sk[data-t="2"]', 'crossbow');
+await page.click('#sGo'); await page.waitForTimeout(8000);
+await page.click('#tabLog');
+await page.screenshot({ path: `${out}/5_custom.png` });
+console.log('custom fighters:', await page.evaluate(() => window.__arena.fighters.map((f) => f.name + ':' + (f.weapon ? f.weapon.def.short : '-')).join(' ')));
+console.log('speed x', await page.evaluate(() => window.__simX));
+console.log(errors.length ? 'ERRORS: ' + errors.join(' | ') : 'no page errors');
+await browser.close();

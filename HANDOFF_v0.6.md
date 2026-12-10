@@ -352,3 +352,27 @@ Target: 100 fighters in real time in the browser (now 50v50 runs ~0.3x). In this
 2. Sleep idle bodies and settled corpses (already frozen dead in v0.8b; extend to waiting men in the rear).
 3. Only if 100+ still struggles: move the physics to Rapier WASM in a Web Worker.
 Not GPU physics.
+
+## v0.10a interface release (Dec 10, Nick: "go ahead" on the agreed UI bundle). Live "Ragdoll Arena v0.10a"
+Branch `claude/project-thread-3lelxe`, stacked on PR 16. Everything here is view only except the kill bookkeeping
+(which only reads wounds): the simulation never reads the camera, zoom, selection or effects.
+- **Battle setter** (`setup…` button, or the menu's "custom"): 2-3 sides, 1-50 fighters each, a kit per side: a line
+  mix (`LINE_MIXES`: every weapon, every weapon + 2 crossbows, shields mix, sword and mace) or any single `KITS` key.
+  `customArena(seed, sides)` in sim6 picks gap/space and the 120 Hz crowd step past 18 fighters. URL:
+  `?scenario=custom&sides=8:mixedX,8:sword+round` (the page writes it back so a setup can be bookmarked).
+  Names repeat past 10 a side, so they now get numerals ("Urist II").
+- **Kill counts** (`Arena6.credit`, `KILL.recent` 15 s): when a man goes out, the kill goes to whoever opened the most
+  bleeding (blood-loss outs; each bleed source is tagged with the wound that opened it, `tagBleeds`), else the last man
+  to really wound him within 15 s, else whoever did him the most harm. Falls credit nobody. Friendly fire counts and is
+  marked (`ffKills`, a red log line). `f.kills`, `f.victims`, `f.killedBy`; log type `kill`. Probe `tools/v10_kills.mjs`.
+- **Log**: serious events only by default (falls, disarms, kills, outs, and wounds reaching muscle or deeper); "everything"
+  toggle; stops scrolling while the pointer is over it or it is scrolled up; time stamps; filter to the picked fighter.
+- **Pick a fighter**: tap/click him (renderer keeps screen spots, `renderer.picks`): ring at his feet, the camera
+  follows him (toggle), the "fighter" tab shows his body integrity beside his own log; "kills" tab is a table.
+- **Zoom**: wheel, pinch, ＋/－ (`renderer.zoom` multiplies the follow distance).
+- **Impact effects** (main6 `effectsFor`, from log events that now carry `point`): sparks + flash for blows (size and
+  count ~ log of the reaction impulse), sparks for clashes, wood chips for blocks, blood for deep wounds (drops leave
+  up to 250 small stains), dust for falls. 700 particles max.
+- **Armour look** (render `ARMOUR_LOOK`): the outermost armour layer draws as a band down the limb (steel, mail grey,
+  leather brown; padding is livery, no band), helmets as a cap; darker once cut or dented. Team colour stays at the edges.
+- Check: `node tools/v10_ui.mjs /tmp/ui "scenario=8v8x&seed=3" 15` (screenshots, picks a fighter, zooms, runs a custom 4v4v4).

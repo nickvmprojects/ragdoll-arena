@@ -14,7 +14,7 @@
   #bar { flex-wrap: wrap; }
   #bar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
   #bar span { font-size: 12px; opacity: 0.8; }
-  #log { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
+  #log { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
   #tabs { display: flex; background: #1f1c18; border-bottom: 1px solid #3a332a; }
   #bar button.off { opacity: 0.45; }
   #tabs button { flex: 1; background: none; color: #8a8070; border: 0; padding: 6px; font: inherit; }
@@ -23,18 +23,45 @@
   .who { margin: 8px 0 2px; font-weight: bold; } .who:first-child { margin-top: 0; }
   .bp { cursor: pointer; } .lay { margin-left: 14px; font-size: 12px; }
   .legend span { margin-right: 8px; font-size: 11px; }
+  #view { cursor: grab; }
+  #logbar { display: flex; gap: 6px; align-items: center; padding: 3px 8px; background: #0c0b0d; border-bottom: 1px solid #2a251e; font-size: 12px; }
+  #logbar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 8px; font: inherit; }
+  #logbar .off { opacity: 0.5; } #logbar #lpaused { color: #f0c060; margin-left: auto; }
+  #pane { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #fighter, #kills { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; display: none; }
+  #fighter .fcols { display: flex; flex-wrap: wrap; gap: 4px 14px; } #fighter .fcols > div { flex: 1; min-width: 250px; }
+  #fighter .flog { font-size: 12px; }
+  #fighter button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 8px; font: inherit; margin-right: 6px; }
+  #setup { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 5; }
+  #setup .box { background: #1f1c18; border: 1px solid #4a4134; border-radius: 6px; padding: 12px; width: min(440px, 94vw); max-height: 90vh; overflow-y: auto; }
+  #setup .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+  #setup select, #setup input, #setup button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 5px; font: inherit; }
+  #setup input { width: 4em; } #setup .side { border-left: 3px solid #555; padding-left: 8px; margin: 8px 0; }
+  #setup .note { font-size: 12px; opacity: 0.75; }
+  .kill { color: #ff8a70; font-weight: 600; }
   .l { margin: 1px 0; } .sys { color: #8a8070; } .hit { color: #e0e0e0; } .bad { color: #ff6a5a; } .warn { color: #f0c060; } .good { color: #8fd07f; }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
   <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">__VERSION__</span>
 </div>
-<div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
+<div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
+<div id="pane">
+<div id="logbar"><button id="lmode">serious only</button><span id="lwho"></span><span id="lpaused"></span></div>
 <div id="log"></div>
+<div id="fighter"></div>
 <div id="body"></div>
+<div id="kills"></div>
+</div>
+<div id="setup"><div class="box">
+  <b>Set up a battle</b>
+  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> <span class="note">tap a fighter in the view to inspect him</span></div>
+  <div id="sSides"></div>
+  <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
+</div></div>
 <script>
 /*BUNDLE*/
 </script>

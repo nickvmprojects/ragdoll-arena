@@ -11,7 +11,17 @@ function mix(h1, h2, t) {
   const c = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
   return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
 }
-export const RENDER = { damageTint: true };
+export const RENDER = { damageTint: true, armour: true };
+// v0.10 armour look: the outermost armour layer of each part draws as a band down the middle of the limb (the fighter's
+// own colour stays at the edges, so sides still read). Padding is worn in livery colours: no band. Cut or dented
+// armour darkens. Cached per fighter (armour sets never change, only layer states).
+const ARMOUR_LOOK = { plate: ['#b4bac4', 0.66, 1.1], mail: ['#7d848e', 0.7, 1.0], leather: ['#6e4a2c', 0.7, 0.95] };
+function armourOf(f, k) {
+  const c = (f._arm ??= {});
+  if (k in c) return c[k];
+  const p = f.health && f.health.parts[k], l = p && p.layers[0];
+  return (c[k] = l && l.armor && ARMOUR_LOOK[l.mat] ? { l, look: ARMOUR_LOOK[l.mat] } : null);
+}
 
 export class Camera {
   constructor() {
@@ -77,6 +87,7 @@ export class Renderer {
         ctx.stroke();
       }
     }
+    if (this.underlay && !rect) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
@@ -84,7 +95,7 @@ export class Renderer {
         let color = fighter.color;
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
         if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
-        items.push({ b, color, f: fighter });
+        items.push({ b, color, f: fighter, k });
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
@@ -102,6 +113,7 @@ export class Renderer {
         ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
+    this.picks = rect ? null : [];
     // sort by depth of centre (far first)
     for (const it of items) { const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
     items.sort((a, b) => b.depth - a.depth);
@@ -140,6 +152,22 @@ export class Renderer {
       // highlight
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
+      if (it.f) {
+        // armour band (v0.10) and the screen spot of each part for picking a fighter by click
+        if (this.picks) this.picks.push({ f: it.f, x: (a.x + bq.x) / 2, y: (a.y + bq.y) / 2, r: rad + Math.hypot(a.x - bq.x, a.y - bq.y) / 2, z: it.depth });
+        const ar = RENDER.armour && it.k && armourOf(it.f, it.k);
+        if (ar && rad > 1.2) {
+          const worn = ar.l.state === 'ok' ? 1 : 0.7;
+          ctx.strokeStyle = shade(ar.look[0], k * ar.look[2] * worn * (1 - injured * 0.4)); ctx.lineWidth = rad * 2 * ar.look[1];
+          if (it.k === 'head') { // a helmet: a cap over the top of the head
+            ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(a.x, a.y, rad * 1.05, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(a.x - rad * 0.25, a.y - rad * 0.55, rad * 0.22, 0, 7); ctx.fill();
+            continue;
+          }
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+          if (ar.l.mat === 'plate') { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = rad * 0.35; ctx.beginPath(); ctx.moveTo(a.x - rad * 0.25, a.y - rad * 0.25); ctx.lineTo(bq.x - rad * 0.25 + 0.01, bq.y - rad * 0.25); ctx.stroke(); }
+        }
+      }
     }
     // force arrows: contact forces between fighters, coloured by who applied them. The length
     // grows with the logarithm of the force (30 N to 30 kN all fit on screen); big ones are labelled.
@@ -192,6 +220,8 @@ export class Renderer {
         dot(d.cp, '#ff4040'); dot(d.support, '#40ff60'); dot(fi.ctrl.goal, '#4080ff'); dot(d.pelvisDes, '#ffff40');
       }
     }
+    // v0.10 render-only overlays from the page (impact effects, the selected fighter's marker)
+    if (this.overlay && !rect) this.overlay(ctx, proj);
     if (opts.label) {
       ctx.fillStyle = '#e8dcc0'; ctx.font = `${Math.max(10, h * 0.05) | 0}px monospace`;
       ctx.fillText(opts.label, rx + 6, ry + Math.max(12, h * 0.06));
@@ -207,9 +237,11 @@ export class Renderer {
     c = vscale(c, 1 / n); c.y = 0.9;
     let spread = 0;
     for (const f of alive) spread = Math.max(spread, vlen(vsub(v3(f.body.parts.pelvis.pos.x, 0.9, f.body.parts.pelvis.pos.z), c)));
+    // v0.10 zoom (view only: the simulation never reads the camera) and following one fighter
+    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9, p.z); spread = 1.5; }
     const k = Math.min(1, dt * 2);
     this.cam.target = vadd(this.cam.target, vscale(vsub(c, this.cam.target), k));
-    const wantDist = Math.max(4.5, spread * 2.4 + 3);
+    const wantDist = Math.max(4.5, spread * 2.4 + 3) * (this.zoom ?? 1);
     this.cam.dist += (wantDist - this.cam.dist) * k;
   }
 }

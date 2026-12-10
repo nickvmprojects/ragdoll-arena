@@ -559,3 +559,10 @@ Half of the falls happen with no attack at all, during approach footwork.
 - (4u, v0.9c) A shoulder-fired stock can't be aimed through the arm rig: weapons sit square to the forearm and the wrist
   clamps 30-60 degrees short. Let the grip joint turn the stock onto the aim line in the world (keep its own roll, a roll
   target pins the grip on its cone limit) and send the off hand to the aim line, not to the pose's haft.
+
+### 4v. v0.10a interface lessons (Dec 10; HANDOFF_v0.6.md v0.10a)
+- Keep UI state out of the sim: effects are driven from log events (add a `point` to the event, never a hook in the
+  physics), the camera's zoom/follow only change the view. Then replays and headless probes stay identical.
+- Kill credit needs memory: wounds that bleed out later belong to whoever opened them, so bleed sources are tagged when
+  they appear (refreshInjury adds them right after the wound's log event).
+- Blood stains need a cap and a low drop-to-stain rate; at 1 stain per drop the floor went solid red in 15 s of 8v8.

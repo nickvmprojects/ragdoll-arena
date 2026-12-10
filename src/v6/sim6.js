@@ -6,7 +6,7 @@ import { Arena, ROSTER, FallDmg, Bind } from '../sim.js';
 import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } from '../combat.js';
 import { makeHealth, MATERIALS } from '../anatomy.js';
 import { resolveHit } from '../damage.js';
-import { refreshInjury, updateInjury, legsCanStand } from '../injury.js';
+import { refreshInjury, updateInjury, legsCanStand, Injury } from '../injury.js';
 import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
@@ -84,6 +84,8 @@ export class Fighter6 {
   }
 }
 
+// v0.10: names repeat past 10 a side; a numeral keeps them apart (the log and the fighter panel go by name)
+const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
@@ -125,7 +127,7 @@ export class Arena6 {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
       const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
-      const LK = opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      const LK = opts.sideKitObjs ? opts.sideKitObjs[t] : opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
       // v0.9c rear kits (crossbows) stand XB.rearGap m behind their own line, spread along it
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
@@ -134,7 +136,7 @@ export class Arena6 {
         const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
-          name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
@@ -142,6 +144,33 @@ export class Arena6 {
       }
     }
     this.listen();
+  }
+  // v0.10 kill counts: the man who put a fighter out of the fight gets the kill (friendly fire counts, and is marked).
+  // Out from blood loss: whoever opened the most bleeding; knocked out, killed outright or yielded: the last man to
+  // wound him (within KILL.recent s), else whoever did him the most harm. Falls and fall damage credit nobody.
+  credit(f) {
+    f.credited = true;
+    const inj = f.injury, bled = inj && inj.blood < Injury.K.faintBlood && !inj.knockout;
+    let k = null;
+    if (bled) { const by = new Map(); for (const b of inj.bleeds) if (b.by) by.set(b.by, (by.get(b.by) ?? 0) + b.rate0); k = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; }
+    if (!k && f.lastWoundBy && this.time - f.lastWoundT < KILL.recent) k = f.lastWoundBy;
+    if (!k && f.harmBy) k = [...f.harmBy].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    if (!k) k = f.lastWoundBy ?? null;
+    f.killedBy = k;
+    if (!k) return;
+    const ff = k.team != null && k.team === f.team;
+    k.kills = (k.kills ?? 0) + 1; if (ff) k.ffKills = (k.ffKills ?? 0) + 1;
+    (k.victims ??= []).push(f.name);
+    this.emit({ type: 'kill', killer: k, victim: f, ff, who: k.name, text: ff ? `${k.name} has felled his own comrade ${f.name} (friendly fire).` : `${f.name} falls to ${k.name} (${k.kills} ${k.kills === 1 ? 'kill' : 'kills'}).`, cls: ff ? 'bad' : 'kill' });
+  }
+  emit(e) {
+    Arena.prototype.emit.call(this, e);
+    // who hurt whom (kill credit): real wounds only (armour alone stopping it is no wound), not falls
+    if (e.type === 'wound' && e.victim) e.victim.lastSrc = e.source === 'ground' ? null : e.attacker;
+    if (e.type === 'wound' && e.attacker && e.victim && e.source !== 'ground' && e.effects && e.effects.some((x) => !x.layer.armor)) {
+      const v = e.victim; v.lastWoundBy = e.attacker; v.lastWoundT = this.time;
+      (v.harmBy ??= new Map()).set(e.attacker, (v.harmBy.get(e.attacker) ?? 0) + (e.energy || 1));
+    }
   }
   teamName(t) { const n = TEAMS[t % TEAMS.length].name; return n[0].toUpperCase() + n.slice(1); }
   foesOf(f) { return this.fighters.filter((o) => o !== f && o.team !== f.team && !o.out); }
@@ -175,7 +204,7 @@ export class Arena6 {
             return Math.max(0, v) * Math.min(M, I / (r * r)) + 0.05;
           };
           const pA = mom(A, fa, vscale(nA, -1)), pB = mom(B, fb, nA); // each pushes into the other
-          this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA, pA, pB });
+          this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA, pA, pB, point: c.point });
         }
       }
       const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
@@ -232,7 +261,7 @@ export class Arena6 {
       if (mv && !mv.parry && (mv.phase === 'active' || mv.phase === 'windup') && speed > 2) fo.puppet.rebase('clash');
       const bk = fs.puppet.block; if (bk && !bk.met) { bk.met = true; bk.metT = this.time; }
       const feat = this.weaponFeature(O, c);
-      this.pendingBlock.set(k, { t0: this.time, fs, fo, J: impulse, speed, n: nS, sharp: ['edge', 'point'].includes(feat), active: !!(bk && bk.t > bk.T * 0.6), move: mv && !mv.parry ? mv.name : null, moveId: mv ? mv.id : null });
+      this.pendingBlock.set(k, { t0: this.time, point: c.point, fs, fo, J: impulse, speed, n: nS, sharp: ['edge', 'point'].includes(feat), active: !!(bk && bk.t > bk.T * 0.6), move: mv && !mv.parry ? mv.name : null, moveId: mv ? mv.id : null });
       return;
     }
     // shield on shield: the bodies push, unless one of them is bashing: then the shove goes through the other's board
@@ -290,7 +319,7 @@ export class Arena6 {
       sp.blocksMet = (sp.blocksMet ?? 0) + 1; sp.blockJ = (sp.blockJ ?? 0) + J;
       const lk = 'blk:' + fs.name + ':' + fo.name, show = this.time - (this.lastHit.get(lk) ?? -9) > SH.logEvery || wear;
       if (show) this.lastHit.set(lk, this.time);
-      this.emit({ type: 'block', who: fs.name, by: fo.name, J, E, speed: b.speed, vsMove: b.move, active: b.active, shield: fs.shield.kind, hidden: !show,
+      this.emit({ type: 'block', who: fs.name, by: fo.name, point: b.point, J, E, speed: b.speed, vsMove: b.move, active: b.active, shield: fs.shield.kind, hidden: !show,
         text: `${fs.name} ${b.active ? 'blocks' : 'takes'} ${fo.name}'s ${fo.weapon ? fo.weapon.def.short : 'blow'} ${b.active ? 'with' : 'on'} his ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
     }
   }
@@ -309,7 +338,7 @@ export class Arena6 {
       if (c.fa.weapon && c.fb.weapon) { const ca = Math.abs(vdot(qrot(c.fa.weapon.bodies[0].q, v3(0, 0, 1)), qrot(c.fb.weapon.bodies[0].q, v3(0, 0, 1)))); J *= 1 - REACT.oblique * ca * ca; }
       const shA = pB / (pA + pB), shB = 1 - shA; // the share of the clash each side takes
       c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
-      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, hidden: true });
+      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, point: c.point, hidden: true });
     }
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
@@ -340,11 +369,11 @@ export class Arena6 {
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
-        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, bash: !!h.bash, speed: h.speed });
+        this.emit({ type: 'blow', point: h.point, attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, bash: !!h.bash, speed: h.speed });
       }
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
-        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+        this.emit({ type: 'wound', point: h.point, source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
@@ -376,7 +405,7 @@ export class Arena6 {
     this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) { updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
+    for (const f of this.fighters) { tagBleeds(f); updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
     // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
     // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
     if (YIELD.on) for (const f of this.fighters) {
@@ -389,6 +418,7 @@ export class Arena6 {
         this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
       }
     }
+    for (const f of this.fighters) if (f.out && !f.credited) this.credit(f);
     // v0.8: a side with nobody left on his feet and fighting has lost
     // (v0.8b: with three or more sides, each beaten side gets a line; the last side with anyone up wins)
     if (this.fighters[0] && this.fighters[0].arena === this && !this.over) {
@@ -452,7 +482,20 @@ export class Arena6 {
   get time() { return this.world.time; }
 }
 // shared with v0.5: force arrows, weapon features, ground impacts, bind measurement, the log
-for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind', 'emit']) Arena6.prototype[k] = Arena.prototype[k];
+for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind']) Arena6.prototype[k] = Arena.prototype[k];
+// v0.10: new bleeding sources carry the man whose wound opened them (refreshInjury adds them right after a wound)
+export const KILL = { recent: 15 };
+function tagBleeds(f) {
+  const inj = f.injury; if (!inj) return;
+  for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
+}
+// v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
+export const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
+export function customArena(seed, sides) {
+  const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
+  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
+  return new Arena6(seed, { teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+}
 
 export const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
