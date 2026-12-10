@@ -9,12 +9,12 @@ export const SEV_COLOR = ['#e8e8e8', '#e8d050', '#f09040', '#ff5040', '#808080']
 const SEV_WORD = ['', 'bruised', 'torn', 'broken', 'missing'];
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-export function renderBody(arena, open) {
+export function renderBody(arena, open, only = null) {
   if (!arena) return '';
   let h = `<div class="legend">${SEV_COLOR.map((c, i) => `<span style="color:${c}">■ ${['unhurt', 'bruised', 'torn / cut', 'broken / ruptured', 'missing'][i]}</span>`).join('')}</div>`;
-  for (const f of arena.fighters) {
+  for (const f of only ? [only] : arena.fighters) {
     if (!f.health) continue;
-    const st = f.dead ? ' (dead)' : f.out ? ' (unconscious)' : f.down ? ' (down)' : '';
+    const st = (f.kills ? ` ⚔${f.kills}` : '') + (f.dead ? ' (dead)' : f.out ? ' (unconscious)' : f.down ? ' (down)' : '');
     h += `<div class="who" style="color:${f.color}">${esc(f.name)}${st}</div>`;
     const inj = f.injury;
     if (inj) h += `<div class="lay">blood ${Math.round(inj.blood * 100)}%${inj.bleedRate > 0.0005 ? ' (bleeding)' : ''} · strength ${Math.round((inj.global ?? 1) * 100)}%</div>`;

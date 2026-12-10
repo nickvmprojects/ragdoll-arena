@@ -1,22 +1,34 @@
 // v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
-// URL options: ?scenario=duel&seed=7&debug=1
+// URL options: ?scenario=duel&seed=7&debug=1 ; v0.10: ?scenario=custom&sides=8:mixedX,8:sword+round
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
-import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6 } from './sim6.js';
+// v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
+// (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
+// the simulation never reads the camera, the zoom, the selection or the effects.
+import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } from './sim6.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
 import { refreshInjury } from '../injury.js';
+import { v3 } from '../math.js';
 
 const params = new URLSearchParams(location.search);
-const canvas = document.getElementById('view');
-const logEl = document.getElementById('log');
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
+const logEl = $('log');
 const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
+renderer.zoom = 1;
 
 let scenario = params.get('scenario') || '8v8x'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
+
+// ---- custom battles (scenario setter) ----
+const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
+let sides = parseSides(params.get('sides'));
+if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
   const c = renderer.cam;
@@ -25,40 +37,151 @@ function setCam(name) {
   else if (name === 'top') { c.yaw = 0.3; c.pitch = 1.2; }
 }
 
+// ---- the log: serious events only by default; one fighter's lines when one is picked; stops scrolling while read ----
+let logMode = 'serious', sel = null, reading = false, nameRe = null, nameCol = null, byName = new Map();
+// a serious wound reaches the muscle or deeper (a cut or tear there, a broken bone, a ruptured organ, a lost limb)
+const DEEP = ['muscle', 'bone', 'organ'];
+const seriousFx = (x) => !x.layer.armor && (['fracture', 'cutbone', 'tearOrgan'].includes(x.effect) || (['tear', 'through'].includes(x.effect) && DEEP.includes(x.layer.mat)));
+function serious(e) {
+  if (['kill', 'victory', 'beaten'].includes(e.type)) return true;
+  if (e.cls === 'bad' || e.cls === 'warn' || e.cls === 'kill') return true;
+  if (e.type === 'wound') return (e.effects || []).some(seriousFx) || !!e.severed;
+  return false;
+}
+function involves(e, f) {
+  if (!f) return true;
+  if (e.attacker === f || e.victim === f || e.killer === f || e.who === f.name || e.by === f.name || e.a === f.name || e.b === f.name) return true;
+  return !!e.text && new RegExp(`\\b${f.name}\\b`).test(e.text);
+}
+const shown = (e) => !e.hidden && (e.cls === 'sys' && e.t == null ? true : (logMode === 'all' || serious(e))) && involves(e, sel);
+function lineEl(text, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'l ' + cls;
+  // fighters' names in their own colours (the force-arrow colours), the rest of the line as before
+  let last = 0;
+  if (nameRe) for (const m of text.matchAll(nameRe)) {
+    if (m.index > last) d.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const sp = document.createElement('span'); sp.textContent = m[0]; sp.style.color = nameCol.get(m[1]); sp.style.fontWeight = '600';
+    d.appendChild(sp); last = m.index + m[0].length;
+  }
+  if (last < text.length) d.appendChild(document.createTextNode(text.slice(last)));
+  return d;
+}
+const evText = (e) => e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`;
+const stamp = (e) => (e.t != null ? e.t.toFixed(1).padStart(5) + ' ' : '');
+function addLog(text, cls = '') { logEl.appendChild(lineEl(text, cls)); trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
+function trimLog() { while (logEl.childElementCount > 400) logEl.firstChild.remove(); }
+function rebuildLog() {
+  logEl.innerHTML = '';
+  const out = [];
+  for (let i = arena.log.length - 1; i >= 0 && out.length < 300; i--) { const e = arena.log[i]; if (shown(e)) out.push(e); }
+  for (const e of out.reverse()) logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || ''));
+  logEl.scrollTop = logEl.scrollHeight;
+  $('lmode').textContent = logMode === 'serious' ? 'serious only' : 'everything';
+  $('lwho').innerHTML = sel ? `only <b style="color:${sel.forceColor || sel.color}">${sel.name}</b> <button id="lclr">✕</button>` : '';
+  if (sel) $('lclr').onclick = () => select(null);
+}
+$('lmode').onclick = () => { logMode = logMode === 'serious' ? 'all' : 'serious'; rebuildLog(); };
+// reading: the pointer is over the log, or it has been scrolled up from the bottom (phones have no hover)
+logEl.addEventListener('mouseenter', () => { reading = true; $('lpaused').textContent = 'paused while reading'; });
+logEl.addEventListener('mouseleave', () => { reading = logEl.scrollTop + logEl.clientHeight < logEl.scrollHeight - 40; $('lpaused').textContent = reading ? 'scrolled up' : ''; });
+logEl.addEventListener('scroll', () => { const up = logEl.scrollTop + logEl.clientHeight < logEl.scrollHeight - 40; if (!logEl.matches(':hover')) { reading = up; $('lpaused').textContent = up ? 'scrolled up' : ''; } });
+
 function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
-  window.__arena = arena; // for automated checks
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
+    : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
-  document.getElementById('frc').classList.toggle('off', !renderer.showForces);
+  $('frc').classList.toggle('off', !renderer.showForces);
   perf.t0 = 0; perf.real = 0; perf.sim = 0;
   lastLogLen = 0; logEl.innerHTML = '';
-  document.getElementById('seed').textContent = `seed ${seed}`;
-  addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
-  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`, 'sys');
-}
-function addLog(text, cls = '') {
-  const d = document.createElement('div');
-  d.className = 'l ' + cls;
-  // fighters' names in their own colours (the force-arrow colours), the rest of the line as before
-  const names = arena ? arena.fighters.map((f) => [f.name, f.forceColor || f.color]) : [];
-  const re = names.length ? new RegExp(`\\b(${names.map((n) => n[0]).join('|')})('s)?\\b`, 'g') : null;
-  let last = 0;
-  if (re) for (const m of text.matchAll(re)) {
-    if (m.index > last) d.appendChild(document.createTextNode(text.slice(last, m.index)));
-    const sp = document.createElement('span'); sp.textContent = m[0]; sp.style.color = names.find((n) => n[0] === m[1])[1]; sp.style.fontWeight = '600';
-    d.appendChild(sp); last = m.index + m[0].length;
-  }
-  if (last < text.length) d.appendChild(document.createTextNode(text.slice(last)));
-  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+  const names = [...arena.fighters].sort((a, b) => b.name.length - a.name.length);
+  nameRe = names.length ? new RegExp(`\\b(${names.map((f) => f.name).join('|')})('s)?(?![\\w])`, 'g') : null;
+  nameCol = new Map(arena.fighters.map((f) => [f.name, f.forceColor || f.color]));
+  byName = new Map(arena.fighters.map((f) => [f.name, f]));
+  fx.length = 0; decals.length = 0; select(null);
+  $('seed').textContent = `seed ${seed}`;
+  const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
+  head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
+  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
+  else head(`${arena.fighters.length} fighters. Tap one to see his body and his own log.`);
+  rebuildLog(); lastLogLen = arena.log.length;
 }
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
 }
+
+// ---- impact effects (view only, from the log): sparks for blows and clashes, blood for wounds, chips off shields,
+// dust when a man goes down; the amount and size grow with the force (log scale) ----
+const fx = [], decals = [];
+const FXMAX = 700;
+let rnd = 12345; const rand = () => ((rnd = (rnd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); // (not the sim's RNG)
+function burst(p, n, col, sp, up, life, size, kind) {
+  if (!p) return;
+  for (let i = 0; i < n && fx.length < FXMAX; i++) {
+    const a = rand() * 6.283, b = (rand() - 0.3) * 1.6, s = sp * (0.4 + rand() * 0.8);
+    fx.push({ p: { x: p.x, y: p.y, z: p.z }, v: { x: Math.cos(a) * Math.cos(b) * s, y: Math.sin(b) * s + up, z: Math.sin(a) * Math.cos(b) * s }, t: 0, life: life * (0.6 + rand() * 0.8), col, size, kind });
+  }
+}
+const flash = (p, r, col) => p && fx.length < FXMAX && fx.push({ p, v: null, t: 0, life: 0.16, col, size: r, kind: 'flash' });
+const lg = (x) => Math.log10(1 + Math.max(0, x));
+function effectsFor(e) {
+  if (e.type === 'blow' && e.point && (e.weapon || e.bash || e.Jr > 8)) {
+    const k = lg(e.Jr); // ~0.5 light to ~1.7 crushing
+    flash(e.point, 0.03 + 0.06 * k, e.tier === 'down' ? '#ffd070' : '#fff4d8');
+    burst(e.point, Math.round(2 + 7 * k), '#ffe9a8', 1.5 + 2 * k, 0.5, 0.25, 1.2, 'spark');
+  } else if (e.type === 'clashJ' && e.point) {
+    const k = lg(e.J * e.speed / 4);
+    flash(e.point, 0.02 + 0.04 * k, '#fff0b0'); burst(e.point, Math.round(3 + 9 * k), '#ffd060', 2 + 3 * k, 0.8, 0.3, 1.1, 'spark');
+  } else if (e.type === 'block' && e.point && e.speed > 1.5) {
+    const k = lg(e.J);
+    burst(e.point, Math.round(2 + 6 * k), '#a07848', 1 + 1.5 * k, 1, 0.5, 1.6, 'chip');
+  } else if (e.type === 'wound' && e.point && e.source !== 'ground') {
+    const flesh = (e.effects || []).some((x) => !x.layer.armor && ['tear', 'cut', 'cutbone', 'through', 'tearOrgan', 'fracture'].includes(x.effect)) || e.severed;
+    if (flesh) { const k = lg((e.energy || 10) / 5); burst(e.point, Math.round(3 + 10 * k + (e.severed ? 12 : 0)), '#b0101a', 1 + 1.2 * k, 0.6, 1.2, 1.8, 'blood'); }
+  } else if (e.type === 'fall') {
+    const f = byName.get(e.who), p = f && f.body.parts.pelvis.pos;
+    if (p) burst({ x: p.x, y: 0.05, z: p.z }, 10, '#8a7a64', 1.0, 0.3, 0.6, 3, 'dust');
+  }
+}
+function stepFx(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const q = fx[i]; q.t += dt;
+    if (q.v) {
+      if (q.kind === 'dust') { q.v.x *= 0.92; q.v.z *= 0.92; q.v.y = 0.15; } else q.v.y -= 9.8 * dt;
+      q.p.x += q.v.x * dt; q.p.y += q.v.y * dt; q.p.z += q.v.z * dt;
+      if (q.p.y < 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
+    }
+    if (q.t >= q.life) fx.splice(i, 1);
+  }
+}
+renderer.underlay = (ctx, proj) => {
+  ctx.fillStyle = 'rgba(80,8,12,0.45)';
+  for (const d of decals) { const s = proj(v3(d.x, 0, d.z)); if (!s) continue; const r = d.r * s.s; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.45, 0, 0, 7); ctx.fill(); }
+};
+renderer.overlay = (ctx, proj) => {
+  for (const q of fx) {
+    const s = proj(q.p); if (!s) continue;
+    const a = 1 - q.t / q.life;
+    ctx.globalAlpha = Math.max(0, a);
+    if (q.kind === 'flash') { const r = q.size * s.s * (0.6 + 0.8 * q.t / q.life); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill(); continue; }
+    if (q.kind === 'spark') { const e = proj({ x: q.p.x - q.v.x * 0.02, y: q.p.y - q.v.y * 0.02, z: q.p.z - q.v.z * 0.02 }); if (!e) continue; ctx.strokeStyle = q.col; ctx.lineWidth = q.size; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(s.x, s.y); ctx.stroke(); continue; }
+    ctx.globalAlpha = Math.max(0, a) * (q.kind === 'dust' ? 0.35 : 0.9);
+    ctx.fillStyle = q.col; const r = Math.max(1, q.size * s.s * (q.kind === 'dust' ? 0.06 * (1 + 2 * q.t) : 0.006)); ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // the picked fighter: a ring at his feet and his name over his head
+  if (sel) {
+    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
+    if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
+    if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
+  }
+};
 
 // visual checks of wounds: break=WHO:PART@T breaks that part's bones at time T (sheet mode only)
 let broke = false;
@@ -99,38 +222,127 @@ function sheet(times) {
   window.SHEET_DONE = true;
 }
 
-// camera drag (touch + mouse)
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
-window.addEventListener('pointerup', () => { drag = null; });
+// ---- camera: drag to turn, wheel / pinch / buttons to zoom, tap a fighter to pick him ----
+const ptrs = new Map();
+let drag = null, pinch = null;
+const setZoom = (z) => { renderer.zoom = Math.max(0.2, Math.min(4, z)); };
+canvas.addEventListener('pointerdown', (e) => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: renderer.zoom }; drag = null; }
+  else drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+});
+window.addEventListener('pointerup', (e) => {
+  if (drag && ptrs.size === 1 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6 && e.target === canvas) pick(e);
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; drag = null;
+});
+window.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = null; drag = null; });
 window.addEventListener('pointermove', (e) => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; setZoom(pinch.z * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))); return; }
   if (!drag) return;
   renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
   renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
-  drag = { x: e.clientX, y: e.clientY };
+  drag.x = e.clientX; drag.y = e.clientY;
 });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(renderer.zoom * Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+$('zoomIn').onclick = () => setZoom(renderer.zoom / 1.3);
+$('zoomOut').onclick = () => setZoom(renderer.zoom * 1.3);
+function pick(e) {
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
+  let best = null;
+  for (const p of renderer.picks || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r + 8 && (!best || p.z < best.z)) best = p; }
+  select(best ? best.f : null, !!best);
+}
+function select(f, show = false) {
+  sel = f; renderer.followF = f && following ? f : null;
+  if (!arena) return;
+  rebuildLog();
+  if (show) setTab('fighter'); else if (!f && tab === 'fighter') setTab('log'); else if (tab === 'fighter') drawFighter();
+}
+let following = true;
 
-document.getElementById('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
-document.getElementById('replay').onclick = () => start(seed);
-document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
-document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
-document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
-document.getElementById('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
-// log / body-integrity tabs
-const bodyEl = document.getElementById('body');
+$('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
+$('replay').onclick = () => start(seed);
+$('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
+$('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
+$('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+$('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
+
+// ---- tabs: log, the picked fighter, every body, kills ----
+const bodyEl = $('body'), fEl = $('fighter'), kEl = $('kills');
 let tab = 'log', bodyT = 0;
 const openParts = new Set(); // "fighter:part" rows showing their layers
-bodyEl.addEventListener('click', (e) => { const r = e.target.closest('[data-k]'); if (!r) return; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); bodyEl.innerHTML = renderBody(arena, openParts); });
-function setTab(t) {
-  tab = t; logEl.style.display = t === 'log' ? 'block' : 'none'; bodyEl.style.display = t === 'body' ? 'block' : 'none';
-  document.getElementById('tabLog').className = t === 'log' ? 'on' : ''; document.getElementById('tabBody').className = t === 'body' ? 'on' : '';
-  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+const toggleRow = (e) => { const r = e.target.closest('[data-k]'); if (!r) return false; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); return true; };
+bodyEl.addEventListener('click', (e) => { if (toggleRow(e)) bodyEl.innerHTML = renderBody(arena, openParts); });
+fEl.addEventListener('click', (e) => {
+  if (e.target.id === 'ffollow') { following = !following; renderer.followF = following ? sel : null; return drawFighter(); }
+  if (e.target.id === 'fclose') return select(null);
+  if (toggleRow(e)) drawFighter();
+});
+kEl.addEventListener('click', (e) => { const r = e.target.closest('[data-f]'); if (r) select(byName.get(r.dataset.f), true); });
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function drawFighter() {
+  if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
+  const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
+  let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
+  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
+  h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
+  fEl.innerHTML = h;
+  const lg = fEl.querySelector('.flog');
+  const mine = []; for (let i = arena.log.length - 1; i >= 0 && mine.length < 40; i--) { const e = arena.log[i]; if (!e.hidden && e.t != null && involves(e, f) && (logMode === 'all' || serious(e) || e.type === 'wound' || e.type === 'parry' || e.type === 'block')) mine.push(e); }
+  for (const e of mine) lg.appendChild(lineEl(stamp(e) + evText(e), e.cls || ''));
 }
-document.getElementById('tabLog').onclick = () => setTab('log');
-document.getElementById('tabBody').onclick = () => setTab('body');
-const scnSel = document.getElementById('scn');
+function drawKills() {
+  const fs = arena.fighters.filter((f) => f.kills).sort((a, b) => b.kills - a.kills);
+  kEl.innerHTML = fs.length ? fs.map((f) => `<div class="bp" data-f="${esc(f.name)}"><b style="color:${f.forceColor || f.color}">${esc(f.name)}</b> ${f.kills}${f.ffKills ? ` (${f.ffKills} friendly)` : ''}${f.out ? ' †' : ''} <span class="sys">${esc(f.victims.join(', '))}</span></div>`).join('') : '<div class="sys">No one has fallen yet.</div>';
+}
+function setTab(t) {
+  tab = t;
+  for (const [k, el] of [['log', logEl], ['fighter', fEl], ['body', bodyEl], ['kills', kEl]]) el.style.display = t === k ? 'block' : 'none';
+  $('logbar').style.display = t === 'log' ? 'flex' : 'none';
+  for (const [k, id] of [['log', 'tabLog'], ['fighter', 'tabFighter'], ['body', 'tabBody'], ['kills', 'tabKills']]) $(id).className = t === k ? 'on' : '';
+  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+  if (t === 'fighter') drawFighter();
+  if (t === 'kills') drawKills();
+  if (t === 'log') logEl.scrollTop = logEl.scrollHeight;
+}
+$('tabLog').onclick = () => setTab('log');
+$('tabFighter').onclick = () => setTab('fighter');
+$('tabBody').onclick = () => setTab('body');
+$('tabKills').onclick = () => setTab('kills');
+
+// ---- scenario menu and the battle setter ----
+const scnSel = $('scn');
+scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
-scnSel.onchange = () => { scenario = scnSel.value; start(); };
+scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
+const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
+const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
+function syncUrl() {
+  const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
+  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
+  try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
+}
+function sideRows() {
+  const n = +$('sN').value, el = $('sSides');
+  while (sides.length < n) sides.push({ ...sides[sides.length - 1] });
+  el.innerHTML = '';
+  for (let t = 0; t < n; t++) {
+    const s = sides[t], T = TEAMS[t];
+    el.insertAdjacentHTML('beforeend', `<div class="side" style="border-color:${T.colors[0]}"><div style="color:${T.colors[0]}">${T.name[0].toUpperCase() + T.name.slice(1)}</div>
+      <div class="row">fighters <input type="number" min="1" max="50" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select></div></div>`);
+  }
+  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(50, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
+  note();
+}
+function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+$('sN').onchange = sideRows;
+$('setupBtn').onclick = openSetup;
+$('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));
@@ -145,19 +357,24 @@ if (params.get('sheet')) {
       let n = 0;
       while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
       if (n >= 40) acc = 0;
+      stepFx(dt * speed);
     }
+    let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
-      if (e.hidden) continue;
-      addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
+      effectsFor(e);
+      if (!shown(e)) continue;
+      logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || '')); added = true;
     }
+    if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
     renderer.follow(arena, dt);
     renderer.draw(arena);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
     if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }
-    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
-    bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
+    $('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
+    bodyT += dt;
+    if (bodyT > 0.4) { bodyT = 0; if (tab === 'body') bodyEl.innerHTML = renderBody(arena, openParts); else if (tab === 'fighter') drawFighter(); else if (tab === 'kills') drawKills(); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

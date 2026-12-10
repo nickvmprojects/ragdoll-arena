@@ -352,3 +352,49 @@ Target: 100 fighters in real time in the browser (now 50v50 runs ~0.3x). In this
 2. Sleep idle bodies and settled corpses (already frozen dead in v0.8b; extend to waiting men in the rear).
 3. Only if 100+ still struggles: move the physics to Rapier WASM in a Web Worker.
 Not GPU physics.
+
+## v0.10a interface release (Dec 10, Nick: "go ahead" on the agreed UI bundle). Live "Ragdoll Arena v0.10a"
+Branch `claude/project-thread-3lelxe`, stacked on PR 16. Everything here is view only except the kill bookkeeping
+(which only reads wounds): the simulation never reads the camera, zoom, selection or effects.
+- **Battle setter** (`setup…` button, or the menu's "custom"): 2-3 sides, 1-50 fighters each, a kit per side: a line
+  mix (`LINE_MIXES`: every weapon, every weapon + 2 crossbows, shields mix, sword and mace) or any single `KITS` key.
+  `customArena(seed, sides)` in sim6 picks gap/space and the 120 Hz crowd step past 18 fighters. URL:
+  `?scenario=custom&sides=8:mixedX,8:sword+round` (the page writes it back so a setup can be bookmarked).
+  Names repeat past 10 a side, so they now get numerals ("Urist II").
+- **Kill counts** (`Arena6.credit`, `KILL.recent` 15 s): when a man goes out, the kill goes to whoever opened the most
+  bleeding (blood-loss outs; each bleed source is tagged with the wound that opened it, `tagBleeds`), else the last man
+  to really wound him within 15 s, else whoever did him the most harm. Falls credit nobody. Friendly fire counts and is
+  marked (`ffKills`, a red log line). `f.kills`, `f.victims`, `f.killedBy`; log type `kill`. Probe `tools/v10_kills.mjs`.
+- **Log**: serious events only by default (falls, disarms, kills, outs, and wounds reaching muscle or deeper); "everything"
+  toggle; stops scrolling while the pointer is over it or it is scrolled up; time stamps; filter to the picked fighter.
+- **Pick a fighter**: tap/click him (renderer keeps screen spots, `renderer.picks`): ring at his feet, the camera
+  follows him (toggle), the "fighter" tab shows his body integrity beside his own log; "kills" tab is a table.
+- **Zoom**: wheel, pinch, ＋/－ (`renderer.zoom` multiplies the follow distance).
+- **Impact effects** (main6 `effectsFor`, from log events that now carry `point`): sparks + flash for blows (size and
+  count ~ log of the reaction impulse), sparks for clashes, wood chips for blocks, blood for deep wounds (drops leave
+  up to 250 small stains), dust for falls. 700 particles max.
+- **Armour look** (render `ARMOUR_LOOK`): the outermost armour layer draws as a band down the limb (steel, mail grey,
+  leather brown; padding is livery, no band), helmets as a cap; darker once cut or dented. Team colour stays at the edges.
+- Check: `node tools/v10_ui.mjs /tmp/ui "scenario=8v8x&seed=3" 15` (screenshots, picks a fighter, zooms, runs a custom 4v4v4).
+
+## v0.10b performance pass (Dec 10). Live "Ragdoll Arena v0.10b"
+Nick approved (Dec 8) LOD by engagement + sleeping; measured first: in a one-line 50v50 every fighter is within 3.5 m of a
+foe 5 s after contact, so LOD by engagement alone saves almost nothing. Nick picked (Dec 10 card) **ranks with waiting
+reserves** over Rapier-in-a-worker or leaving 100 in slow motion.
+- **Calm LOD** (`sim6 LOD`, `puppet setCalm/animateCalm/calmWake`): a standing fighter with no standing foe within
+  `calmD` 4.5 m (checked every 0.1 s), not hit for 1.5 s, meter > 0.85, not in a move/block/bash/aim/span/switch/cover,
+  is animated whole: every part, his weapon and shield become kinematic and follow the rig (weapon/shield keep the
+  offset to their hand they had on entry). His brain and rig run every 4th step (`LOD.slow`). A foe within `wakeD` 3.5 m,
+  any hit (settleHits) or any move hands him back to the muscles with his current velocities. Physics: groups that are
+  all kinematic skip each other in the broadphase; a calm body passes through his own side (`b.calm`, `b.team`; else a
+  calm lance shoved the man in front like a wall). Decided from the sim only: same fight at any zoom. Env `LOD`.
+- **Ranks and reserves** (`opts.ranks`, brain6 `RANKS`, `Arena6.reserves`): the front kits fill rank 0 then rank 1
+  2.2 m behind...; crossbows behind all. Reserves (`f.reserve`) stand `RANKS.hold` 3.2 m x rank behind the nearest man of
+  their fighting line, facing the foe, and are released when their side's standing line is short of the first rank's
+  size (lowest rank first) or a foe comes within 3 m. Setup has a ranks select (auto = one rank per 13 men per side);
+  URL `&ranks=4`. Scenarios: `50v50` (4 ranks), `50v50line` (old single line), `30v30x` (3 ranks, mixedX).
+- Numbers (Chromium in the cloud container, `tools/v10_speed.mjs`): 50v50 one line ~0.15x; 50v50 in 3 ranks ~0.4x;
+  in 4 ranks ~0.45-0.55x once fighting (0.9x while closing); 30v30x ~0.4x (16 crossbowmen spend most of their time
+  aiming/spanning, awake); 10v10v10 real time. Ceiling: ~25 fighters actually fighting at once run in real time here.
+- Not done: Rapier worker (Nick chose against it for now); crowd solver trims (iterations, puppet at 60 Hz) untested.
+- Probes: `tools/v10_lod.mjs SCN SECS SEED` (CPU per 5 s, calm %, glitches), `tools/v10_speed.mjs QUERY SECS` (browser).

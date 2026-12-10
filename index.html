@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.9c</title>
-<meta name="claude:search" content="A physics sandbox where two active-ragdoll fighters, one with a sword and one with a flanged mace, duel: their muscles follow authored attacks, parries and footwork, and every blow lands as a real impact. Watch the bout from a 3D view with a combat log, wound tinting and a body-integrity panel. Similar to physics-based fighting games and medieval combat simulators.">
+<title>Ragdoll Arena v0.10b</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords and crossbows fight duels and group battles of up to 150, every blow landing as a real impact. Set up the sides and kits, zoom in, tap a fighter to see his wounds layer by layer and his own combat log, and follow kill counts. Similar to physics-based fighting games, medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -14,7 +14,7 @@
   #bar { flex-wrap: wrap; }
   #bar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
   #bar span { font-size: 12px; opacity: 0.8; }
-  #log { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
+  #log { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; }
   #tabs { display: flex; background: #1f1c18; border-bottom: 1px solid #3a332a; }
   #bar button.off { opacity: 0.45; }
   #tabs button { flex: 1; background: none; color: #8a8070; border: 0; padding: 6px; font: inherit; }
@@ -23,18 +23,45 @@
   .who { margin: 8px 0 2px; font-weight: bold; } .who:first-child { margin-top: 0; }
   .bp { cursor: pointer; } .lay { margin-left: 14px; font-size: 12px; }
   .legend span { margin-right: 8px; font-size: 11px; }
+  #view { cursor: grab; }
+  #logbar { display: flex; gap: 6px; align-items: center; padding: 3px 8px; background: #0c0b0d; border-bottom: 1px solid #2a251e; font-size: 12px; }
+  #logbar button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 8px; font: inherit; }
+  #logbar .off { opacity: 0.5; } #logbar #lpaused { color: #f0c060; margin-left: auto; }
+  #pane { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #fighter, #kills { flex: 1; overflow-y: auto; padding: 6px 8px; font-size: 13px; line-height: 1.35; background: #000; display: none; }
+  #fighter .fcols { display: flex; flex-wrap: wrap; gap: 4px 14px; } #fighter .fcols > div { flex: 1; min-width: 250px; }
+  #fighter .flog { font-size: 12px; }
+  #fighter button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 8px; font: inherit; margin-right: 6px; }
+  #setup { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 5; }
+  #setup .box { background: #1f1c18; border: 1px solid #4a4134; border-radius: 6px; padding: 12px; width: min(440px, 94vw); max-height: 90vh; overflow-y: auto; }
+  #setup .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+  #setup select, #setup input, #setup button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 5px; font: inherit; }
+  #setup input { width: 4em; } #setup .side { border-left: 3px solid #555; padding-left: 8px; margin: 8px 0; }
+  #setup .note { font-size: 12px; opacity: 0.75; }
+  .kill { color: #ff8a70; font-weight: 600; }
   .l { margin: 1px 0; } .sys { color: #8a8070; } .hit { color: #e0e0e0; } .bad { color: #ff6a5a; } .warn { color: #f0c060; } .good { color: #8fd07f; }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.9c</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.10b</span>
 </div>
-<div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabBody">body integrity</button></div>
+<div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
+<div id="pane">
+<div id="logbar"><button id="lmode">serious only</button><span id="lwho"></span><span id="lpaused"></span></div>
 <div id="log"></div>
+<div id="fighter"></div>
 <div id="body"></div>
+<div id="kills"></div>
+</div>
+<div id="setup"><div class="box">
+  <b>Set up a battle</b>
+  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
+  <div id="sSides"></div>
+  <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
+</div></div>
 <script>
 (() => {
 'use strict';
@@ -524,13 +551,18 @@ class World {
     for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
     const gs = [...idx.keys()];
     const pairs = [];
-    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
+    // v0.10: a group whose bodies are all animated (a calm fighter, a frozen body) never meets another such group
+    const allKin = new Set(); for (const [g, l] of idx) if (l.every((i) => bodies[i].invMass === 0)) allKin.add(g);
+    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (!(allKin.has(gs[a]) && allKin.has(gs[c])) && near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
     pairs.sort((x, y) => x - y); // the order the full double loop had
     for (const pk of pairs) {
       const i = Math.floor(pk / 4096), k = pk % 4096;
       { const A = bodies[i], B = bodies[k];
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
+        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
+        // moment after he wakes (ghostT): waking inside an ally pushed them apart at > 40 m/s
+        if ((A.calm || B.calm || A.ghostT > this.time || B.ghostT > this.time) && A.team != null && A.team === B.team) continue;
         // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
         if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
@@ -4539,7 +4571,17 @@ function mix(h1, h2, t) {
   const c = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
   return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
 }
-const RENDER = { damageTint: true };
+const RENDER = { damageTint: true, armour: true };
+// v0.10 armour look: the outermost armour layer of each part draws as a band down the middle of the limb (the fighter's
+// own colour stays at the edges, so sides still read). Padding is worn in livery colours: no band. Cut or dented
+// armour darkens. Cached per fighter (armour sets never change, only layer states).
+const ARMOUR_LOOK = { plate: ['#b4bac4', 0.66, 1.1], mail: ['#7d848e', 0.7, 1.0], leather: ['#6e4a2c', 0.7, 0.95] };
+function armourOf(f, k) {
+  const c = (f._arm ??= {});
+  if (k in c) return c[k];
+  const p = f.health && f.health.parts[k], l = p && p.layers[0];
+  return (c[k] = l && l.armor && ARMOUR_LOOK[l.mat] ? { l, look: ARMOUR_LOOK[l.mat] } : null);
+}
 
 class Camera {
   constructor() {
@@ -4605,6 +4647,7 @@ class Renderer {
         ctx.stroke();
       }
     }
+    if (this.underlay && !rect) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
@@ -4612,7 +4655,7 @@ class Renderer {
         let color = fighter.color;
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
         if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
-        items.push({ b, color, f: fighter });
+        items.push({ b, color, f: fighter, k });
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
@@ -4630,6 +4673,7 @@ class Renderer {
         ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
+    this.picks = rect ? null : [];
     // sort by depth of centre (far first)
     for (const it of items) { const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
     items.sort((a, b) => b.depth - a.depth);
@@ -4668,6 +4712,22 @@ class Renderer {
       // highlight
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
+      if (it.f) {
+        // armour band (v0.10) and the screen spot of each part for picking a fighter by click
+        if (this.picks) this.picks.push({ f: it.f, x: (a.x + bq.x) / 2, y: (a.y + bq.y) / 2, r: rad + Math.hypot(a.x - bq.x, a.y - bq.y) / 2, z: it.depth });
+        const ar = RENDER.armour && it.k && armourOf(it.f, it.k);
+        if (ar && rad > 1.2) {
+          const worn = ar.l.state === 'ok' ? 1 : 0.7;
+          ctx.strokeStyle = shade(ar.look[0], k * ar.look[2] * worn * (1 - injured * 0.4)); ctx.lineWidth = rad * 2 * ar.look[1];
+          if (it.k === 'head') { // a helmet: a cap over the top of the head
+            ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(a.x, a.y, rad * 1.05, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(a.x - rad * 0.25, a.y - rad * 0.55, rad * 0.22, 0, 7); ctx.fill();
+            continue;
+          }
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+          if (ar.l.mat === 'plate') { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = rad * 0.35; ctx.beginPath(); ctx.moveTo(a.x - rad * 0.25, a.y - rad * 0.25); ctx.lineTo(bq.x - rad * 0.25 + 0.01, bq.y - rad * 0.25); ctx.stroke(); }
+        }
+      }
     }
     // force arrows: contact forces between fighters, coloured by who applied them. The length
     // grows with the logarithm of the force (30 N to 30 kN all fit on screen); big ones are labelled.
@@ -4720,6 +4780,8 @@ class Renderer {
         dot(d.cp, '#ff4040'); dot(d.support, '#40ff60'); dot(fi.ctrl.goal, '#4080ff'); dot(d.pelvisDes, '#ffff40');
       }
     }
+    // v0.10 render-only overlays from the page (impact effects, the selected fighter's marker)
+    if (this.overlay && !rect) this.overlay(ctx, proj);
     if (opts.label) {
       ctx.fillStyle = '#e8dcc0'; ctx.font = `${Math.max(10, h * 0.05) | 0}px monospace`;
       ctx.fillText(opts.label, rx + 6, ry + Math.max(12, h * 0.06));
@@ -4735,9 +4797,11 @@ class Renderer {
     c = vscale(c, 1 / n); c.y = 0.9;
     let spread = 0;
     for (const f of alive) spread = Math.max(spread, vlen(vsub(v3(f.body.parts.pelvis.pos.x, 0.9, f.body.parts.pelvis.pos.z), c)));
+    // v0.10 zoom (view only: the simulation never reads the camera) and following one fighter
+    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9, p.z); spread = 1.5; }
     const k = Math.min(1, dt * 2);
     this.cam.target = vadd(this.cam.target, vscale(vsub(c, this.cam.target), k));
-    const wantDist = Math.max(4.5, spread * 2.4 + 3);
+    const wantDist = Math.max(4.5, spread * 2.4 + 3) * (this.zoom ?? 1);
     this.cam.dist += (wantDist - this.cam.dist) * k;
   }
 }
@@ -4758,12 +4822,12 @@ const SEV_COLOR = ['#e8e8e8', '#e8d050', '#f09040', '#ff5040', '#808080'];
 const SEV_WORD = ['', 'bruised', 'torn', 'broken', 'missing'];
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
-function renderBody(arena, open) {
+function renderBody(arena, open, only = null) {
   if (!arena) return '';
   let h = `<div class="legend">${SEV_COLOR.map((c, i) => `<span style="color:${c}">■ ${['unhurt', 'bruised', 'torn / cut', 'broken / ruptured', 'missing'][i]}</span>`).join('')}</div>`;
-  for (const f of arena.fighters) {
+  for (const f of only ? [only] : arena.fighters) {
     if (!f.health) continue;
-    const st = f.dead ? ' (dead)' : f.out ? ' (unconscious)' : f.down ? ' (down)' : '';
+    const st = (f.kills ? ` ⚔${f.kills}` : '') + (f.dead ? ' (dead)' : f.out ? ' (unconscious)' : f.down ? ' (down)' : '');
     h += `<div class="who" style="color:${f.color}">${esc(f.name)}${st}</div>`;
     const inj = f.injury;
     if (inj) h += `<div class="lay">blood ${Math.round(inj.blood * 100)}%${inj.bleedRate > 0.0005 ? ' (bleeding)' : ''} · strength ${Math.round((inj.global ?? 1) * 100)}%</div>`;
@@ -5444,6 +5508,10 @@ function pickTarget(opp, m, kind, rng) {
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
+// v0.10 ranks and reserves: rear ranks stand gap m apart and wait behind their line (brain6 reserve) until a foe comes
+// within near m, or their side's fighting line is short of its first rank's size (released every `every` s, nearest
+// to the fight first). Waiting men are calm (LOD), so a deep army costs about what its front rank costs.
+const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 3.2 };
 const B6 = {
   altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
@@ -5487,6 +5555,7 @@ class Brain6 {
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
     // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
+    if (f.reserve && this.reserve()) return;
     this.group();
     const v0 = f.puppet.wantV;
     if (this.shoot()) return;
@@ -5561,6 +5630,25 @@ class Brain6 {
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
+  }
+  // ---------------------------------------------------------------- v0.10 reserves
+  // a man in a rear rank waits RANKS.hold m behind the nearest man of his fighting line (on the side away from the
+  // nearest foe), facing the enemy, until he is released (sim6 reserves) or a foe comes within RANKS.near m
+  reserve() {
+    const f = this.f, A = f.arena, pp = f.puppet, me = vflat(f.body.parts.pelvis.pos);
+    if (f.down) return false;
+    let foe = null, fd = 1e9;
+    for (const o of A.foesOf(f)) { if (o.down) continue; const d = vlen(vsub(vflat(o.body.parts.pelvis.pos), me)); if (d < fd) { fd = d; foe = o; } }
+    if (!foe || fd < RANKS.near) { f.reserve = false; return false; }
+    let lead = null, ld = 1e9;
+    for (const a of A.alliesOf(f)) { if (a.reserve || a.rear || a.down) continue; const d = vlen(vsub(vflat(a.body.parts.pelvis.pos), me)); if (d < ld) { ld = d; lead = a; } }
+    const fp = vflat(foe.body.parts.pelvis.pos), toFoe = vnorm(vsub(fp, me));
+    f.opponent = foe; pp.wantYaw = Math.atan2(toFoe.x, toFoe.z);
+    if (!lead) { pp.wantV = v3(); return true; }
+    const lp = vflat(lead.body.parts.pelvis.pos), away = vnorm(vsub(lp, fp));
+    const slot = vadd(lp, vscale(away, RANKS.hold * f.rank)), err = vsub(slot, me), L = vlen(err);
+    pp.wantV = L > 0.5 ? vscale(err, Math.min(B6.walkV, L) / L) : v3();
+    return true;
   }
   // ---------------------------------------------------------------- v0.8 groups
   group() {
@@ -5839,7 +5927,7 @@ class Brain6 {
   }
 }
 
-__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.pickTarget = pickTarget; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.pickTarget = pickTarget; __M.RANKS = RANKS; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -5869,6 +5957,7 @@ const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
 };
 const arr = (a) => v3(a[0], a[1], a[2]);
 const mirX = (v) => v3(-v.x, v.y, v.z); // a right-hand key for the left hand
+const LODGHOST = 1.0; // s a woken calm fighter still passes through his own side (physics collide)
 const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
 
 const P6 = {
@@ -6018,6 +6107,40 @@ class Puppet {
     if (this.anim === on) return;
     this.anim = on;
     for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k))) this.f.body.parts[k].setKinematic(on);
+  }
+  // v0.10 level of detail (Nick, Dec 8: full physics only for fighters in the fight). A calm fighter (no standing foe
+  // near, not in a move, not hit lately: sim6 LOD) is animated whole: every part, his weapon and shield follow the rig
+  // as kinematic bodies (no muscles, no joints to solve). He still blocks, pushes and can be hit; anything that
+  // needs physics (a move, a hit, a stagger, a foe close) hands him back to the muscles with his current velocities.
+  setCalm(on) {
+    if (!!this.calm === on) return;
+    this.calm = on; const f = this.f, P = f.body.parts;
+    for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
+    for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
+    if (on) {
+      const att = [];
+      if (f.weapon && !f.weapon.dropped && f.weapon.grip) for (const b of f.weapon.bodies) att.push([b, f.weapon.grip.a]);
+      if (f.shield && !f.shield.dropped && f.shield.grip) att.push([f.shield.body, f.shield.grip.a]);
+      this.calmAtt = att.map(([b, h]) => ({ b, h, lp: qrot(qconj(h.q), vsub(b.pos, h.pos)), lq: qmul(qconj(h.q), b.q) }));
+      for (const a of this.calmAtt) { a.b.setKinematic(true); a.b.calm = true; }
+    } else {
+      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; a.b.ghostT = f.world.time + LODGHOST; }
+      this.calmAtt = null;
+    }
+  }
+  calmWake() { return !!(this.move || this.stagger > 0 || this.state !== 'stand' || this.block || this.bash || this.switching || this.xbowBusy() || (this.cover && this.cover.until > this.time) || this.f.down || this.f.out); }
+  animateCalm(dt) {
+    const P = this.f.body.parts, A = P6.anim, rig = this.rig;
+    const go = (b, tp, tq) => {
+      b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), A.maxV);
+      let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
+      b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
+    };
+    for (const k in P) { if (LOWER.includes(k) || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
+    for (const a of this.calmAtt || []) {
+      const hk = a.h.userData.part, hp = rig.P[hk] || a.h.pos, hq = rig.Q[hk] || a.h.q;
+      go(a.b, vadd(hp, qrot(hq, a.lp)), qmul(hq, a.lq));
+    }
   }
   // the lower body follows the rig: velocities that land each part on its rig pose this step (rate-limited, so a
   // hand-over from the physical get-up blends in)
@@ -6462,8 +6585,14 @@ class Puppet {
     if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK, 'wound');
     this.legsWas = legs;
     if (this.state === 'down') return;
+    if (this.calm && this.calmWake()) this.setCalm(false);
     this.locomote(dt);
     const pose = this.buildPose(dt);
+    if (this.calm && this.anim) {
+      this.rig.dtK = dt * 240; this.rig.solve(pose); this.lastQ = { ...this.rig.Q };
+      this.animateLegs(dt); this.animateCalm(dt); this.measure(dt);
+      return;
+    }
     this.drive(pose, dt);
     this.driveShield();
     this.driveXbow();
@@ -7024,11 +7153,11 @@ const { Arena, ROSTER, FallDmg, Bind } = __M;
 const { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } = __M;
 const { makeHealth, MATERIALS } = __M;
 const { resolveHit } = __M;
-const { refreshInjury, updateInjury, legsCanStand } = __M;
+const { refreshInjury, updateInjury, legsCanStand, Injury } = __M;
 const { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } = __M;
 const { Puppet, P6 } = __M;
 const { RIG } = __M;
-const { Brain6 } = __M;
+const { Brain6, RANKS } = __M;
 const { makeShield, wearShield, SH } = __M;
 const { Bolts, XB } = __M;
 
@@ -7037,6 +7166,11 @@ let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIS
 const HIT_WINDOW = 0.03;
 const YIELD = { on: 1, T: 3 };
 const FREEZE = { on: 1, v: 0.12, w: 0.6, T: 1.0 };
+// v0.10 level of detail: a standing fighter with no standing foe within calmD m (checked every `every` s), not hit for
+// hitT s and steady, is animated whole (puppet setCalm); a foe within wakeD m, a hit or any move wakes him.
+// Decided only from the simulation (never the camera), so a fight plays the same at any zoom.
+const LOD = { on: 1, calmD: 4.5, wakeD: 3.5, hitT: 1.5, stab: 0.85, every: 0.1, slow: 4 };
+if (typeof process !== 'undefined' && process.env && process.env.LOD) Object.assign(LOD, JSON.parse(process.env.LOD));
 if (typeof process !== 'undefined' && process.env && process.env.FREEZE) Object.assign(FREEZE, JSON.parse(process.env.FREEZE));
 const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
@@ -7102,6 +7236,8 @@ class Fighter6 {
   }
 }
 
+// v0.10: names repeat past 10 a side; a numeral keeps them apart (the log and the fighter panel go by name)
+const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
@@ -7135,6 +7271,7 @@ class Arena6 {
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
     const gap = opts.gap ?? 4.5, space = opts.space ?? 1.7, K = opts.teams.length;
+    this.front = [];
     let gi = 0;
     // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
     // don't touch at the ends and their fronts are gap apart)
@@ -7143,23 +7280,57 @@ class Arena6 {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
       const yaw = K <= 2 ? (t === 0 ? 0 : Math.PI) : ang, rx = Math.cos(yaw), rz = -Math.sin(yaw); // along the line
-      const LK = opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
+      const LK = opts.sideKitObjs ? opts.sideKitObjs[t] : opts.sideKits ? opts.sideKits[t].map((k) => KITS[k]) : opts.lineKits ? LINE_KITS[opts.lineKits][t % 3] : T.kits;
       // v0.9c rear kits (crossbows) stand XB.rearGap m behind their own line, spread along it
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
       let iF = 0, iR = 0;
+      const RK = Math.max(1, Math.min(opts.ranks ?? 1, nF)), perR = Math.ceil(nF / RK);
+      this.front[t] = perR;
       for (let i = 0; i < n; i++) {
-        const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
+        // v0.10 ranks: the front men fill rank 0 first, then rank 1 RANKS.gap m behind, ...; the rear (crossbows) behind all
+        const kit = kitsN[i], rear = !!kit.rear && nF > 0;
+        let o, back, rank = 0;
+        if (rear) { o = (iR++ - (nR - 1) / 2) * space * Math.max(1, perR / Math.max(1, nR)) * 0.7; back = -(opts.rearGap ?? XB.rearGap) - (RK - 1) * RANKS.gap; }
+        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nF - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
-          name: T.names[i % T.names.length], stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
-        f.team = t; f.arena = this; f.rear = rear; this.fighters.push(f);
+        f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
+        for (const b of [...Object.values(f.body.parts), ...(f.weapon ? f.weapon.bodies : []), ...(f.shield ? [f.shield.body] : [])]) b.team = t;
       }
     }
     this.listen();
+  }
+  // v0.10 kill counts: the man who put a fighter out of the fight gets the kill (friendly fire counts, and is marked).
+  // Out from blood loss: whoever opened the most bleeding; knocked out, killed outright or yielded: the last man to
+  // wound him (within KILL.recent s), else whoever did him the most harm. Falls and fall damage credit nobody.
+  credit(f) {
+    f.credited = true;
+    const inj = f.injury, bled = inj && inj.blood < Injury.K.faintBlood && !inj.knockout;
+    let k = null;
+    if (bled) { const by = new Map(); for (const b of inj.bleeds) if (b.by) by.set(b.by, (by.get(b.by) ?? 0) + b.rate0); k = [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; }
+    if (!k && f.lastWoundBy && this.time - f.lastWoundT < KILL.recent) k = f.lastWoundBy;
+    if (!k && f.harmBy) k = [...f.harmBy].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    if (!k) k = f.lastWoundBy ?? null;
+    f.killedBy = k;
+    if (!k) return;
+    const ff = k.team != null && k.team === f.team;
+    k.kills = (k.kills ?? 0) + 1; if (ff) k.ffKills = (k.ffKills ?? 0) + 1;
+    (k.victims ??= []).push(f.name);
+    this.emit({ type: 'kill', killer: k, victim: f, ff, who: k.name, text: ff ? `${k.name} has felled his own comrade ${f.name} (friendly fire).` : `${f.name} falls to ${k.name} (${k.kills} ${k.kills === 1 ? 'kill' : 'kills'}).`, cls: ff ? 'bad' : 'kill' });
+  }
+  emit(e) {
+    Arena.prototype.emit.call(this, e);
+    // who hurt whom (kill credit): real wounds only (armour alone stopping it is no wound), not falls
+    if (e.type === 'wound' && e.victim) e.victim.lastSrc = e.source === 'ground' ? null : e.attacker;
+    if (e.type === 'wound' && e.attacker && e.victim && e.source !== 'ground' && e.effects && e.effects.some((x) => !x.layer.armor)) {
+      const v = e.victim; v.lastWoundBy = e.attacker; v.lastWoundT = this.time;
+      (v.harmBy ??= new Map()).set(e.attacker, (v.harmBy.get(e.attacker) ?? 0) + (e.energy || 1));
+    }
   }
   teamName(t) { const n = TEAMS[t % TEAMS.length].name; return n[0].toUpperCase() + n.slice(1); }
   foesOf(f) { return this.fighters.filter((o) => o !== f && o.team !== f.team && !o.out); }
@@ -7193,7 +7364,7 @@ class Arena6 {
             return Math.max(0, v) * Math.min(M, I / (r * r)) + 0.05;
           };
           const pA = mom(A, fa, vscale(nA, -1)), pB = mom(B, fb, nA); // each pushes into the other
-          this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA, pA, pB });
+          this.pendingClash.set(ck, { t0: this.time, fa, fb, J: impulse, speed, nA, pA, pB, point: c.point });
         }
       }
       const pk = 'parry:' + [fa.name, fb.name].sort().join(':');
@@ -7250,7 +7421,7 @@ class Arena6 {
       if (mv && !mv.parry && (mv.phase === 'active' || mv.phase === 'windup') && speed > 2) fo.puppet.rebase('clash');
       const bk = fs.puppet.block; if (bk && !bk.met) { bk.met = true; bk.metT = this.time; }
       const feat = this.weaponFeature(O, c);
-      this.pendingBlock.set(k, { t0: this.time, fs, fo, J: impulse, speed, n: nS, sharp: ['edge', 'point'].includes(feat), active: !!(bk && bk.t > bk.T * 0.6), move: mv && !mv.parry ? mv.name : null, moveId: mv ? mv.id : null });
+      this.pendingBlock.set(k, { t0: this.time, point: c.point, fs, fo, J: impulse, speed, n: nS, sharp: ['edge', 'point'].includes(feat), active: !!(bk && bk.t > bk.T * 0.6), move: mv && !mv.parry ? mv.name : null, moveId: mv ? mv.id : null });
       return;
     }
     // shield on shield: the bodies push, unless one of them is bashing: then the shove goes through the other's board
@@ -7308,7 +7479,7 @@ class Arena6 {
       sp.blocksMet = (sp.blocksMet ?? 0) + 1; sp.blockJ = (sp.blockJ ?? 0) + J;
       const lk = 'blk:' + fs.name + ':' + fo.name, show = this.time - (this.lastHit.get(lk) ?? -9) > SH.logEvery || wear;
       if (show) this.lastHit.set(lk, this.time);
-      this.emit({ type: 'block', who: fs.name, by: fo.name, J, E, speed: b.speed, vsMove: b.move, active: b.active, shield: fs.shield.kind, hidden: !show,
+      this.emit({ type: 'block', who: fs.name, by: fo.name, point: b.point, J, E, speed: b.speed, vsMove: b.move, active: b.active, shield: fs.shield.kind, hidden: !show,
         text: `${fs.name} ${b.active ? 'blocks' : 'takes'} ${fo.name}'s ${fo.weapon ? fo.weapon.def.short : 'blow'} ${b.active ? 'with' : 'on'} his ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
     }
   }
@@ -7327,12 +7498,13 @@ class Arena6 {
       if (c.fa.weapon && c.fb.weapon) { const ca = Math.abs(vdot(qrot(c.fa.weapon.bodies[0].q, v3(0, 0, 1)), qrot(c.fb.weapon.bodies[0].q, v3(0, 0, 1)))); J *= 1 - REACT.oblique * ca * ca; }
       const shA = pB / (pA + pB), shB = 1 - shA; // the share of the clash each side takes
       c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
-      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, hidden: true });
+      this.emit({ type: 'clashJ', a: c.fa.name, b: c.fb.name, J, speed: c.speed, shA, shB, point: c.point, hidden: true });
     }
     for (const [key, h] of this.pending) {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
+      h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
       if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
@@ -7358,11 +7530,11 @@ class Arena6 {
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
         if (h.striker.userData.weapon && mv && !mv.parry && mv.phase !== 'recover') h.attacker.puppet.rebase('landed');
-        this.emit({ type: 'blow', attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, bash: !!h.bash, speed: h.speed });
+        this.emit({ type: 'blow', point: h.point, attacker: h.attacker, victim: h.victim, impulse: h.impulse, Jr: h.Jr, energy: r ? r.energy : 0, tier, part: h.struck.userData.part, hidden: true, weapon: !!h.striker.userData.weapon, bash: !!h.bash, speed: h.speed });
       }
       if (r && r.text) {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
-        this.emit({ type: 'wound', source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
+        this.emit({ type: 'wound', point: h.point, source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
@@ -7381,10 +7553,47 @@ class Arena6 {
     if (f.down) { f.bindScale = 1; return; }
     f.bindScale = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
   }
+  // v0.10 reserves step up when their line is short (see RANKS)
+  reserves() {
+    if (!this.front || this.frame % Math.max(1, Math.round(RANKS.every / this.dt)) !== 0) return;
+    for (let t = 0; t < this.front.length; t++) {
+      const mine = this.fighters.filter((f) => f.team === t && !f.out);
+      const res = mine.filter((f) => f.reserve);
+      if (!res.length) continue;
+      let need = this.front[t] - mine.filter((f) => !f.reserve && !f.down && !f.rear).length;
+      res.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+      for (const f of res) if (need-- > 0) { f.reserve = false; this.emit({ type: 'stepUp', who: f.name, hidden: true }); }
+    }
+  }
+  // v0.10 who is calm (see LOD)
+  lod() {
+    const n = Math.max(1, Math.round(LOD.every / this.dt));
+    if (!LOD.on || this.frame % n !== 0 || this.fighters[0].team == null) return;
+    const up = this.fighters.filter((o) => !o.out && !o.down);
+    for (const f of this.fighters) {
+      const pp = f.puppet;
+      if (f.out || f.down || f.frozen || !pp.anim) { if (pp.calm) pp.setCalm(false); continue; }
+      const me = f.body.parts.pelvis.pos;
+      let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
+      d = Math.sqrt(d);
+      const quiet = this.time - (f.hitT ?? -99) > LOD.hitT && pp.stab > LOD.stab && !pp.calmWake();
+      if (pp.calm && (d < LOD.wakeD || !quiet)) pp.setCalm(false);
+      else if (!pp.calm && d > LOD.calmD && quiet) pp.setCalm(true);
+    }
+  }
   step() {
     if (this.onStep) this.onStep();
+    this.reserves();
+    this.lod();
     this.separate();
-    for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    for (const f of this.fighters) {
+      if (f.frozen) continue;
+      // v0.10 a calm fighter thinks and moves his rig every LOD.slow-th step (his animated parts carry their velocity between)
+      let dt = this.dt;
+      if (f.puppet.calm && LOD.slow > 1) { f.calmAcc = (f.calmAcc ?? 0) + dt; if ((this.frame + (f.idx ?? 0)) % LOD.slow) continue; dt = f.calmAcc; }
+      f.calmAcc = 0;
+      if (f.brain) f.brain.think(dt); this.bindYield(f); f.puppet.update(dt);
+    }
     // v0.9c a crossbow that was loosed this step
     for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
     for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
@@ -7394,7 +7603,7 @@ class Arena6 {
     this.groundImpacts();
     this.settleHits();
     for (const [k, fo] of this.forces) if (this.time - fo.t > 0.4) this.forces.delete(k);
-    for (const f of this.fighters) { updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
+    for (const f of this.fighters) { tagBleeds(f); updateInjury(f, this.dt, (e) => this.emit(e)); if (f.out && f.outT == null) f.outT = this.time; }
     // v0.7e: a fighter who can't fight on (no hand left to hold a weapon, or legs that can't carry him) yields after
     // a few seconds: crippling cuts decide a duel as surely as a knock-out (Dwarf Fortress: the beaten give up)
     if (YIELD.on) for (const f of this.fighters) {
@@ -7407,6 +7616,7 @@ class Arena6 {
         this.emit({ type: 'injury', who: f.name, text: `${f.name} can fight no more and yields.`, cls: 'bad' });
       }
     }
+    for (const f of this.fighters) if (f.out && !f.credited) this.credit(f);
     // v0.8: a side with nobody left on his feet and fighting has lost
     // (v0.8b: with three or more sides, each beaten side gets a line; the last side with anyone up wins)
     if (this.fighters[0] && this.fighters[0].arena === this && !this.over) {
@@ -7470,7 +7680,20 @@ class Arena6 {
   get time() { return this.world.time; }
 }
 // shared with v0.5: force arrows, weapon features, ground impacts, bind measurement, the log
-for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind', 'emit']) Arena6.prototype[k] = Arena.prototype[k];
+for (const k of ['recordForce', 'weaponFeature', 'groundImpacts', 'measureBind']) Arena6.prototype[k] = Arena.prototype[k];
+// v0.10: new bleeding sources carry the man whose wound opened them (refreshInjury adds them right after a wound)
+const KILL = { recent: 15 };
+function tagBleeds(f) {
+  const inj = f.injury; if (!inj) return;
+  for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
+}
+// v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
+const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
+function customArena(seed, sides, ranks = null) {
+  const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
+  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+}
 
 const SCENARIOS6 = {
   duel: (seed) => new Arena6(seed, { fighters: 2 }),
@@ -7492,7 +7715,10 @@ const SCENARIOS6 = {
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
-  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.6, dt: 1 / 120, ranks: 4 }),
+  '50v50line': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  // v0.10 a 30-a-side all-weapons battle in three ranks with crossbows behind
+  '30v30x': (seed) => new Arena6(seed, { teams: [30, 30], gap: 9, dt: 1 / 120, ranks: 3, lineKits: 'mixedX' }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {
@@ -7509,30 +7735,42 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
 {
 // v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
-// URL options: ?scenario=duel&seed=7&debug=1
+// URL options: ?scenario=duel&seed=7&debug=1 ; v0.10: ?scenario=custom&sides=8:mixedX,8:sword+round
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
-const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6 } = __M;
+// v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
+// (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
+// the simulation never reads the camera, the zoom, the selection or the effects.
+const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } = __M;
 const { Renderer } = __M;
 const { renderBody } = __M;
 const { refreshInjury } = __M;
+const { v3 } = __M;
 
 const params = new URLSearchParams(location.search);
-const canvas = document.getElementById('view');
-const logEl = document.getElementById('log');
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
+const logEl = $('log');
 const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
+renderer.zoom = 1;
 
 let scenario = params.get('scenario') || '8v8x'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
+
+// ---- custom battles (scenario setter) ----
+const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
+let sides = parseSides(params.get('sides'));
+if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
   const c = renderer.cam;
@@ -7541,40 +7779,151 @@ function setCam(name) {
   else if (name === 'top') { c.yaw = 0.3; c.pitch = 1.2; }
 }
 
+// ---- the log: serious events only by default; one fighter's lines when one is picked; stops scrolling while read ----
+let logMode = 'serious', sel = null, reading = false, nameRe = null, nameCol = null, byName = new Map();
+// a serious wound reaches the muscle or deeper (a cut or tear there, a broken bone, a ruptured organ, a lost limb)
+const DEEP = ['muscle', 'bone', 'organ'];
+const seriousFx = (x) => !x.layer.armor && (['fracture', 'cutbone', 'tearOrgan'].includes(x.effect) || (['tear', 'through'].includes(x.effect) && DEEP.includes(x.layer.mat)));
+function serious(e) {
+  if (['kill', 'victory', 'beaten'].includes(e.type)) return true;
+  if (e.cls === 'bad' || e.cls === 'warn' || e.cls === 'kill') return true;
+  if (e.type === 'wound') return (e.effects || []).some(seriousFx) || !!e.severed;
+  return false;
+}
+function involves(e, f) {
+  if (!f) return true;
+  if (e.attacker === f || e.victim === f || e.killer === f || e.who === f.name || e.by === f.name || e.a === f.name || e.b === f.name) return true;
+  return !!e.text && new RegExp(`\\b${f.name}\\b`).test(e.text);
+}
+const shown = (e) => !e.hidden && (e.cls === 'sys' && e.t == null ? true : (logMode === 'all' || serious(e))) && involves(e, sel);
+function lineEl(text, cls = '') {
+  const d = document.createElement('div');
+  d.className = 'l ' + cls;
+  // fighters' names in their own colours (the force-arrow colours), the rest of the line as before
+  let last = 0;
+  if (nameRe) for (const m of text.matchAll(nameRe)) {
+    if (m.index > last) d.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const sp = document.createElement('span'); sp.textContent = m[0]; sp.style.color = nameCol.get(m[1]); sp.style.fontWeight = '600';
+    d.appendChild(sp); last = m.index + m[0].length;
+  }
+  if (last < text.length) d.appendChild(document.createTextNode(text.slice(last)));
+  return d;
+}
+const evText = (e) => e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`;
+const stamp = (e) => (e.t != null ? e.t.toFixed(1).padStart(5) + ' ' : '');
+function addLog(text, cls = '') { logEl.appendChild(lineEl(text, cls)); trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
+function trimLog() { while (logEl.childElementCount > 400) logEl.firstChild.remove(); }
+function rebuildLog() {
+  logEl.innerHTML = '';
+  const out = [];
+  for (let i = arena.log.length - 1; i >= 0 && out.length < 300; i--) { const e = arena.log[i]; if (shown(e)) out.push(e); }
+  for (const e of out.reverse()) logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || ''));
+  logEl.scrollTop = logEl.scrollHeight;
+  $('lmode').textContent = logMode === 'serious' ? 'serious only' : 'everything';
+  $('lwho').innerHTML = sel ? `only <b style="color:${sel.forceColor || sel.color}">${sel.name}</b> <button id="lclr">✕</button>` : '';
+  if (sel) $('lclr').onclick = () => select(null);
+}
+$('lmode').onclick = () => { logMode = logMode === 'serious' ? 'all' : 'serious'; rebuildLog(); };
+// reading: the pointer is over the log, or it has been scrolled up from the bottom (phones have no hover)
+logEl.addEventListener('mouseenter', () => { reading = true; $('lpaused').textContent = 'paused while reading'; });
+logEl.addEventListener('mouseleave', () => { reading = logEl.scrollTop + logEl.clientHeight < logEl.scrollHeight - 40; $('lpaused').textContent = reading ? 'scrolled up' : ''; });
+logEl.addEventListener('scroll', () => { const up = logEl.scrollTop + logEl.clientHeight < logEl.scrollHeight - 40; if (!logEl.matches(':hover')) { reading = up; $('lpaused').textContent = up ? 'scrolled up' : ''; } });
+
 function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
-  window.__arena = arena; // for automated checks
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
+    : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
-  document.getElementById('frc').classList.toggle('off', !renderer.showForces);
+  $('frc').classList.toggle('off', !renderer.showForces);
   perf.t0 = 0; perf.real = 0; perf.sim = 0;
   lastLogLen = 0; logEl.innerHTML = '';
-  document.getElementById('seed').textContent = `seed ${seed}`;
-  addLog(`--- ${scenario} — seed ${seed} ---`, 'sys');
-  for (const f of arena.fighters) addLog(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`, 'sys');
-}
-function addLog(text, cls = '') {
-  const d = document.createElement('div');
-  d.className = 'l ' + cls;
-  // fighters' names in their own colours (the force-arrow colours), the rest of the line as before
-  const names = arena ? arena.fighters.map((f) => [f.name, f.forceColor || f.color]) : [];
-  const re = names.length ? new RegExp(`\\b(${names.map((n) => n[0]).join('|')})('s)?\\b`, 'g') : null;
-  let last = 0;
-  if (re) for (const m of text.matchAll(re)) {
-    if (m.index > last) d.appendChild(document.createTextNode(text.slice(last, m.index)));
-    const sp = document.createElement('span'); sp.textContent = m[0]; sp.style.color = names.find((n) => n[0] === m[1])[1]; sp.style.fontWeight = '600';
-    d.appendChild(sp); last = m.index + m[0].length;
-  }
-  if (last < text.length) d.appendChild(document.createTextNode(text.slice(last)));
-  logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
+  const names = [...arena.fighters].sort((a, b) => b.name.length - a.name.length);
+  nameRe = names.length ? new RegExp(`\\b(${names.map((f) => f.name).join('|')})('s)?(?![\\w])`, 'g') : null;
+  nameCol = new Map(arena.fighters.map((f) => [f.name, f.forceColor || f.color]));
+  byName = new Map(arena.fighters.map((f) => [f.name, f]));
+  fx.length = 0; decals.length = 0; select(null);
+  $('seed').textContent = `seed ${seed}`;
+  const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
+  head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
+  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
+  else head(`${arena.fighters.length} fighters. Tap one to see his body and his own log.`);
+  rebuildLog(); lastLogLen = arena.log.length;
 }
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
 }
+
+// ---- impact effects (view only, from the log): sparks for blows and clashes, blood for wounds, chips off shields,
+// dust when a man goes down; the amount and size grow with the force (log scale) ----
+const fx = [], decals = [];
+const FXMAX = 700;
+let rnd = 12345; const rand = () => ((rnd = (rnd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); // (not the sim's RNG)
+function burst(p, n, col, sp, up, life, size, kind) {
+  if (!p) return;
+  for (let i = 0; i < n && fx.length < FXMAX; i++) {
+    const a = rand() * 6.283, b = (rand() - 0.3) * 1.6, s = sp * (0.4 + rand() * 0.8);
+    fx.push({ p: { x: p.x, y: p.y, z: p.z }, v: { x: Math.cos(a) * Math.cos(b) * s, y: Math.sin(b) * s + up, z: Math.sin(a) * Math.cos(b) * s }, t: 0, life: life * (0.6 + rand() * 0.8), col, size, kind });
+  }
+}
+const flash = (p, r, col) => p && fx.length < FXMAX && fx.push({ p, v: null, t: 0, life: 0.16, col, size: r, kind: 'flash' });
+const lg = (x) => Math.log10(1 + Math.max(0, x));
+function effectsFor(e) {
+  if (e.type === 'blow' && e.point && (e.weapon || e.bash || e.Jr > 8)) {
+    const k = lg(e.Jr); // ~0.5 light to ~1.7 crushing
+    flash(e.point, 0.03 + 0.06 * k, e.tier === 'down' ? '#ffd070' : '#fff4d8');
+    burst(e.point, Math.round(2 + 7 * k), '#ffe9a8', 1.5 + 2 * k, 0.5, 0.25, 1.2, 'spark');
+  } else if (e.type === 'clashJ' && e.point) {
+    const k = lg(e.J * e.speed / 4);
+    flash(e.point, 0.02 + 0.04 * k, '#fff0b0'); burst(e.point, Math.round(3 + 9 * k), '#ffd060', 2 + 3 * k, 0.8, 0.3, 1.1, 'spark');
+  } else if (e.type === 'block' && e.point && e.speed > 1.5) {
+    const k = lg(e.J);
+    burst(e.point, Math.round(2 + 6 * k), '#a07848', 1 + 1.5 * k, 1, 0.5, 1.6, 'chip');
+  } else if (e.type === 'wound' && e.point && e.source !== 'ground') {
+    const flesh = (e.effects || []).some((x) => !x.layer.armor && ['tear', 'cut', 'cutbone', 'through', 'tearOrgan', 'fracture'].includes(x.effect)) || e.severed;
+    if (flesh) { const k = lg((e.energy || 10) / 5); burst(e.point, Math.round(3 + 10 * k + (e.severed ? 12 : 0)), '#b0101a', 1 + 1.2 * k, 0.6, 1.2, 1.8, 'blood'); }
+  } else if (e.type === 'fall') {
+    const f = byName.get(e.who), p = f && f.body.parts.pelvis.pos;
+    if (p) burst({ x: p.x, y: 0.05, z: p.z }, 10, '#8a7a64', 1.0, 0.3, 0.6, 3, 'dust');
+  }
+}
+function stepFx(dt) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const q = fx[i]; q.t += dt;
+    if (q.v) {
+      if (q.kind === 'dust') { q.v.x *= 0.92; q.v.z *= 0.92; q.v.y = 0.15; } else q.v.y -= 9.8 * dt;
+      q.p.x += q.v.x * dt; q.p.y += q.v.y * dt; q.p.z += q.v.z * dt;
+      if (q.p.y < 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
+    }
+    if (q.t >= q.life) fx.splice(i, 1);
+  }
+}
+renderer.underlay = (ctx, proj) => {
+  ctx.fillStyle = 'rgba(80,8,12,0.45)';
+  for (const d of decals) { const s = proj(v3(d.x, 0, d.z)); if (!s) continue; const r = d.r * s.s; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.45, 0, 0, 7); ctx.fill(); }
+};
+renderer.overlay = (ctx, proj) => {
+  for (const q of fx) {
+    const s = proj(q.p); if (!s) continue;
+    const a = 1 - q.t / q.life;
+    ctx.globalAlpha = Math.max(0, a);
+    if (q.kind === 'flash') { const r = q.size * s.s * (0.6 + 0.8 * q.t / q.life); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill(); continue; }
+    if (q.kind === 'spark') { const e = proj({ x: q.p.x - q.v.x * 0.02, y: q.p.y - q.v.y * 0.02, z: q.p.z - q.v.z * 0.02 }); if (!e) continue; ctx.strokeStyle = q.col; ctx.lineWidth = q.size; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(s.x, s.y); ctx.stroke(); continue; }
+    ctx.globalAlpha = Math.max(0, a) * (q.kind === 'dust' ? 0.35 : 0.9);
+    ctx.fillStyle = q.col; const r = Math.max(1, q.size * s.s * (q.kind === 'dust' ? 0.06 * (1 + 2 * q.t) : 0.006)); ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // the picked fighter: a ring at his feet and his name over his head
+  if (sel) {
+    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
+    if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
+    if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
+  }
+};
 
 // visual checks of wounds: break=WHO:PART@T breaks that part's bones at time T (sheet mode only)
 let broke = false;
@@ -7615,38 +7964,127 @@ function sheet(times) {
   window.SHEET_DONE = true;
 }
 
-// camera drag (touch + mouse)
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
-window.addEventListener('pointerup', () => { drag = null; });
+// ---- camera: drag to turn, wheel / pinch / buttons to zoom, tap a fighter to pick him ----
+const ptrs = new Map();
+let drag = null, pinch = null;
+const setZoom = (z) => { renderer.zoom = Math.max(0.2, Math.min(4, z)); };
+canvas.addEventListener('pointerdown', (e) => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: renderer.zoom }; drag = null; }
+  else drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+});
+window.addEventListener('pointerup', (e) => {
+  if (drag && ptrs.size === 1 && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6 && e.target === canvas) pick(e);
+  ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; drag = null;
+});
+window.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch = null; drag = null; });
 window.addEventListener('pointermove', (e) => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; setZoom(pinch.z * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))); return; }
   if (!drag) return;
   renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
   renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
-  drag = { x: e.clientX, y: e.clientY };
+  drag.x = e.clientX; drag.y = e.clientY;
 });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(renderer.zoom * Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+$('zoomIn').onclick = () => setZoom(renderer.zoom / 1.3);
+$('zoomOut').onclick = () => setZoom(renderer.zoom * 1.3);
+function pick(e) {
+  const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
+  let best = null;
+  for (const p of renderer.picks || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r + 8 && (!best || p.z < best.z)) best = p; }
+  select(best ? best.f : null, !!best);
+}
+function select(f, show = false) {
+  sel = f; renderer.followF = f && following ? f : null;
+  if (!arena) return;
+  rebuildLog();
+  if (show) setTab('fighter'); else if (!f && tab === 'fighter') setTab('log'); else if (tab === 'fighter') drawFighter();
+}
+let following = true;
 
-document.getElementById('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
-document.getElementById('replay').onclick = () => start(seed);
-document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
-document.getElementById('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
-document.getElementById('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
-document.getElementById('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
-// log / body-integrity tabs
-const bodyEl = document.getElementById('body');
+$('restart').onclick = () => start(1 + Math.floor(Math.random() * 9999));
+$('replay').onclick = () => start(seed);
+$('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶' : '❚❚'; };
+$('speed').onclick = (e) => { speed = speed === 1 ? 0.25 : speed === 0.25 ? 2 : 1; e.target.textContent = speed + '×'; };
+$('dbg').onclick = () => { renderer.showDebug = !renderer.showDebug; };
+$('frc').onclick = (e) => { renderer.showForces = !renderer.showForces; e.target.classList.toggle('off', !renderer.showForces); };
+
+// ---- tabs: log, the picked fighter, every body, kills ----
+const bodyEl = $('body'), fEl = $('fighter'), kEl = $('kills');
 let tab = 'log', bodyT = 0;
 const openParts = new Set(); // "fighter:part" rows showing their layers
-bodyEl.addEventListener('click', (e) => { const r = e.target.closest('[data-k]'); if (!r) return; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); bodyEl.innerHTML = renderBody(arena, openParts); });
-function setTab(t) {
-  tab = t; logEl.style.display = t === 'log' ? 'block' : 'none'; bodyEl.style.display = t === 'body' ? 'block' : 'none';
-  document.getElementById('tabLog').className = t === 'log' ? 'on' : ''; document.getElementById('tabBody').className = t === 'body' ? 'on' : '';
-  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+const toggleRow = (e) => { const r = e.target.closest('[data-k]'); if (!r) return false; const k = r.dataset.k; if (openParts.has(k)) openParts.delete(k); else openParts.add(k); return true; };
+bodyEl.addEventListener('click', (e) => { if (toggleRow(e)) bodyEl.innerHTML = renderBody(arena, openParts); });
+fEl.addEventListener('click', (e) => {
+  if (e.target.id === 'ffollow') { following = !following; renderer.followF = following ? sel : null; return drawFighter(); }
+  if (e.target.id === 'fclose') return select(null);
+  if (toggleRow(e)) drawFighter();
+});
+kEl.addEventListener('click', (e) => { const r = e.target.closest('[data-f]'); if (r) select(byName.get(r.dataset.f), true); });
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function drawFighter() {
+  if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
+  const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
+  let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
+  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
+  h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
+  fEl.innerHTML = h;
+  const lg = fEl.querySelector('.flog');
+  const mine = []; for (let i = arena.log.length - 1; i >= 0 && mine.length < 40; i--) { const e = arena.log[i]; if (!e.hidden && e.t != null && involves(e, f) && (logMode === 'all' || serious(e) || e.type === 'wound' || e.type === 'parry' || e.type === 'block')) mine.push(e); }
+  for (const e of mine) lg.appendChild(lineEl(stamp(e) + evText(e), e.cls || ''));
 }
-document.getElementById('tabLog').onclick = () => setTab('log');
-document.getElementById('tabBody').onclick = () => setTab('body');
-const scnSel = document.getElementById('scn');
+function drawKills() {
+  const fs = arena.fighters.filter((f) => f.kills).sort((a, b) => b.kills - a.kills);
+  kEl.innerHTML = fs.length ? fs.map((f) => `<div class="bp" data-f="${esc(f.name)}"><b style="color:${f.forceColor || f.color}">${esc(f.name)}</b> ${f.kills}${f.ffKills ? ` (${f.ffKills} friendly)` : ''}${f.out ? ' †' : ''} <span class="sys">${esc(f.victims.join(', '))}</span></div>`).join('') : '<div class="sys">No one has fallen yet.</div>';
+}
+function setTab(t) {
+  tab = t;
+  for (const [k, el] of [['log', logEl], ['fighter', fEl], ['body', bodyEl], ['kills', kEl]]) el.style.display = t === k ? 'block' : 'none';
+  $('logbar').style.display = t === 'log' ? 'flex' : 'none';
+  for (const [k, id] of [['log', 'tabLog'], ['fighter', 'tabFighter'], ['body', 'tabBody'], ['kills', 'tabKills']]) $(id).className = t === k ? 'on' : '';
+  if (t === 'body') bodyEl.innerHTML = renderBody(arena, openParts);
+  if (t === 'fighter') drawFighter();
+  if (t === 'kills') drawKills();
+  if (t === 'log') logEl.scrollTop = logEl.scrollHeight;
+}
+$('tabLog').onclick = () => setTab('log');
+$('tabFighter').onclick = () => setTab('fighter');
+$('tabBody').onclick = () => setTab('body');
+$('tabKills').onclick = () => setTab('kills');
+
+// ---- scenario menu and the battle setter ----
+const scnSel = $('scn');
+scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
-scnSel.onchange = () => { scenario = scnSel.value; start(); };
+scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
+const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
+const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
+function syncUrl() {
+  const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
+  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
+  try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
+}
+function sideRows() {
+  const n = +$('sN').value, el = $('sSides');
+  while (sides.length < n) sides.push({ ...sides[sides.length - 1] });
+  el.innerHTML = '';
+  for (let t = 0; t < n; t++) {
+    const s = sides[t], T = TEAMS[t];
+    el.insertAdjacentHTML('beforeend', `<div class="side" style="border-color:${T.colors[0]}"><div style="color:${T.colors[0]}">${T.name[0].toUpperCase() + T.name.slice(1)}</div>
+      <div class="row">fighters <input type="number" min="1" max="50" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select></div></div>`);
+  }
+  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(50, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
+  note();
+}
+function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+$('sN').onchange = sideRows;
+$('setupBtn').onclick = openSetup;
+$('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));
@@ -7661,19 +8099,24 @@ if (params.get('sheet')) {
       let n = 0;
       while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
       if (n >= 40) acc = 0;
+      stepFx(dt * speed);
     }
+    let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
-      if (e.hidden) continue;
-      addLog(e.text || `${e.who} ${e.type === 'fall' ? 'falls over' : e.type}.`, e.cls || '');
+      effectsFor(e);
+      if (!shown(e)) continue;
+      logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || '')); added = true;
     }
+    if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
     renderer.follow(arena, dt);
     renderer.draw(arena);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
     if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }
-    document.getElementById('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
-    bodyT += dt; if (tab === 'body' && bodyT > 0.25) { bodyT = 0; bodyEl.innerHTML = renderBody(arena, openParts); }
+    $('clock').textContent = arena.time.toFixed(1) + 's' + (!paused && perf.x < 0.95 ? ` (${Math.round(perf.x * 100)}% speed)` : '');
+    bodyT += dt;
+    if (bodyT > 0.4) { bodyT = 0; if (tab === 'body') bodyEl.innerHTML = renderBody(arena, openParts); else if (tab === 'fighter') drawFighter(); else if (tab === 'kills') drawKills(); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

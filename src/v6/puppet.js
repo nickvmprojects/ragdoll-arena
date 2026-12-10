@@ -23,6 +23,7 @@ const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
 };
 const arr = (a) => v3(a[0], a[1], a[2]);
 const mirX = (v) => v3(-v.x, v.y, v.z); // a right-hand key for the left hand
+const LODGHOST = 1.0; // s a woken calm fighter still passes through his own side (physics collide)
 const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
 
 export const P6 = {
@@ -172,6 +173,40 @@ export class Puppet {
     if (this.anim === on) return;
     this.anim = on;
     for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k))) this.f.body.parts[k].setKinematic(on);
+  }
+  // v0.10 level of detail (Nick, Dec 8: full physics only for fighters in the fight). A calm fighter (no standing foe
+  // near, not in a move, not hit lately: sim6 LOD) is animated whole: every part, his weapon and shield follow the rig
+  // as kinematic bodies (no muscles, no joints to solve). He still blocks, pushes and can be hit; anything that
+  // needs physics (a move, a hit, a stagger, a foe close) hands him back to the muscles with his current velocities.
+  setCalm(on) {
+    if (!!this.calm === on) return;
+    this.calm = on; const f = this.f, P = f.body.parts;
+    for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
+    for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
+    if (on) {
+      const att = [];
+      if (f.weapon && !f.weapon.dropped && f.weapon.grip) for (const b of f.weapon.bodies) att.push([b, f.weapon.grip.a]);
+      if (f.shield && !f.shield.dropped && f.shield.grip) att.push([f.shield.body, f.shield.grip.a]);
+      this.calmAtt = att.map(([b, h]) => ({ b, h, lp: qrot(qconj(h.q), vsub(b.pos, h.pos)), lq: qmul(qconj(h.q), b.q) }));
+      for (const a of this.calmAtt) { a.b.setKinematic(true); a.b.calm = true; }
+    } else {
+      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; a.b.ghostT = f.world.time + LODGHOST; }
+      this.calmAtt = null;
+    }
+  }
+  calmWake() { return !!(this.move || this.stagger > 0 || this.state !== 'stand' || this.block || this.bash || this.switching || this.xbowBusy() || (this.cover && this.cover.until > this.time) || this.f.down || this.f.out); }
+  animateCalm(dt) {
+    const P = this.f.body.parts, A = P6.anim, rig = this.rig;
+    const go = (b, tp, tq) => {
+      b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), A.maxV);
+      let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
+      b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
+    };
+    for (const k in P) { if (LOWER.includes(k) || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
+    for (const a of this.calmAtt || []) {
+      const hk = a.h.userData.part, hp = rig.P[hk] || a.h.pos, hq = rig.Q[hk] || a.h.q;
+      go(a.b, vadd(hp, qrot(hq, a.lp)), qmul(hq, a.lq));
+    }
   }
   // the lower body follows the rig: velocities that land each part on its rig pose this step (rate-limited, so a
   // hand-over from the physical get-up blends in)
@@ -616,8 +651,14 @@ export class Puppet {
     if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK, 'wound');
     this.legsWas = legs;
     if (this.state === 'down') return;
+    if (this.calm && this.calmWake()) this.setCalm(false);
     this.locomote(dt);
     const pose = this.buildPose(dt);
+    if (this.calm && this.anim) {
+      this.rig.dtK = dt * 240; this.rig.solve(pose); this.lastQ = { ...this.rig.Q };
+      this.animateLegs(dt); this.animateCalm(dt); this.measure(dt);
+      return;
+    }
     this.drive(pose, dt);
     this.driveShield();
     this.driveXbow();
