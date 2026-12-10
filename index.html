@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.10a</title>
+<title>Ragdoll Arena v0.10b</title>
 <meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords and crossbows fight duels and group battles of up to 150, every blow landing as a real impact. Set up the sides and kits, zoom in, tap a fighter to see his wounds layer by layer and his own combat log, and follow kill counts. Similar to physics-based fighting games, medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -45,8 +45,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="50v50">50 vs 50 (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.10a</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.10b</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -58,7 +58,7 @@
 </div>
 <div id="setup"><div class="box">
   <b>Set up a battle</b>
-  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> <span class="note">tap a fighter in the view to inspect him</span></div>
+  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
   <div id="sSides"></div>
   <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
 </div></div>
@@ -560,8 +560,9 @@ class World {
       { const A = bodies[i], B = bodies[k];
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
-        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall)
-        if ((A.calm || B.calm) && A.team != null && A.team === B.team) continue;
+        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
+        // moment after he wakes (ghostT): waking inside an ally pushed them apart at > 40 m/s
+        if ((A.calm || B.calm || A.ghostT > this.time || B.ghostT > this.time) && A.team != null && A.team === B.team) continue;
         // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
         if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
@@ -5510,7 +5511,7 @@ function pickTarget(opp, m, kind, rng) {
 // v0.10 ranks and reserves: rear ranks stand gap m apart and wait behind their line (brain6 reserve) until a foe comes
 // within near m, or their side's fighting line is short of its first rank's size (released every `every` s, nearest
 // to the fight first). Waiting men are calm (LOD), so a deep army costs about what its front rank costs.
-const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 2.6 };
+const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 3.2 };
 const B6 = {
   altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
@@ -5956,6 +5957,7 @@ const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
 };
 const arr = (a) => v3(a[0], a[1], a[2]);
 const mirX = (v) => v3(-v.x, v.y, v.z); // a right-hand key for the left hand
+const LODGHOST = 1.0; // s a woken calm fighter still passes through his own side (physics collide)
 const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
 
 const P6 = {
@@ -6114,7 +6116,7 @@ class Puppet {
     if (!!this.calm === on) return;
     this.calm = on; const f = this.f, P = f.body.parts;
     for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
-    for (const k in P) P[k].calm = on;
+    for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
     if (on) {
       const att = [];
       if (f.weapon && !f.weapon.dropped && f.weapon.grip) for (const b of f.weapon.bodies) att.push([b, f.weapon.grip.a]);
@@ -6122,7 +6124,7 @@ class Puppet {
       this.calmAtt = att.map(([b, h]) => ({ b, h, lp: qrot(qconj(h.q), vsub(b.pos, h.pos)), lq: qmul(qconj(h.q), b.q) }));
       for (const a of this.calmAtt) { a.b.setKinematic(true); a.b.calm = true; }
     } else {
-      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; }
+      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; a.b.ghostT = f.world.time + LODGHOST; }
       this.calmAtt = null;
     }
   }
@@ -7574,7 +7576,7 @@ class Arena6 {
       const me = f.body.parts.pelvis.pos;
       let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
       d = Math.sqrt(d);
-      const quiet = this.time - (f.hitT ?? -99) > LOD.hitT && pp.stab > LOD.stab && !pp.calmWake() && !(f.weapon && f.weapon.def.ranged);
+      const quiet = this.time - (f.hitT ?? -99) > LOD.hitT && pp.stab > LOD.stab && !pp.calmWake();
       if (pp.calm && (d < LOD.wakeD || !quiet)) pp.setCalm(false);
       else if (!pp.calm && d > LOD.calmD && quiet) pp.setCalm(true);
     }
@@ -7690,7 +7692,7 @@ const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows'
 function customArena(seed, sides, ranks = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
   const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
-  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 16)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
 }
 
 const SCENARIOS6 = {
@@ -7713,7 +7715,7 @@ const SCENARIOS6 = {
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
-  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.6, dt: 1 / 120, ranks: 3 }),
+  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.6, dt: 1 / 120, ranks: 4 }),
   '50v50line': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
   // v0.10 a 30-a-side all-weapons battle in three ranks with crossbows behind
   '30v30x': (seed) => new Arena6(seed, { teams: [30, 30], gap: 9, dt: 1 / 120, ranks: 3, lineKits: 'mixedX' }),
@@ -7768,6 +7770,7 @@ const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
 let sides = parseSides(params.get('sides'));
 if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
   const c = renderer.cam;
@@ -7830,7 +7833,7 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides)
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
@@ -8060,6 +8063,7 @@ const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
   if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {
@@ -8075,12 +8079,12 @@ function sideRows() {
   for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
   note();
 }
-function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (may run in slow motion)' : ''}`; }
-function openSetup() { $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
 $('sN').onchange = sideRows;
 $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
-$('sGo').onclick = () => { sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));

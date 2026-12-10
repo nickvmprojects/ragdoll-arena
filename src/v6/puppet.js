@@ -23,6 +23,7 @@ const cr = (p0, p1, p2, p3, u) => { // Catmull-Rom
 };
 const arr = (a) => v3(a[0], a[1], a[2]);
 const mirX = (v) => v3(-v.x, v.y, v.z); // a right-hand key for the left hand
+const LODGHOST = 1.0; // s a woken calm fighter still passes through his own side (physics collide)
 const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
 
 export const P6 = {
@@ -181,7 +182,7 @@ export class Puppet {
     if (!!this.calm === on) return;
     this.calm = on; const f = this.f, P = f.body.parts;
     for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
-    for (const k in P) P[k].calm = on;
+    for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
     if (on) {
       const att = [];
       if (f.weapon && !f.weapon.dropped && f.weapon.grip) for (const b of f.weapon.bodies) att.push([b, f.weapon.grip.a]);
@@ -189,7 +190,7 @@ export class Puppet {
       this.calmAtt = att.map(([b, h]) => ({ b, h, lp: qrot(qconj(h.q), vsub(b.pos, h.pos)), lq: qmul(qconj(h.q), b.q) }));
       for (const a of this.calmAtt) { a.b.setKinematic(true); a.b.calm = true; }
     } else {
-      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; }
+      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; a.b.ghostT = f.world.time + LODGHOST; }
       this.calmAtt = null;
     }
   }

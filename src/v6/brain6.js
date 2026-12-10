@@ -33,7 +33,7 @@ export function pickTarget(opp, m, kind, rng) {
 // v0.10 ranks and reserves: rear ranks stand gap m apart and wait behind their line (brain6 reserve) until a foe comes
 // within near m, or their side's fighting line is short of its first rank's size (released every `every` s, nearest
 // to the fight first). Waiting men are calm (LOD), so a deep army costs about what its front rank costs.
-export const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 2.6 };
+export const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 3.2 };
 export const B6 = {
   altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,

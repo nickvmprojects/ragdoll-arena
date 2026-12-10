@@ -28,6 +28,7 @@ const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
 let sides = parseSides(params.get('sides'));
 if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
   const c = renderer.cam;
@@ -90,7 +91,7 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides)
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
@@ -320,6 +321,7 @@ const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
   if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {
@@ -335,12 +337,12 @@ function sideRows() {
   for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
   note();
 }
-function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (may run in slow motion)' : ''}`; }
-function openSetup() { $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
 $('sN').onchange = sideRows;
 $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
-$('sGo').onclick = () => { sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));

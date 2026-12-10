@@ -293,8 +293,9 @@ export class World {
       { const A = bodies[i], B = bodies[k];
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
-        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall)
-        if ((A.calm || B.calm) && A.team != null && A.team === B.team) continue;
+        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
+        // moment after he wakes (ghostT): waking inside an ally pushed them apart at > 40 m/s
+        if ((A.calm || B.calm || A.ghostT > this.time || B.ghostT > this.time) && A.team != null && A.team === B.team) continue;
         // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
         if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
