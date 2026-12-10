@@ -30,6 +30,10 @@ export function pickTarget(opp, m, kind, rng) {
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
+// v0.10 ranks and reserves: rear ranks stand gap m apart and wait behind their line (brain6 reserve) until a foe comes
+// within near m, or their side's fighting line is short of its first rank's size (released every `every` s, nearest
+// to the fight first). Waiting men are calm (LOD), so a deep army costs about what its front rank costs.
+export const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 2.6 };
 export const B6 = {
   altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
@@ -73,6 +77,7 @@ export class Brain6 {
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
     // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
+    if (f.reserve && this.reserve()) return;
     this.group();
     const v0 = f.puppet.wantV;
     if (this.shoot()) return;
@@ -147,6 +152,25 @@ export class Brain6 {
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
+  }
+  // ---------------------------------------------------------------- v0.10 reserves
+  // a man in a rear rank waits RANKS.hold m behind the nearest man of his fighting line (on the side away from the
+  // nearest foe), facing the enemy, until he is released (sim6 reserves) or a foe comes within RANKS.near m
+  reserve() {
+    const f = this.f, A = f.arena, pp = f.puppet, me = vflat(f.body.parts.pelvis.pos);
+    if (f.down) return false;
+    let foe = null, fd = 1e9;
+    for (const o of A.foesOf(f)) { if (o.down) continue; const d = vlen(vsub(vflat(o.body.parts.pelvis.pos), me)); if (d < fd) { fd = d; foe = o; } }
+    if (!foe || fd < RANKS.near) { f.reserve = false; return false; }
+    let lead = null, ld = 1e9;
+    for (const a of A.alliesOf(f)) { if (a.reserve || a.rear || a.down) continue; const d = vlen(vsub(vflat(a.body.parts.pelvis.pos), me)); if (d < ld) { ld = d; lead = a; } }
+    const fp = vflat(foe.body.parts.pelvis.pos), toFoe = vnorm(vsub(fp, me));
+    f.opponent = foe; pp.wantYaw = Math.atan2(toFoe.x, toFoe.z);
+    if (!lead) { pp.wantV = v3(); return true; }
+    const lp = vflat(lead.body.parts.pelvis.pos), away = vnorm(vsub(lp, fp));
+    const slot = vadd(lp, vscale(away, RANKS.hold * f.rank)), err = vsub(slot, me), L = vlen(err);
+    pp.wantV = L > 0.5 ? vscale(err, Math.min(B6.walkV, L) / L) : v3();
+    return true;
   }
   // ---------------------------------------------------------------- v0.8 groups
   group() {

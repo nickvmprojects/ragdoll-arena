@@ -10,7 +10,7 @@ import { refreshInjury, updateInjury, legsCanStand, Injury } from '../injury.js'
 import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
-import { Brain6 } from './brain6.js';
+import { Brain6, RANKS } from './brain6.js';
 import { makeShield, wearShield, SH } from './shields.js';
 import { Bolts, XB } from './ranged.js';
 
@@ -19,6 +19,11 @@ export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.e
 const HIT_WINDOW = 0.03;
 export const YIELD = { on: 1, T: 3 };
 export const FREEZE = { on: 1, v: 0.12, w: 0.6, T: 1.0 };
+// v0.10 level of detail: a standing fighter with no standing foe within calmD m (checked every `every` s), not hit for
+// hitT s and steady, is animated whole (puppet setCalm); a foe within wakeD m, a hit or any move wakes him.
+// Decided only from the simulation (never the camera), so a fight plays the same at any zoom.
+export const LOD = { on: 1, calmD: 4.5, wakeD: 3.5, hitT: 1.5, stab: 0.85, every: 0.1, slow: 4 };
+if (typeof process !== 'undefined' && process.env && process.env.LOD) Object.assign(LOD, JSON.parse(process.env.LOD));
 if (typeof process !== 'undefined' && process.env && process.env.FREEZE) Object.assign(FREEZE, JSON.parse(process.env.FREEZE));
 export const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 export const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
@@ -119,6 +124,7 @@ export class Arena6 {
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
     const gap = opts.gap ?? 4.5, space = opts.space ?? 1.7, K = opts.teams.length;
+    this.front = [];
     let gi = 0;
     // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
     // don't touch at the ends and their fronts are gap apart)
@@ -132,15 +138,22 @@ export class Arena6 {
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
       let iF = 0, iR = 0;
+      const RK = Math.max(1, Math.min(opts.ranks ?? 1, nF)), perR = Math.ceil(nF / RK);
+      this.front[t] = perR;
       for (let i = 0; i < n; i++) {
-        const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
+        // v0.10 ranks: the front men fill rank 0 first, then rank 1 RANKS.gap m behind, ...; the rear (crossbows) behind all
+        const kit = kitsN[i], rear = !!kit.rear && nF > 0;
+        let o, back, rank = 0;
+        if (rear) { o = (iR++ - (nR - 1) / 2) * space * Math.max(1, perR / Math.max(1, nR)) * 0.7; back = -(opts.rearGap ?? XB.rearGap) - (RK - 1) * RANKS.gap; }
+        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nF - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
-        f.team = t; f.arena = this; f.rear = rear; this.fighters.push(f);
+        f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
+        for (const b of [...Object.values(f.body.parts), ...(f.weapon ? f.weapon.bodies : []), ...(f.shield ? [f.shield.body] : [])]) b.team = t;
       }
     }
     this.listen();
@@ -344,6 +357,7 @@ export class Arena6 {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
+      h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
       if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
@@ -392,10 +406,47 @@ export class Arena6 {
     if (f.down) { f.bindScale = 1; return; }
     f.bindScale = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
   }
+  // v0.10 reserves step up when their line is short (see RANKS)
+  reserves() {
+    if (!this.front || this.frame % Math.max(1, Math.round(RANKS.every / this.dt)) !== 0) return;
+    for (let t = 0; t < this.front.length; t++) {
+      const mine = this.fighters.filter((f) => f.team === t && !f.out);
+      const res = mine.filter((f) => f.reserve);
+      if (!res.length) continue;
+      let need = this.front[t] - mine.filter((f) => !f.reserve && !f.down && !f.rear).length;
+      res.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+      for (const f of res) if (need-- > 0) { f.reserve = false; this.emit({ type: 'stepUp', who: f.name, hidden: true }); }
+    }
+  }
+  // v0.10 who is calm (see LOD)
+  lod() {
+    const n = Math.max(1, Math.round(LOD.every / this.dt));
+    if (!LOD.on || this.frame % n !== 0 || this.fighters[0].team == null) return;
+    const up = this.fighters.filter((o) => !o.out && !o.down);
+    for (const f of this.fighters) {
+      const pp = f.puppet;
+      if (f.out || f.down || f.frozen || !pp.anim) { if (pp.calm) pp.setCalm(false); continue; }
+      const me = f.body.parts.pelvis.pos;
+      let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
+      d = Math.sqrt(d);
+      const quiet = this.time - (f.hitT ?? -99) > LOD.hitT && pp.stab > LOD.stab && !pp.calmWake() && !(f.weapon && f.weapon.def.ranged);
+      if (pp.calm && (d < LOD.wakeD || !quiet)) pp.setCalm(false);
+      else if (!pp.calm && d > LOD.calmD && quiet) pp.setCalm(true);
+    }
+  }
   step() {
     if (this.onStep) this.onStep();
+    this.reserves();
+    this.lod();
     this.separate();
-    for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    for (const f of this.fighters) {
+      if (f.frozen) continue;
+      // v0.10 a calm fighter thinks and moves his rig every LOD.slow-th step (his animated parts carry their velocity between)
+      let dt = this.dt;
+      if (f.puppet.calm && LOD.slow > 1) { f.calmAcc = (f.calmAcc ?? 0) + dt; if ((this.frame + (f.idx ?? 0)) % LOD.slow) continue; dt = f.calmAcc; }
+      f.calmAcc = 0;
+      if (f.brain) f.brain.think(dt); this.bindYield(f); f.puppet.update(dt);
+    }
     // v0.9c a crossbow that was loosed this step
     for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
     for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
@@ -491,10 +542,10 @@ function tagBleeds(f) {
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
 export const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
-export function customArena(seed, sides) {
+export function customArena(seed, sides, ranks = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
   const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
-  return new Arena6(seed, { teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 16)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
 }
 
 export const SCENARIOS6 = {
@@ -517,7 +568,10 @@ export const SCENARIOS6 = {
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
-  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.6, dt: 1 / 120, ranks: 3 }),
+  '50v50line': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  // v0.10 a 30-a-side all-weapons battle in three ranks with crossbows behind
+  '30v30x': (seed) => new Arena6(seed, { teams: [30, 30], gap: 9, dt: 1 / 120, ranks: 3, lineKits: 'mixedX' }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {

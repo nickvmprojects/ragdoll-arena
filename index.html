@@ -551,13 +551,17 @@ class World {
     for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
     const gs = [...idx.keys()];
     const pairs = [];
-    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
+    // v0.10: a group whose bodies are all animated (a calm fighter, a frozen body) never meets another such group
+    const allKin = new Set(); for (const [g, l] of idx) if (l.every((i) => bodies[i].invMass === 0)) allKin.add(g);
+    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (!(allKin.has(gs[a]) && allKin.has(gs[c])) && near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
     pairs.sort((x, y) => x - y); // the order the full double loop had
     for (const pk of pairs) {
       const i = Math.floor(pk / 4096), k = pk % 4096;
       { const A = bodies[i], B = bodies[k];
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
+        // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall)
+        if ((A.calm || B.calm) && A.team != null && A.team === B.team) continue;
         // v0.8b: an animated foot or leg passes through a fallen body (it crushed it against the floor: impacts > 40 m/s)
         if ((A.kinematic && B.lying) || (B.kinematic && A.lying)) continue;
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
@@ -5503,6 +5507,10 @@ function pickTarget(opp, m, kind, rng) {
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
+// v0.10 ranks and reserves: rear ranks stand gap m apart and wait behind their line (brain6 reserve) until a foe comes
+// within near m, or their side's fighting line is short of its first rank's size (released every `every` s, nearest
+// to the fight first). Waiting men are calm (LOD), so a deep army costs about what its front rank costs.
+const RANKS = { gap: 2.2, near: 3.0, every: 0.25, hold: 2.6 };
 const B6 = {
   altW: 0.4, longRetreatP: 0.8, longIn: 0.1, longSide: 1.2,
   plateW: 0.15,
@@ -5546,6 +5554,7 @@ class Brain6 {
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
     // footwork for the crowd (allies' room, not being flanked, surrounding a lone foe)
+    if (f.reserve && this.reserve()) return;
     this.group();
     const v0 = f.puppet.wantV;
     if (this.shoot()) return;
@@ -5620,6 +5629,25 @@ class Brain6 {
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
+  }
+  // ---------------------------------------------------------------- v0.10 reserves
+  // a man in a rear rank waits RANKS.hold m behind the nearest man of his fighting line (on the side away from the
+  // nearest foe), facing the enemy, until he is released (sim6 reserves) or a foe comes within RANKS.near m
+  reserve() {
+    const f = this.f, A = f.arena, pp = f.puppet, me = vflat(f.body.parts.pelvis.pos);
+    if (f.down) return false;
+    let foe = null, fd = 1e9;
+    for (const o of A.foesOf(f)) { if (o.down) continue; const d = vlen(vsub(vflat(o.body.parts.pelvis.pos), me)); if (d < fd) { fd = d; foe = o; } }
+    if (!foe || fd < RANKS.near) { f.reserve = false; return false; }
+    let lead = null, ld = 1e9;
+    for (const a of A.alliesOf(f)) { if (a.reserve || a.rear || a.down) continue; const d = vlen(vsub(vflat(a.body.parts.pelvis.pos), me)); if (d < ld) { ld = d; lead = a; } }
+    const fp = vflat(foe.body.parts.pelvis.pos), toFoe = vnorm(vsub(fp, me));
+    f.opponent = foe; pp.wantYaw = Math.atan2(toFoe.x, toFoe.z);
+    if (!lead) { pp.wantV = v3(); return true; }
+    const lp = vflat(lead.body.parts.pelvis.pos), away = vnorm(vsub(lp, fp));
+    const slot = vadd(lp, vscale(away, RANKS.hold * f.rank)), err = vsub(slot, me), L = vlen(err);
+    pp.wantV = L > 0.5 ? vscale(err, Math.min(B6.walkV, L) / L) : v3();
+    return true;
   }
   // ---------------------------------------------------------------- v0.8 groups
   group() {
@@ -5898,7 +5926,7 @@ class Brain6 {
   }
 }
 
-__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.pickTarget = pickTarget; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.pickTarget = pickTarget; __M.RANKS = RANKS; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -6077,6 +6105,40 @@ class Puppet {
     if (this.anim === on) return;
     this.anim = on;
     for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k))) this.f.body.parts[k].setKinematic(on);
+  }
+  // v0.10 level of detail (Nick, Dec 8: full physics only for fighters in the fight). A calm fighter (no standing foe
+  // near, not in a move, not hit lately: sim6 LOD) is animated whole: every part, his weapon and shield follow the rig
+  // as kinematic bodies (no muscles, no joints to solve). He still blocks, pushes and can be hit; anything that
+  // needs physics (a move, a hit, a stagger, a foe close) hands him back to the muscles with his current velocities.
+  setCalm(on) {
+    if (!!this.calm === on) return;
+    this.calm = on; const f = this.f, P = f.body.parts;
+    for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
+    for (const k in P) P[k].calm = on;
+    if (on) {
+      const att = [];
+      if (f.weapon && !f.weapon.dropped && f.weapon.grip) for (const b of f.weapon.bodies) att.push([b, f.weapon.grip.a]);
+      if (f.shield && !f.shield.dropped && f.shield.grip) att.push([f.shield.body, f.shield.grip.a]);
+      this.calmAtt = att.map(([b, h]) => ({ b, h, lp: qrot(qconj(h.q), vsub(b.pos, h.pos)), lq: qmul(qconj(h.q), b.q) }));
+      for (const a of this.calmAtt) { a.b.setKinematic(true); a.b.calm = true; }
+    } else {
+      for (const a of this.calmAtt || []) { a.b.setKinematic(false); a.b.calm = false; }
+      this.calmAtt = null;
+    }
+  }
+  calmWake() { return !!(this.move || this.stagger > 0 || this.state !== 'stand' || this.block || this.bash || this.switching || this.xbowBusy() || (this.cover && this.cover.until > this.time) || this.f.down || this.f.out); }
+  animateCalm(dt) {
+    const P = this.f.body.parts, A = P6.anim, rig = this.rig;
+    const go = (b, tp, tq) => {
+      b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), A.maxV);
+      let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
+      b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
+    };
+    for (const k in P) { if (LOWER.includes(k) || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
+    for (const a of this.calmAtt || []) {
+      const hk = a.h.userData.part, hp = rig.P[hk] || a.h.pos, hq = rig.Q[hk] || a.h.q;
+      go(a.b, vadd(hp, qrot(hq, a.lp)), qmul(hq, a.lq));
+    }
   }
   // the lower body follows the rig: velocities that land each part on its rig pose this step (rate-limited, so a
   // hand-over from the physical get-up blends in)
@@ -6521,8 +6583,14 @@ class Puppet {
     if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK, 'wound');
     this.legsWas = legs;
     if (this.state === 'down') return;
+    if (this.calm && this.calmWake()) this.setCalm(false);
     this.locomote(dt);
     const pose = this.buildPose(dt);
+    if (this.calm && this.anim) {
+      this.rig.dtK = dt * 240; this.rig.solve(pose); this.lastQ = { ...this.rig.Q };
+      this.animateLegs(dt); this.animateCalm(dt); this.measure(dt);
+      return;
+    }
     this.drive(pose, dt);
     this.driveShield();
     this.driveXbow();
@@ -7087,7 +7155,7 @@ const { refreshInjury, updateInjury, legsCanStand, Injury } = __M;
 const { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } = __M;
 const { Puppet, P6 } = __M;
 const { RIG } = __M;
-const { Brain6 } = __M;
+const { Brain6, RANKS } = __M;
 const { makeShield, wearShield, SH } = __M;
 const { Bolts, XB } = __M;
 
@@ -7096,6 +7164,11 @@ let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIS
 const HIT_WINDOW = 0.03;
 const YIELD = { on: 1, T: 3 };
 const FREEZE = { on: 1, v: 0.12, w: 0.6, T: 1.0 };
+// v0.10 level of detail: a standing fighter with no standing foe within calmD m (checked every `every` s), not hit for
+// hitT s and steady, is animated whole (puppet setCalm); a foe within wakeD m, a hit or any move wakes him.
+// Decided only from the simulation (never the camera), so a fight plays the same at any zoom.
+const LOD = { on: 1, calmD: 4.5, wakeD: 3.5, hitT: 1.5, stab: 0.85, every: 0.1, slow: 4 };
+if (typeof process !== 'undefined' && process.env && process.env.LOD) Object.assign(LOD, JSON.parse(process.env.LOD));
 if (typeof process !== 'undefined' && process.env && process.env.FREEZE) Object.assign(FREEZE, JSON.parse(process.env.FREEZE));
 const CONCUSS = { on: 1, minJ: 15, helm: 0.5, dazeJ: 45, koJ: 100 };
 const REACT = { armMass: 2.0, bodyK: 3, vGlitch: 40, clashMass: 1.5, parryBrace: 2.5, oblique: 0.5 };
@@ -7196,6 +7269,7 @@ class Arena6 {
   // two lines facing each other across `gap` m, `space` m between neighbours; each side alternates its kits
   spawnTeams(opts) {
     const gap = opts.gap ?? 4.5, space = opts.space ?? 1.7, K = opts.teams.length;
+    this.front = [];
     let gi = 0;
     // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
     // don't touch at the ends and their fronts are gap apart)
@@ -7209,15 +7283,22 @@ class Arena6 {
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
       let iF = 0, iR = 0;
+      const RK = Math.max(1, Math.min(opts.ranks ?? 1, nF)), perR = Math.ceil(nF / RK);
+      this.front[t] = perR;
       for (let i = 0; i < n; i++) {
-        const kit = kitsN[i], rear = !!kit.rear && nF > 0, o = rear ? (iR++ - (nR - 1) / 2) * space * Math.max(1, nF / Math.max(1, nR)) * 0.7 : (iF++ - (nF - 1) / 2) * space, back = rear ? -(opts.rearGap ?? XB.rearGap) : 0;
+        // v0.10 ranks: the front men fill rank 0 first, then rank 1 RANKS.gap m behind, ...; the rear (crossbows) behind all
+        const kit = kitsN[i], rear = !!kit.rear && nF > 0;
+        let o, back, rank = 0;
+        if (rear) { o = (iR++ - (nR - 1) / 2) * space * Math.max(1, perR / Math.max(1, nR)) * 0.7; back = -(opts.rearGap ?? XB.rearGap) - (RK - 1) * RANKS.gap; }
+        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nF - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const f = new Fighter6(this.world, {
           name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
-        f.team = t; f.arena = this; f.rear = rear; this.fighters.push(f);
+        f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
+        for (const b of [...Object.values(f.body.parts), ...(f.weapon ? f.weapon.bodies : []), ...(f.shield ? [f.shield.body] : [])]) b.team = t;
       }
     }
     this.listen();
@@ -7421,6 +7502,7 @@ class Arena6 {
       if (!force && this.time - h.t0 < HIT_WINDOW) continue;
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
+      h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
       if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
@@ -7469,10 +7551,47 @@ class Arena6 {
     if (f.down) { f.bindScale = 1; return; }
     f.bindScale = Bind.on ? Math.max(Bind.min, 1 / (1 + (f.bind ?? 0) / Bind.F0)) : 1;
   }
+  // v0.10 reserves step up when their line is short (see RANKS)
+  reserves() {
+    if (!this.front || this.frame % Math.max(1, Math.round(RANKS.every / this.dt)) !== 0) return;
+    for (let t = 0; t < this.front.length; t++) {
+      const mine = this.fighters.filter((f) => f.team === t && !f.out);
+      const res = mine.filter((f) => f.reserve);
+      if (!res.length) continue;
+      let need = this.front[t] - mine.filter((f) => !f.reserve && !f.down && !f.rear).length;
+      res.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+      for (const f of res) if (need-- > 0) { f.reserve = false; this.emit({ type: 'stepUp', who: f.name, hidden: true }); }
+    }
+  }
+  // v0.10 who is calm (see LOD)
+  lod() {
+    const n = Math.max(1, Math.round(LOD.every / this.dt));
+    if (!LOD.on || this.frame % n !== 0 || this.fighters[0].team == null) return;
+    const up = this.fighters.filter((o) => !o.out && !o.down);
+    for (const f of this.fighters) {
+      const pp = f.puppet;
+      if (f.out || f.down || f.frozen || !pp.anim) { if (pp.calm) pp.setCalm(false); continue; }
+      const me = f.body.parts.pelvis.pos;
+      let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
+      d = Math.sqrt(d);
+      const quiet = this.time - (f.hitT ?? -99) > LOD.hitT && pp.stab > LOD.stab && !pp.calmWake() && !(f.weapon && f.weapon.def.ranged);
+      if (pp.calm && (d < LOD.wakeD || !quiet)) pp.setCalm(false);
+      else if (!pp.calm && d > LOD.calmD && quiet) pp.setCalm(true);
+    }
+  }
   step() {
     if (this.onStep) this.onStep();
+    this.reserves();
+    this.lod();
     this.separate();
-    for (const f of this.fighters) { if (f.frozen) continue; if (f.brain) f.brain.think(this.dt); this.bindYield(f); f.puppet.update(this.dt); }
+    for (const f of this.fighters) {
+      if (f.frozen) continue;
+      // v0.10 a calm fighter thinks and moves his rig every LOD.slow-th step (his animated parts carry their velocity between)
+      let dt = this.dt;
+      if (f.puppet.calm && LOD.slow > 1) { f.calmAcc = (f.calmAcc ?? 0) + dt; if ((this.frame + (f.idx ?? 0)) % LOD.slow) continue; dt = f.calmAcc; }
+      f.calmAcc = 0;
+      if (f.brain) f.brain.think(dt); this.bindYield(f); f.puppet.update(dt);
+    }
     // v0.9c a crossbow that was loosed this step
     for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
     for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
@@ -7568,10 +7687,10 @@ function tagBleeds(f) {
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
 const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
-function customArena(seed, sides) {
+function customArena(seed, sides, ranks = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
   const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
-  return new Arena6(seed, { teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 16)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
 }
 
 const SCENARIOS6 = {
@@ -7594,7 +7713,10 @@ const SCENARIOS6 = {
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
   // crowd mode (1/120 s step) for big battles
   '10v10v10': (seed) => new Arena6(seed, { teams: [10, 10, 10], gap: 8, dt: 1 / 120 }),
-  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  '50v50': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.6, dt: 1 / 120, ranks: 3 }),
+  '50v50line': (seed) => new Arena6(seed, { teams: [50, 50], gap: 9, space: 1.5, dt: 1 / 120 }),
+  // v0.10 a 30-a-side all-weapons battle in three ranks with crossbows behind
+  '30v30x': (seed) => new Arena6(seed, { teams: [30, 30], gap: 9, dt: 1 / 120, ranks: 3, lineKits: 'mixedX' }),
   stand: (seed) => { const A = new Arena6(seed, { fighters: 2, noBrain: true }); return A; },
   // fighter 0 is knocked over at 1 s (get-up check)
   fallTest: (seed, who = 0) => {
@@ -7611,7 +7733,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
