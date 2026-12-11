@@ -523,3 +523,18 @@ Thread "Add dinosaurs and carried shield wall", branch `claude/project-thread-02
 - Tools: `tools/v13_sheet.mjs out.png "query" t1,t2,...` (sheet mode, `&cell=640x400`, `&focus=i&zoom=z&hcam=side`).
 - Weak: raptors knock men over often (each man falls ~3-4 times in 40 s); no sickle-claw kick yet; no tyrannosaur (would reuse
   PackBrain with a big bite + BeastBrain's charge); the frill reads as two ears from some angles.
+
+## v0.13b lance centaur charge (Dec 11). Live "Ragdoll Arena v0.13b". Scenario `lancers` (3 centaur lancers vs 6 men)
+- `Brain6.lanceCharge()` (brain6.js, runs in decide() before fence for a non-beast creature with a lance): **wheel** (ride out to
+  6.5 m+ at speed, turn in, pick a man ~8 m off and ahead) -> **charge** (aim 0.55 m beside him, full rush; thrust `move.charge`
+  when along < reach + v·0.32; heading locked once the thrust starts or he is within 1.6 m: no homing round him) -> **past**
+  (straight on 0.9 s / to 5 m) -> wheel. `lc.passes`, `lc.hits`.
+- Couched lance: sim6 pending hit `couched` = `LANCE_CHARGE.mass` 25 kg added to the striker mass. After any lance contact while
+  riding (> 2.2 m/s, not wheeling) the lance's bodies get `passT` 0.5 s: they pass through bodies (physics collide) instead of
+  jamming between the charging centaur and the man.
+- Contact caps: mounted creatures' animal parts `contactF` 2500 (default when the def has none), the rider's pelvis/abdomen/chest
+  2500 (a charging centaur's trunk crushed men: 300 glitches a fight). Also physics: a fallen man's shield and another fallen body
+  don't collide (pre-existing 900 glitches in 6v6m seed 1 -> 0).
+- Numbers (headless, 3 x 40 s, 3 lancers vs 6 men with 3 shields): 6-7 passes per centaur, 0-4 couched hits each, many lances
+  taken on shields; 0 glitches in 4 fights. Lancers still lose the war of attrition (they take many cuts riding through).
+- Weak: centaurs ride into the press and get cut; no target choice by shield (they charge shield men head-on).

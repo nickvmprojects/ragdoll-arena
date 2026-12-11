@@ -621,3 +621,11 @@ Half of the falls happen with no attack at all, during approach footwork.
   state stayed set forever and the raptor never bit again. Trace the brain state over time first (/tmp/trace2-style).
 - Cap the contact force of EVERY animated part, legs included, not just the heavy body: 600 N on legs removed nearly all
   weapon-vs-leg solver glitches for all creatures.
+
+### 4z4. v0.13b lance charge lessons (Dec 11)
+- A charge must commit: steering at a moving aim point every think made the centaur circle its man at full speed (it never
+  got "past"). Lock the heading once the thrust starts or he is close.
+- Anything rigidly carried by a fast heavy body (a lance on a centaur, the rider's own trunk) jams between it and a man and
+  explodes in the solver. Let the weapon pass on after its strike (`passT`) and cap the trunk's push (`contactF`).
+- Run old scenarios after any physics change, and check suspicious glitch counts against the previous commit
+  (`git checkout <old> -- src`): the 900-glitch fallen-shield case was older than this thread.
