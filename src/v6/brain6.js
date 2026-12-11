@@ -4,8 +4,9 @@
 //  - punishes a recovery; backs off after its own blow now and then; circles a little;
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
-import { MOVES, TARGETS } from './moves.js';
+import { MOVES, TARGETS, movesFor } from './moves.js';
 import { XB } from './ranged.js';
+import { steerAround, canSee, shotClear, lobClear } from './obstacles.js';
 import { ARMOR_SETS } from '../anatomy.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } from '../math.js';
 
@@ -24,9 +25,26 @@ export function coverFor(opp, t) {
   const s = opp && opp.shield; if (!s || s.dropped || opp.down) return 1;
   const k = t === 'belly' ? 'abdomen' : t; return s.def.cover[k] ?? 1;
 }
+// v0.12 creatures (and anyone much taller or shorter): a target far above or below my chest is hard to reach (a man
+// at a centaur's belly and forelegs, a centaur at a man's head)
+export const HEIGHT = { up: 0.35, down: 0.9, fall: 0.3, min: 0.05 };
+export function heightFor(me, opp, t) {
+  if (!me || !opp || !(me.mount || opp.mount)) return 1;
+  const [part] = TARGETS[t] || ['chest'], P = opp.body.parts, b = P[part] || P[part + 'L'] || P.chest;
+  const dy = b.pos.y - me.body.parts.chest.pos.y, over = dy > HEIGHT.up ? dy - HEIGHT.up : dy < -HEIGHT.down ? -HEIGHT.down - dy : 0;
+  return Math.max(HEIGHT.min, Math.exp(-((over / HEIGHT.fall) ** 2)));
+}
+// a creature's body is long: distance to it is to the nearest point of its body line (pelvis to rear), flat
+export function bodyPoint(o, from) {
+  const p = vflat(o.body.parts.pelvis.pos);
+  if (!o.mount || o.down) return p;
+  const fp = o.mount.footprint(), ab = vsub(fp.b, fp.a), L2 = vdot(ab, ab);
+  const t = L2 > 1e-9 ? clamp(vdot(vsub(from, fp.a), ab) / L2, 0, 1) : 0;
+  return vadd(fp.a, vscale(ab, t));
+}
 // v0.7d: the best target for a blow: its own or one of its alternatives, weighted away from plate
-export function pickTarget(opp, m, kind, rng) {
-  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * coverFor(opp, t) * (t === m.target ? 1 : B6.altW));
+export function pickTarget(opp, m, kind, rng, me = null) {
+  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * coverFor(opp, t) * heightFor(me, opp, t) * (t === m.target ? 1 : B6.altW));
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
@@ -60,6 +78,8 @@ export const G6 = {
   freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
   // v0.9c closing speed under crossbows (m/s)
   xbowV: 1.8,
+  // v0.11 a foe hidden behind a sight-blocking obstacle counts as this many m further
+  hiddenW: 5,
 };
 if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
@@ -68,10 +88,16 @@ export class Brain6 {
     this.f = f; this.rng = rng; this.t = rng.range(0, B6.think); this.seen = new Map(); this.retreat = 0; this.circle = rng.range(-1, 1);
     this.cool = rng.range(0.5, 1.5); this.attacks = 0;
   }
-  moveSet() { return MOVES[this.f.weapon ? this.f.weapon.kind : 'none'] || {}; }
+  moveSet() { return movesFor(this.f) || {}; }
   think(dt) {
-    this.cool -= dt; this.retreat -= dt;
+    this.cool -= dt * (this.f.race && this.f.race.aggro || 1); this.retreat -= dt; // (v0.11 race aggression: giants and orcs swing more often)
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
+    this.decide();
+    // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
+    const f = this.f, pp = f.puppet;
+    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+  }
+  decide() {
     const f = this.f;
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
@@ -111,11 +137,22 @@ export class Brain6 {
     }
     return true;
   }
+  // v0.11 a lobbed arrow goes over my own men: what matters is nobody of mine standing near where it comes down
+  // (it lands long or short by a metre or two). Within arc.minD a bow shoots flat like a crossbow.
+  clearShot(o, d) {
+    const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
+    // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
+    const tp = vflat(o.body.parts.pelvis.pos);
+    for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
+    return true;
+  }
   // the crossbowman: shoot from range, back off while spanning, club in close. Returns true when it set the move.
   shoot() {
     const f = this.f, pp = f.puppet, x = pp.xbow;
     if (!x || !f.weapon || f.weapon.dropped || !f.weapon.def.ranged || f.down || f.out || x.state === 'empty') return false;
-    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes();
+    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes(), maxD = f.weapon.def.ranged.maxD ?? XB.maxD;
     if (!foes.length) { pp.lowerAim(); pp.wantV = v3(); return true; }
     const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : v3(0, 0, 1) }; });
     const standing = info.filter((i) => !i.o.down);
@@ -132,14 +169,14 @@ export class Brain6 {
     }
     if (x.state === 'aim') {
       const tg = info.find((i) => i.o === x.target);
-      if (!tg || tg.d > XB.maxD + 2 || tg.d < XB.minD * 0.8 || !this.lineClear(tg.o)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
+      if (!tg || tg.d > maxD + 2 || tg.d < XB.minD * 0.8 || !this.clearShot(tg.o, tg.d)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
       else { face(tg); pp.wantV = v3(); return true; }
     }
     // loaded: pick a mark (near, standing, with a clear line, not behind a shield facing me)
     let best = null, bs = 1e9;
     for (const i of info) {
-      if (i.d < XB.minD || i.d > XB.maxD) continue;
-      if (!this.lineClear(i.o)) continue;
+      if (i.d < XB.minD || i.d > maxD) continue;
+      if (!this.clearShot(i.o, i.d)) continue;
       const sh = i.o.shield && !i.o.shield.dropped && !i.o.down, facing = vdot(i.dir, v3(Math.sin(i.o.puppet.root.yaw), 0, Math.cos(i.o.puppet.root.yaw))) < -0.3;
       const sc = i.d + (i.o.down ? 6 : 0) + (sh && facing ? 4 * (i.o.shield.def.blockP ?? 1) : 0) + (i.o === x.lastTarget ? -1 : 0);
       if (sc < bs) { bs = sc; best = i; }
@@ -148,7 +185,7 @@ export class Brain6 {
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
-    if (near.d > XB.maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
+    if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
@@ -178,7 +215,7 @@ export class Brain6 {
     const foes = A.foesOf(f);
     if (!foes.length || f.down || f.out) { if (!foes.length) f.opponent = null; this.blocked = null; return; }
     const me = vflat(f.body.parts.pelvis.pos), fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw));
-    const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : fwd, cos: d > 1e-6 ? vdot(fwd, t) / d : 1 }; });
+    const info = foes.map((o) => { const t = vsub(bodyPoint(o, me), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : fwd, cos: d > 1e-6 ? vdot(fwd, t) / d : 1 }; });
     const mm = pp.move;
     // a foe winding a blow at me: seen (in front of me, or the man I already watch) he is turned to and read
     let threat = null, soon = 9;
@@ -198,7 +235,8 @@ export class Brain6 {
       for (const x of info) {
         const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
         const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
-          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0);
+          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0)
+          + (A.world.obstacles.length && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
         if (sc < bs) { bs = sc; best = x.o; }
       }
       if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
@@ -220,7 +258,7 @@ export class Brain6 {
   steer(v0) {
     const f = this.f, pp = f.puppet, A = f.arena, opp = f.opponent, mm = pp.move;
     if (this.voidT > 0 || (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover')) return;
-    const me = vflat(f.body.parts.pelvis.pos), toO = vsub(vflat(opp.body.parts.pelvis.pos), me), dO = vlen(toO), dir = dO > 1e-6 ? vscale(toO, 1 / dO) : v3(0, 0, 1), side = v3(dir.z, 0, -dir.x);
+    const me = vflat(f.body.parts.pelvis.pos), toO = vsub(bodyPoint(opp, me), me), dO = vlen(toO), dir = dO > 1e-6 ? vscale(toO, 1 / dO) : v3(0, 0, 1), side = v3(dir.z, 0, -dir.x);
     let v = pp.wantV, add = v3();
     for (const a of A.alliesOf(f)) { // room for my allies
       const r = vsub(me, vflat(a.body.parts.pelvis.pos)), d = vlen(r);
@@ -242,20 +280,23 @@ export class Brain6 {
     // v0.9c under crossbows: run in (no sense walking into bolts)
     if (dO > G6.farD && !opp.down && A.foesOf(f).some((o) => o.puppet.xbow && o.puppet.xbow.state !== 'empty' && !o.down)) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir); if (fw < G6.xbowV) v = vadd(v, vscale(dir, G6.xbowV - fw)); this.charging = true; }
     v = vadd(v, add);
-    const L = vlen(v), vM = this.charging ? G6.xbowV : G6.vMax; this.charging = false; if (L > vM) v = vscale(v, vM / L);
+    // v0.12 a creature closes at its own pace, and charges in from afar (its weight does the rest: sim6 bumps)
+    const cr = f.creature;
+    if (cr && dO > G6.farD && !opp.down) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir), cv = G6.farV * cr.speed * cr.rush; if (fw < cv) v = vadd(v, vscale(dir, cv - fw)); this.charging = true; }
+    const L = vlen(v), vM = (this.charging ? G6.xbowV : G6.vMax) * (cr ? cr.speed * (this.charging ? cr.rush : 1) : 1); this.charging = false; if (L > vM) v = vscale(v, vM / L);
     pp.wantV = v;
   }
   fence() {
     const f = this.f, pp = f.puppet, opp = f.opponent;
     if (!opp || f.down || f.out) { pp.wantV = v3(); return; }
-    const me = vflat(f.body.parts.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
+    const me = vflat(f.body.parts.pelvis.pos), them = bodyPoint(opp, me);
     const toward = vsub(them, me), d = vlen(toward), dir = vnorm(toward);
     pp.wantYaw = Math.atan2(dir.x, dir.z);
     const side = v3(dir.z, 0, -dir.x);
     if (opp.out) { pp.wantV = v3(); return; }
     // disarmed: keep out of his reach and circle (no pick-up yet)
     if (!f.weapon || f.weapon.dropped) {
-      const oR = Math.max(...Object.values(MOVES[opp.weapon ? opp.weapon.kind : 'none'] || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+      const oR = Math.max(...Object.values(movesFor(opp) || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
       const keep = oR + 0.6;
       pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
       return;
@@ -268,7 +309,7 @@ export class Brain6 {
       const ob = opp.puppet.block, committed = ob && ob.vs === fm.id;
       if (committed || this.rng() < 0.5) {
         const was = fm.name; pp.move = null; pp.stamina += fm.def.cost * 0.5;
-        if (pp.startMove(fe.to, pickTarget(opp, set[fe.to], f.weapon.kind, this.rng).target)) { pp.move.feint = was; this.feints = (this.feints ?? 0) + 1; this.entering = null; return; }
+        if (pp.startMove(fe.to, pickTarget(opp, set[fe.to], f.weapon.kind, this.rng, f).target)) { pp.move.feint = was; this.feints = (this.feints ?? 0) + 1; this.entering = null; return; }
       }
     } else if (fe && (!fm || fm.id !== fe.id)) this.feint = null;
     // v0.9a: drive in behind the shield through a bash
@@ -280,7 +321,7 @@ export class Brain6 {
     const pointFwd = tip ? vdot(vflat(vsub(tip, opp.body.parts.pelvis.pos)), vscale(dir, -1)) : 0;
     const pointD = tip ? vlen(vsub(tip, f.body.parts.head.pos)) : 9;
     const myReach = Math.max(...Object.values(set).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
-    const oppSet = MOVES[opp.weapon ? opp.weapon.kind : 'none'] || {};
+    const oppSet = movesFor(opp) || {};
     const oppReach = Math.max(...Object.values(oppSet).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
     // the opponent is down: walk up and strike down at him
     if (opp.down) {
@@ -355,10 +396,10 @@ export class Brain6 {
         let opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + 0.15);
         if (!opts.length) opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + B6.ripEntry);
         if (opts.length) {
-          const sc = ([, m]) => m.active[0] / pickTarget(opp, m, kind, () => 0).w ** 0.3;
+          const sc = ([, m]) => m.active[0] / pickTarget(opp, m, kind, () => 0, f).w ** 0.3;
           opts.sort((a, b) => sc(a) - sc(b)); // the quickest blow that reaches (and isn't wasted on plate)
           const name = opts[0][0]; if (pp.ripostable()) pp.move = null;
-          if (pp.startMove(name, pickTarget(opp, opts[0][1], kind, this.rng).target)) {
+          if (pp.startMove(name, pickTarget(opp, opts[0][1], kind, this.rng, f).target)) {
             pp.move.riposte = true; this.attacks++; this.ripostes = (this.ripostes ?? 0) + 1; this.ripBy = this.ripBy ?? {}; this.ripBy[was] = (this.ripBy[was] ?? 0) + 1;
             this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = d > reachOf(opts[0][1]) - 0.05 ? pp.move.id : null; return;
           }
@@ -370,7 +411,7 @@ export class Brain6 {
     const closing = this.lastD != null ? (this.lastD - d) / B6.think : 0; this.lastD = d;
     if (!this.blocked && myReach > oppReach + 0.08 && set.thrust && !om && closing > B6.intoV && d <= set.thrust.reach + (set.thrust.adv ? set.thrust.adv[2] : 0) && d > oppReach - 0.1
       && pp.canAct() && this.cool <= 0 && pp.stamina > set.thrust.cost && this.rng() < B6.intoP) {
-      if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
+      if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng, f).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
     }
     // v0.9b out-reached by far (a lance): wait outside his point, then rush in the moment it is spent (his thrust
     // recovering, his weapon knocked aside, or my block / parry met it); a shield man walks in behind his shield
@@ -401,7 +442,7 @@ export class Brain6 {
     // v0.8: his attention is on someone else (he faces another man or is in a blow at him)
     const free = f.arena && f.team != null && opp.opponent !== f && !opp.down;
     if (choices.length && !this.blocked && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * (free ? G6.freeK : 1) * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
-      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0).w);
+      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0, f).w);
       let r = this.rng() * wts.reduce((a, b) => a + b, 0), ci = 0; while (ci < wts.length - 1 && r > wts[ci]) { r -= wts[ci]; ci++; }
       const [name, cm] = choices[ci];
       // v0.9a shield bash instead of a blow now and then (more against a shield, a shaken man or one in recovery):
@@ -411,7 +452,7 @@ export class Brain6 {
         && this.rng() < B6.bashShare * (opp.shield && !opp.shield.dropped ? 2 : 1) * (opp.puppet.unsteady() || punish ? 1.6 : 1) && pp.startBash(opp)) {
         this.cool = this.rng.range(B6.cool[0], B6.cool[1]) * 0.8; this.bashTries = (this.bashTries ?? 0) + 1; return;
       }
-      if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
+      if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng, f).target)) {
         if (opp.shield && !opp.shield.dropped && this.rng() < B6.feintP) {
           const hi = (m) => ['head', 'chest', 'arm'].includes(m.target), alt = Object.entries(set).filter(([n, m]) => !m.down && n !== name && hi(m) !== hi(pp.move.def) && pp.stamina > m.cost);
           if (alt.length) this.feint = { id: pp.move.id, at: this.rng.range(B6.feintAt[0], B6.feintAt[1]), to: alt[Math.floor(this.rng() * alt.length)][0] };

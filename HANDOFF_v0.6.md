@@ -398,3 +398,106 @@ reserves** over Rapier-in-a-worker or leaving 100 in slow motion.
   aiming/spanning, awake); 10v10v10 real time. Ceiling: ~25 fighters actually fighting at once run in real time here.
 - Not done: Rapier worker (Nick chose against it for now); crowd solver trims (iterations, puppet at 60 Hz) untested.
 - Probes: `tools/v10_lod.mjs SCN SECS SEED` (CPU per 5 s, calm %, glitches), `tools/v10_speed.mjs QUERY SECS` (browser).
+
+## v0.11a (Dec 11, Nick: "go crazy": obstacles, bows, glowing gear, body types, creatures; battles at most 25x25 or 12x4; easiest to hardest; carried shield wall only once obstacles are solid). Live "Ragdoll Arena v0.11a"
+Branch `claude/project-thread-gth56o`, PR 18 (draft, stacked on PR 17). Default scenario `heroes`.
+- **Races** (`src/v6/races.js`, `raceStats`): height x every part and pose (hs), reach per blow via `moves.js movesFor(f)`
+  (reach + (0.7 + adv) x (hs - 1)); strength = relative x mass ratio x height; `puppet.agi` (walk/side/back speed, turn,
+  blow tempo sqrt), `puppet.endu` (stamina regen, blow cost); `makeHealth(armor, {tough})`. `sim6 ARM_MIN` 0.8: arm,
+  wrist and weapon/shield grip never below that (goblin lance glitches). Sides: `opts.sideRaces` ('mixed' = RACE_MIX by index).
+- **Special gear** (`src/v6/special.js`, `SPEC`): `f.aura.charge`, `weapon.charge`; `preHit/postHit` in sim6 settleHits through
+  `resolveHit(..., {energyK})` and `h.Jr *= jK`; `clashK` in the clash share. `opts.sideGear`: none/armour/weapon/both/champ.
+  Log type `gear` (shown in serious mode). Render: additive glow strokes.
+- **Bows** (`combat.js WEAPONS.bow`, reuses the crossbow machinery: `puppet.xbow`, `Bolts`): `ranged.arc` lob (angle
+  a0 + k·D up to max, speed solved for real gravity, `x.shotV`), `hitV` 40 m/s strike speed, `vJit`, `tol`, `aimH`, `maxD`;
+  stave held upright (driveXbow uses world up for `ranged.arrow`); no spanning pose. Brain `clearShot` (lob: no ally within
+  `XB.arcSafe` 1.4 m of the target; flat: line + obstacles). `XB.maxErr`: a shot still > 0.2 rad off at maxT is not loosed.
+  Kits `bow`; LINE_KITS `mixedB`, `mixedXB`; scenarios `archery`, `8v8b`. Numbers: ~15-20% of arrows hit a lone walking man
+  (they pass chest height ~1 m long or short; lateral ±1 m); more in crowds.
+- **Obstacles** (`src/v6/obstacles.js`, `physics.js Obstacle`, `world.obstacles`): OBB pseudo-bodies (infinite mass, own
+  pose/vel; contacts from the closest point of each segment, ternary search on the box's signed distance; sphere-vs-box
+  reject first). Root kept out (`pushOut`, puppet locomote), brain `steerAround` after every decision (wall following with a
+  remembered side per box), target score + `G6.hiddenW` 5 m for foes out of sight, bolts/arrows ray-tested (stick in wood,
+  glance off stone). `OBST` types with mass / sight / tall / carry {bearers, handles}. `layTerrain(arena, kind)`:
+  walls, ruins, rocks, mantlets (2 sides: in no man's land; 3-4 sides: a ring round a centre pillar). Setup "ground" select,
+  URL `&terrain=`. Scenarios `ruins`, `walls`, `mantlets`. Carry plan: same box moved kinematically by bearers' hands.
+- **4 sides x 25**: `TEAMS[3]` the Ember Host; setup up to 4 sides; URL `sides=n:kit:race:gear`. `4way` = 12 x 4 in 2 ranks,
+  ruins: ~0.4x speed in container Chromium (CPU ~2.7 s per sim s headless).
+- Fixes: a side of only rear kits spawned at NaN (v0.10b ranks: perR 0); `noKinLeg` shafts pass through animated legs and
+  lying bodies; dropped shields never meet their own man.
+- Probes: `tools/v11_probe.mjs SIDES|scenario n secs` (env BY=team), `tools/v11_shot.mjs out.png query secs zoomClicks`.
+- Next: giants, creature system (centaur, scorpion-man, spider-man), charging beasts, carried mantlet shield wall.
+
+## v0.11b giants (Dec 11). Live "Ragdoll Arena v0.11b". Scenario `giant` (1 giant with a club vs 5 swordsmen)
+- Race `giant` (src/v6/races.js): 1.9x height, 520 kg, tough 3.2 (skin/fat/muscle AND bone thickness + breakJ scale in anatomy.makeHealth), woundK 3 (injury.js: part loss and pain divided), bloodK (bleed divided), aggro 3 (attack cooldown decays faster).
+- Weight: puppet.massK = max(1, mass/100) multiplies footing(); onHitStab tiers use J/massK; leg wound drain / sqrt(massK). Bumps capped in settleHits: Jb = min(Jr, min(massV,massA)*max(0.5,speed)) so a body-check can't exceed the lighter body's momentum.
+- WEAPONS.club (kindAs 'mace', 14 kg, reachAdd 0.55, damage feature 'club', blunt area 30, verb 'clubs'). moves.movesFor(f) scales reach with height.
+- Numbers (headless, 4 fights): giant wins 1/4, fights 15-34 s, 7 kills total. Single fights vary a lot (seed 7: dies in 10 s). Not tuned further on purpose (no 1v1-style balancing).
+- Known: a few glitches vs giant's kinematic thighs (weapon strikes), harmless.
+
+## NEXT: creature system (designed, NOT started). Fresh thread continues on branch claude/project-thread-gth56o / PR 18
+Order (easiest to hardest): centaur -> scorpion-man -> spider-man -> rhino charger -> dinosaur (only if confident) -> carried mantlet shield wall (OBST.mantlet already has carry {bearers 3, handles}; only after static obstacles are solid; Nick says they are fine so far).
+Design (new file src/v6/creatures.js, add to tools/build6.mjs ORDER after v6/races):
+- Data-driven CREATURES = {centaur, scorpion, spider}: lift (raise human pelvis, metres), barrel/abdomen parts (capsule sizes, mass), legs [{hip local point on barrel, segs [l1,l2(,l3)], r, mass, kneeHint}], gait groups (centaur diagonal trot pairs; spider alternating tetrapods; scorpion 4+4), stepT, stepH, thresh, speed, turn, tissue. Scorpion: tail later (sting = point feature).
+- Hide human legs: remove thighs/shins/feet and hip/knee/ankle joints from world.bodies/world.joints, keep them in body.parts with .hidden so render and bolt tests skip them.
+- Mount class: kinematic capsules in the fighter's collision group, userData {part, mount:true, owner:f}; Joints barrel-pelvis, hips, knees that only act once bodies go dynamic on fall.
+- mount.update(dt) after puppet.animateLegs: procedural stepping (plant feet, step when foot error > thresh, by gait group), 2-bone IK, velocity-driven kinematic poses. Skip human steps() for creatures.
+- puppet.js: add lift to buildPose pelvisPos y, to toW/toL y, and to block yMin/yMax clamps (~lines 276, 333).
+- sim6.onImpact ownerOf: check userData.mount; add health parts + PART_NAMES for creature parts (barrel, foreleg L/R, hindleg ...). Leg damage cuts speed; losing legs -> fall.
+- Fall: mount bodies go dynamic. Get-up for creatures: animated rise after a delay instead of technical stand-up.
+- Render mount parts (render.js); include them in ranged.js bolt tests.
+- Charging beasts later: no human torso, brain charge state (run up, impulse on contact via the bump cap with high massV), turning circle.
+
+## v0.12a creatures (Dec 11). Live "Ragdoll Arena v0.12a". Default scenario `bestiary` (6 creatures vs 10 men with archers)
+Thread "Add centaurs, scorpion-men and spider-men", same branch / PR 18. New file `src/v6/creatures.js` (build ORDER after v6/races).
+- **Mount** (creatures.js): the man's upper body (pelvis up: same muscles, moves, brain) on an animal body. The man's thighs/shins/feet
+  are taken out of world.bodies (and hip/knee/ankle out of world.joints), flagged `hidden`, and kept as aim points synced to the
+  front legs (`syncHidden`). Animal parts are kinematic capsules in the fighter's group, added to `f.body.parts` with `b.mount`
+  (legs also `b.mountLeg`). `CREATURES` is data: pelvisH, mass, speed/rush/turn, parts (c rel. pelvis), legs (hip, segs, r, knee
+  hint, home spot, gait group; given for the left side, `mir` mirrors), gait (stepT, stepH, thresh, lead, maxErr, bob), look.coat,
+  drive (leg wound -> man's hip/knee/ankle DRIVES, so limbUse('legL') etc. work), fallLegs. Part names have a per-creature prefix
+  (leg / scLeg / spLeg) because PART_NAMES and DRIVES are global.
+- Gait: `Mount.gait` replaces puppet.steps (two alternating groups; a group steps when any foot is past thresh from its home+lead;
+  any foot past maxErr steps regardless); two-bone IK per leg (rig.twoBone). Puppet: `lift` added to toW/toL, pelvis height,
+  block/cover clamps; creature pelvis yaw = root yaw (twist all in the back); speed/turn from the creature; mass from the creature.
+- Falls: `onFall` makes the mount dynamic with soft joints built at that moment (rest = the pose it fell in); `updateDown` is a limp
+  ragdoll, then after 2.2 s settled (alive, `cannotStand` false) an animated **rise** (1.6 s, every mount body + pelvis lerped to the
+  standing pose, the man's upper body on muscles). f.cannotStand = mount.cannotStand (legs lost >= fallLegs or leg joints < 0.15).
+- Physics: an animated creature leg meets only weapons and other creatures (`mountLeg` skip: thin kinematic legs swatting arms gave
+  solver glitches); a lance never meets an animated creature leg (`noMountLeg`, its head jammed); severed pieces are `lying`.
+- Arena: `separateMount` keeps people off the creature's body line (pelvis to rear, radius from its body parts, not legs); brain
+  distances to a creature go to the nearest point of that line (`bodyPoint`); creatures close at their speed and charge (rush) from
+  afar; `heightFor` (brain6 HEIGHT) weights targets by height difference when a creature is involved (men go for a centaur's belly,
+  forelegs and arms; a centaur for heads); puppet.aim lets a creature reach lower (-0.45 - 0.6 lift).
+- Anatomy: creature tissues in creatures.js `T` (horse barrel/legs thick; arachnid parts with a `chitin` shell worn as an outer
+  armour layer, new MATERIALS.chitin); `bleedK` per part (arachnid leg stumps seal: 0.25, clot).
+- **Scorpion sting** (natural weapon, `Mount.updateSting`): a 6-segment tail arcs over the man's shoulder; planar CCD IK with every
+  bend in [lo, hi] so it always arcs over; cock 0.42 s, strike 0.15 s, hold, return; picks its own moment (foe in front within
+  0.45-1.45 m, cooldown 2.2-3.6 s). Damage FEATURES.sting (point); only while `stingActive`. **Venom** (injury.js `f.venom`): a sting
+  through the skin adds 0.45; weakness up to 45%, paralysis (out) past 1, wears off 0.012/s.
+- Kits: centaur (lance), centaur+bow, centaur+sword, scorpion (mace+round), spider (sword+buckler), spider+greatsword; LINE_MIX `beasts`.
+  Scenarios: bestiary, centaurs (4 vs 6), scorpions, spiders (3 vs 6), centaur1, lancerDuel, stingDuel; test: creatureWalk/creatureFall/
+  creatureBlow (args = creature index ...).
+- Numbers (headless, 4 fights x 40 s, 3 vs 3 against sword+round): centaur+sword 7 kills / 0 lost; scorpion 11 kills / 2 lost;
+  spider 1 kill / 2 lost (even). Centaurs 4 vs 6 (2 archers) about even. CPU ~1.0-1.3 s per sim s for 9-10 bodies headless.
+- Weak: lance centaurs land ~1 blow in 8 (men get inside the point; needs a ride-past charge, see beasts); arachnid legs read as many
+  thin poles from the side; a lying creature's legs fold under it; spiders have no natural weapon yet.
+
+## v0.12b charging rhinos (Dec 11). Live "Ragdoll Arena v0.12b". Scenarios `rhino` (1 vs 5), `rhinos` (2 vs 8), `rhinoWalk`
+- `CREATURES.rhino` (beast: true): no man on top; the whole human body is hidden and kept only as aim points (chest/abdomen -> body,
+  arms/hands -> head). 1800 kg, walk 1.4 m/s, charge ~5 m/s, slow turn (0.32), acc 1.5. Parts: body, head (pivots on a neck), horn
+  (natural 'horn', FEATURES.horn), tail; 4 stepping legs.
+- `BeastBrain` (creatures.js): seek (turn toward the nearest foe, ahead counts nearer) -> charge (lead the target, commit, steer
+  ±0.25 rad) -> overrun 3 m past -> recover 0.9 s -> seek. Gore (head toss, 0.45 s, 1.6 s cooldown) on anyone right in front.
+  The horn only wounds while charging fast (>2.2 m/s) or goring (`naturalActive`).
+- Fixes that made it work: (1) the separation footprint of a beast ignores head and horn (they meet men physically, else the horn
+  could never reach); (2) `body.contactF` (physics prepContact/solveContact): a beast's animated parts push with at most 3000 N
+  (an infinitely heavy animated head pinning a man spun his trunk to 70 rad/s: hundreds of solver glitches per fight);
+  (3) `ghostLimb`: a fallen beast's limp legs pass through people (they crushed corpses into a jitter); (4) head: skull 5.5 cm,
+  `organR` 0.08 (damage.js: the brain is only reached by blows within 8 cm of the head's axis), `concussK` 0.15 (a 40 kg skull
+  hardly rings); (5) `bloodK` 4 and organ bleed rates for creature organs (great heart/lungs, heart tube, book lungs were 0.005).
+- Numbers (headless, 6 fights x 40 s, rhino vs 5 mixed men): rhino dies in ~17-35 s, kills ~1 per fight, 39 falls of men;
+  2 vs 8: 7 kills / 5 lost over 3 fights. 0-30 glitches left per fight (weapon vs kinematic rhino body, ignored blows).
+- Weak: men don't sidestep a charge (Brain6 dodge not built); rhinos aren't in the default bestiary; no dinosaurs yet.
+- NEXT: dinosaurs (reuse BeastBrain, bipedal legs: L2 with only hind legs + tail balance), then the carried mantlet shield wall
+  (OBST.mantlet has carry {bearers 3, handles}).

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ragdoll Arena __VERSION__</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords and crossbows fight duels and group battles of up to 150, every blow landing as a real impact. Set up the sides and kits, zoom in, tap a fighter to see his wounds layer by layer and his own combat log, and follow kill counts. Similar to physics-based fighting games, medieval combat simulators and Dwarf Fortress-style combat logs.">
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, charging rhinos that bowl men over, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -58,7 +58,8 @@
 </div>
 <div id="setup"><div class="box">
   <b>Set up a battle</b>
-  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
+  <div class="row">sides <select id="sN"><option>2</option><option>3</option><option>4</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
+  <div class="row">ground <select id="sT"><option value="open">open field</option><option value="walls">walls</option><option value="ruins">ruins</option><option value="rocks">rocks and crates</option><option value="mantlets">mantlets</option></select></div>
   <div id="sSides"></div>
   <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
 </div></div>

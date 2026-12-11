@@ -7,6 +7,9 @@
 import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } from './sim6.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
+import { RACES, RACE_KEYS } from './races.js';
+import { GEAR } from './special.js';
+import { TERRAIN } from './obstacles.js';
 import { refreshInjury } from '../injury.js';
 import { v3 } from '../math.js';
 
@@ -19,15 +22,18 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || '8v8x'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'bestiary'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 
 // ---- custom battles (scenario setter) ----
-const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
+// v0.11: up to 4 sides of up to 25 (Nick, Dec 11: "at most 25x25 or 12x12x12x12"); n:kit:race (race: RACES key or mixed)
+const SIDE_MAX = 25;
+const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit, race, gear] = x.split(':'); return { n: Math.max(1, Math.min(SIDE_MAX, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+'), race: RACES[race] || race === 'mixed' ? race : 'human', gear: GEAR[gear] ? gear : 'none' }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 4);
 let sides = parseSides(params.get('sides'));
 if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let terrain = TERRAIN[params.get('terrain')] ? params.get('terrain') : 'open'; // v0.11 obstacles
 let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
@@ -43,7 +49,7 @@ let logMode = 'serious', sel = null, reading = false, nameRe = null, nameCol = n
 const DEEP = ['muscle', 'bone', 'organ'];
 const seriousFx = (x) => !x.layer.armor && (['fracture', 'cutbone', 'tearOrgan'].includes(x.effect) || (['tear', 'through'].includes(x.effect) && DEEP.includes(x.layer.mat)));
 function serious(e) {
-  if (['kill', 'victory', 'beaten'].includes(e.type)) return true;
+  if (['kill', 'victory', 'beaten', 'gear'].includes(e.type)) return true;
   if (e.cls === 'bad' || e.cls === 'warn' || e.cls === 'kill') return true;
   if (e.type === 'wound') return (e.effects || []).some(seriousFx) || !!e.severed;
   return false;
@@ -91,7 +97,7 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
@@ -107,7 +113,7 @@ function start(newSeed) {
   $('seed').textContent = `seed ${seed}`;
   const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
   head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
-  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
+  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}${f.race && f.race.name !== "human" ? " the " + f.race.name : ""}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
   else head(`${arena.fighters.length} fighters. Tap one to see his body and his own log.`);
   rebuildLog(); lastLogLen = arena.log.length;
 }
@@ -285,7 +291,7 @@ function drawFighter() {
   if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
   const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
   let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
-  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
+  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${f.race && f.race.name !== 'human' ? f.race.name + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
   h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
   fEl.innerHTML = h;
   const lg = fEl.querySelector('.flog');
@@ -316,12 +322,14 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros' };
+const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
-  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}${(s.race && s.race !== 'human') || (s.gear && s.gear !== 'none') ? ':' + (s.race || 'human') : ''}${s.gear && s.gear !== 'none' ? ':' + s.gear : ''}`).join(',')); else u.delete('sides');
   if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
+  if (scenario === 'custom' && terrain !== 'open') u.set('terrain', terrain); else u.delete('terrain');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {
@@ -331,18 +339,22 @@ function sideRows() {
   for (let t = 0; t < n; t++) {
     const s = sides[t], T = TEAMS[t];
     el.insertAdjacentHTML('beforeend', `<div class="side" style="border-color:${T.colors[0]}"><div style="color:${T.colors[0]}">${T.name[0].toUpperCase() + T.name.slice(1)}</div>
-      <div class="row">fighters <input type="number" min="1" max="50" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select></div></div>`);
+      <div class="row">fighters <input type="number" min="1" max="${SIDE_MAX}" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select>
+      body <select data-t="${t}" class="sr">${[...RACE_KEYS, 'mixed'].map((k) => `<option value="${k}"${k === (s.race || 'human') ? ' selected' : ''}>${k === 'mixed' ? 'mixed races' : RACES[k].name + 's'}</option>`).join('')}</select>
+      gear <select data-t="${t}" class="sg">${Object.entries(GEAR).map(([k, v]) => `<option value="${k}"${k === (s.gear || 'none') ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>`);
   }
-  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(50, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(SIDE_MAX, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sr')) i.onchange = () => { sides[+i.dataset.t].race = i.value; };
+  for (const i of el.querySelectorAll('.sg')) i.onchange = () => { sides[+i.dataset.t].gear = i.value; };
   for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
   note();
 }
 function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
-function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sT').value = terrain; $('sN').value = String(Math.min(4, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
 $('sN').onchange = sideRows;
 $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
-$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; terrain = $('sT').value; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));

@@ -78,18 +78,19 @@ export const ARMOR_SETS = {
 // Builds a fighter's health record: per part, the layer stack (outermost first) with its state.
 // Layer states: 'ok' | 'bruised' | 'dented' | 'torn' (partly cut) | 'cut' (cut through) |
 // 'broken' (bone) | 'ruptured' (organ) — plus part.severed.
-export function makeHealth(armorSet) {
-  const parts = {};
-  for (const [part, t] of Object.entries(TISSUE)) {
+export function makeHealth(armorSet, opts = {}) {
+  const parts = {}, k = opts.tough ?? 1; // v0.11 toughness (races): thicker soft tissue, stronger bones
+  for (const [part, t0] of Object.entries(opts.tissue || TISSUE)) {
+    const t = k === 1 ? t0 : { ...t0, skin: t0.skin * k, fat: t0.fat * k, muscle: t0.muscle * k, bone: t0.bone && { ...t0.bone, t: t0.bone.t * k, breakJ: t0.bone.breakJ * k } };
     const layers = [];
-    const worn = (ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
+    const worn = (Array.isArray(armorSet) ? armorSet : ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
     for (const a of worn.slice().reverse()) layers.push({ name: a.name, mat: a.mat, t: a.t, state: 'ok', armor: true });
     layers.push({ name: 'skin', mat: 'skin', t: t.skin, state: 'ok' });
     layers.push({ name: 'fat', mat: 'fat', t: t.fat, state: 'ok' });
     layers.push({ name: 'muscle', mat: 'muscle', t: t.muscle, state: 'ok' });
     if (t.bone) layers.push({ name: t.bone.name, mat: 'bone', t: t.bone.t, breakJ: t.bone.breakJ, state: 'ok' });
     for (const o of t.organs || []) layers.push({ name: o, mat: 'organ', t: 2.0, state: 'ok', organ: true });
-    parts[part] = { layers, severed: false, limb: !!t.limb };
+    parts[part] = { layers, severed: false, limb: !!t.limb, organR: t.organR ?? null };
   }
   return { parts, wounds: [] };
 }

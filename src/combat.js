@@ -69,6 +69,34 @@ export const WEAPONS = {
     ],
     weld: 0.4, length: 0.45, sweet: 0.4,
   },
+  // v0.11 a war bow (Nick, Dec 11: "like crossbows, but they shoot upward at an angle, less accurate, a chaotic
+  // element"): held in the right hand (the stave upright, the arrow along the hand's +Z), the left hand draws the string
+  // to the cheek (two.at: behind the bow hand). Quick to nock and draw (~2 s), much less accurate than a crossbow.
+  // ranged.arc: past minD m the archer lobs: launch angle a0 + k x distance (rad, at most max), the arrow flies at the
+  // speed that carries it there under real gravity (a slow, high, visible arc that lets men walk out from under it and
+  // into it), and strikes with hitV m/s: the speed of a war arrow coming down at the end of a long-range shot (the
+  // arena is a compressed battlefield). vJit: launch speed scatter (1 sigma, share), so arrows land long and short.
+  // v0.11 a giant's club: an oak trunk with a knotted head, 2 m, 14 kg, swung with the mace's moves (kindAs) scaled to his
+  // size; reachAdd: how much further it reaches than a mace in the same hand
+  club: {
+    name: 'oak club', short: 'club', kindAs: 'mace', club: true, reachAdd: 0.55,
+    parts: [
+      { part: 'handle', c: 0.4, hl: 0.5, r: 0.045, mass: 5.0, color: '#6a4a2a' },
+      { part: 'head', c: 1.1, hl: 0.2, r: 0.12, mass: 9.0, color: '#5e4426' },
+    ],
+    weld: 0.95, length: 1.3, sweet: 1.1,
+  },
+  bow: {
+    name: 'yew war bow', short: 'bow', two: { at: -0.55 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head', 'abdomen'], tip: 0,
+    ranged: { boltMass: 0.07, speed: 46, reload: 2.2, maxD: 32, nut: 0.04, spread: 0.03, tol: 0.045, arrow: true, aimH: [-0.12, 1.42, 0.55],
+      arc: { minD: 7, a0: 0.38, k: 0.012, max: 0.75, hitV: 40, vJit: 0.025 } },
+    gripLim: 1.0,
+    parts: [
+      { part: 'stock', c: 0.0, hl: 0.06, r: 0.016, mass: 0.3, color: '#5b3c22' },
+      { part: 'prod', c: 0.02, hl: 0.78, r: 0.012, mass: 0.45, color: '#8a5a2e', axis: [0, 1, 0] },
+    ],
+    weld: 0.02, length: 0.1, sweet: 0.05,
+  },
 };
 // v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
 // limited, so a hard blow or a fall tears it off and the hand takes the haft again when it can)
@@ -130,8 +158,8 @@ export function weaponSelfCollide(f) {
   w.selfOn = true;
 }
 
-export function makeWeapon(world, fighter, kind) {
-  const def = WEAPONS[kind];
+export function makeWeapon(world, fighter, key) {
+  const def = WEAPONS[key], kind = def.kindAs || key; // (v0.11 a giant's club fights with the mace's moves: kindAs)
   const hand = fighter.body.parts.handR;
   const q = hand.q; // weapon axis = hand local +Z (out of the fist)
   const axis = qrot(q, AXIS_Z);
@@ -144,6 +172,8 @@ export function makeWeapon(world, fighter, kind) {
       userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
       angDamp: 0.02,
     });
+    if (p.part === 'shaft') b.noKinLeg = true; // v0.11 (see physics collide)
+    if (key === 'lance') b.noMountLeg = true; // v0.12 a long two-handed weapon's head jams in a creature's animated leg (solver glitches): it passes
     bodies.push(world.addBody(b));
   }
   // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the

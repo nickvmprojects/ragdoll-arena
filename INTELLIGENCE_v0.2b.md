@@ -576,3 +576,39 @@ Half of the falls happen with no attack at all, during approach footwork.
   own side.
 - The real ceiling is per active ragdoll (~70-85 ms CPU per fighter per sim second at 120 Hz headless): about 25
   fighting at once in real time in this container. Bigger battles need depth, or a cheaper fighter tier.
+
+### 4x. v0.11a lessons (Dec 11; HANDOFF_v0.6.md v0.11a)
+- Relative strength isn't enough for small bodies: the weapon doesn't shrink with the wielder, so arm and grip strength
+  need a floor or the solver spins the weapon (goblin + lance: 85 glitches in 2 fights, 0 with the floor).
+- A lob on a compressed battlefield can't be both a visible arc and realistic speed under real gravity. Fly it slow and
+  high (real gravity, visible), strike at a war arrow's speed (hitV): the chaos comes from the long flight time.
+- "Miss distance" at the ground lies for lobbed shots: an arrow aimed at the chest lands ~1.5-2 m beyond its man.
+- Low long shafts (a dwarf's lance) meet animated legs: the same crush as feet on corpses (4t). Shafts skip kinematic legs.
+- Check every scenario path after changing spawn code: `range` (all crossbows on one side) had been NaN since v0.10b.
+
+### 4y. v0.11b giants lessons (Dec 11)
+- A big body falls from everything unless EVERY balance input scales with mass: footing, hit tiers, wound drain, and bumps. Bumps were the worst: an uncapped body-check impulse from a 520 kg mass knocked smaller men flying and the reverse impulse tipped the giant. Cap a bump at the lighter body's momentum.
+- Toughness has to reach bone too (thickness + breakJ), otherwise a giant's arm still snaps on the first mace blow.
+- Muscle loss per wound must shrink with size (woundK), or one cut lames the giant like a man.
+
+### 4z. v0.12a creature lessons (Dec 11)
+- Mirror per-side data in one place: legs written for the left side and used for both put the left and right legs in the same spot
+  (it looked like two-legged horses until a top view).
+- Global name tables (PART_NAMES, DRIVES) need unique part names per creature: the last creature defined silently renamed the others.
+- A two-bone leg only has high "knees" if the femur is short and the tibia long relative to the hip-foot line (spider: 0.8 / 1.72,
+  feet 1.3 m out); otherwise the tibia hangs vertical and the legs read as a table.
+- Static blow tests (a scripted blow at a standing man) say little: man vs man also mostly meets the guard. Measure in fights,
+  equal numbers first (3 vs 3), then outnumbered.
+- People were kept a leg-span away from arachnids (separation radius included the legs) and could out-reach them forever; the legs
+  don't touch people, so separation uses the body only.
+- A natural weapon that picks its own moment (the sting) is far simpler than wiring it through the brain, and it turned the weakest
+  creature into the strongest.
+
+### 4z2. v0.12b rhino lessons (Dec 11)
+- An animated (kinematic) part has infinite mass: anything pinned against it explodes. Cap its contact force (`contactF`) rather
+  than fighting the glitch counter; the push still bowls men over.
+- Separation footprints decide what can touch: a part included in the footprint can never strike. Leave weapons (horns) out.
+- Scale the "one clean hit ends it" rules by size: concussion per kg of skull, a small deep brain (`organR`), organ bleed rates for
+  new organ names (an unknown organ name silently fell back to 0.005 and made a 1800 kg beast immortal).
+- Probe first with a log trace of one fight (/tmp-style script printing e.text) before tuning numbers: each of the three rhino
+  problems (no horn contact, one-stab brain kill, concussion KO) was obvious in the first 3 s of the log.

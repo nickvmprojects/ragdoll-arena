@@ -112,6 +112,55 @@ export const GROUND = (() => {
   return g;
 })();
 
+// v0.11 obstacles: static (or later carried, i.e. kinematic) boxes that bodies collide with. Not solver bodies: an
+// infinite-mass pseudo-body like the ground, with its own pose and velocity. Capsules and planks meet them by the
+// closest point of the segment to the box (the box's signed distance along the segment is convex: ternary search).
+export class Obstacle {
+  constructor({ pos, yaw = 0, he, friction = 0.7, kind = 'wall', mat = 'stone', ...rest }) {
+    this.id = NEXT_ID++; this.pos = pos; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; this.yaw = yaw;
+    this.he = he; this.friction = friction; this.kind = kind; this.mat = mat; Object.assign(this, rest);
+    this.invMass = 0; this.mass = 0; this.invIw = ZERO_M; this.vel = v3(); this.angVel = v3(); this.group = -2; this.isObstacle = true;
+    this.userData = { obstacle: this }; this.extent = vlen(he);
+  }
+  applyImpulse() {} applyAngImpulse() {}
+  pointVel(r) { return vadd(this.vel, vcross(this.angVel, r)); }
+  setPose(pos, yaw) { this.pos = pos; this.yaw = yaw; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; }
+  local(p) { return qrot(qconj(this.q), vsub(p, this.pos)); }
+  world(l) { return vadd(this.pos, qrot(this.q, l)); }
+  // signed distance of a local point to the box, with the closest surface point and outward normal (local)
+  sd(l) {
+    const h = this.he, dx = Math.abs(l.x) - h.x, dy = Math.abs(l.y) - h.y, dz = Math.abs(l.z) - h.z;
+    if (dx <= 0 && dy <= 0 && dz <= 0) { // inside: out through the nearest face
+      if (dx >= dy && dx >= dz) return { d: dx, c: v3(Math.sign(l.x || 1) * h.x, l.y, l.z), n: v3(Math.sign(l.x || 1), 0, 0) };
+      if (dy >= dz) return { d: dy, c: v3(l.x, Math.sign(l.y || 1) * h.y, l.z), n: v3(0, Math.sign(l.y || 1), 0) };
+      return { d: dz, c: v3(l.x, l.y, Math.sign(l.z || 1) * h.z), n: v3(0, 0, Math.sign(l.z || 1)) };
+    }
+    const c = v3(clamp(l.x, -h.x, h.x), clamp(l.y, -h.y, h.y), clamp(l.z, -h.z, h.z)), dv = vsub(l, c), d = vlen(dv);
+    return { d, c, n: d > 1e-9 ? vscale(dv, 1 / d) : v3(0, 1, 0) };
+  }
+  // closest approach of a world segment (radius r): { sep, point (world, on the box), n (world, out of the box), t }
+  segContact(p, q, r) {
+    const a = this.local(p), b = this.local(q), ab = vsub(b, a);
+    const f = (t) => this.sd(vadds(a, ab, t)).d;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 18; k++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (f(m1) < f(m2)) hi = m2; else lo = m1; }
+    const t = (lo + hi) / 2, s = this.sd(vadds(a, ab, t));
+    return { sep: s.d - r, point: this.world(s.c), n: qrot(this.q, s.n), t };
+  }
+  // a ray (world segment p0 -> p1) against the box: the entry fraction in [0, 1] or null (slab test)
+  ray(p0, p1, pad = 0) {
+    const a = this.local(p0), b = this.local(p1), d = vsub(b, a);
+    let t0 = 0, t1 = 1;
+    for (const k of ['x', 'y', 'z']) {
+      const h = this.he[k] + pad;
+      if (Math.abs(d[k]) < 1e-12) { if (a[k] < -h || a[k] > h) return null; continue; }
+      let u = (-h - a[k]) / d[k], v = (h - a[k]) / d[k]; if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return null;
+    }
+    return t0;
+  }
+}
+
 // Ball joint. Anchor given in world space at creation. Optional per-axis limits on the
 // relative rotation vector (parent frame), and a muscle motor driving toward a target.
 export class Joint {
@@ -160,6 +209,7 @@ export class World {
     this.time = 0;
     this.impactListeners = [];
     this.stats = { maxPen: 0, maxSpeed: 0 };
+    this.obstacles = []; // v0.11
   }
   addBody(b) { this.bodies.push(b); return b; }
   addJoint(j) { this.joints.push(j); return j; }
@@ -201,7 +251,7 @@ export class World {
     }
     // 5. report impacts (contacts between different groups), with the impulse that was needed
     for (const c of this.contacts) {
-      if (c.b === GROUND || c.a.group === c.b.group) continue;
+      if (c.b === GROUND || c.b.isObstacle || c.a.group === c.b.group) continue;
       if (c.ln > 0.05) for (const fn of this.impactListeners) fn(c, h);
     }
     // 6. integrate
@@ -265,6 +315,22 @@ export class World {
         });
       }
     }
+    // v0.11 obstacles: every dynamic body (and multi plank) near a box
+    if (this.obstacles.length) for (const b of bodies) {
+      if (b.invMass === 0) continue;
+      for (const o of this.obstacles) {
+        const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, lim = o.extent + b.extent + 0.1;
+        if (dx * dx + dz * dz > lim * lim) continue;
+        const margin = 0.005 + h * (vlen(vsub(b.vel, o.vel)) + vlen(b.angVel) * b.extent) * 1.2;
+        // (the body's bounding sphere against the box first: most pairs end here)
+        const lc = o.local(b.pos), he = o.he, ox = Math.max(0, Math.abs(lc.x) - he.x), oy = Math.max(0, Math.abs(lc.y) - he.y), oz = Math.max(0, Math.abs(lc.z) - he.z), lr = b.extent + margin;
+        if (ox * ox + oy * oy + oz * oz > lr * lr) continue;
+        const segL = b.shape.type === 'multi' ? b.segments() : [b.segment()];
+        let best = null;
+        for (const [p, q, r] of segL) { const c = o.segContact(p, q, r); if (c.sep < margin && (!best || c.sep < best.sep)) best = c; }
+        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, `${b.id}_o_${o.id}`));
+      }
+    }
     // body-body (different groups only), capsule core segments
     const n = bodies.length;
     const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment()));
@@ -301,6 +367,13 @@ export class World {
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
         // body was thrown out at > 40 m/s; neither is a target)
         if ((A.noWeapon && B.userData.weapon) || (B.noWeapon && A.userData.weapon)) continue;
+        // v0.11: a long shaft held low (a dwarf's lance) passes through animated legs (they crushed it: > 40 m/s glitches)
+        if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
+        // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
+        // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
+        if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
+        if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
@@ -361,6 +434,9 @@ export class World {
     c.mn = effMass(n); c.mt1 = effMass(c.t1); c.mt2 = effMass(c.t2);
     const vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     c.vn0 = vdot(vrel, n);      // approach speed before solving (negative = closing)
+    // (v0.12b a body with contactF, a beast's animated head, horn and body, pushes with at most that force: an
+    // infinitely heavy animated part pinning a man's trunk spun it up and blew the solver up)
+    c.cap = Math.min(a.contactF ?? Infinity, b.contactF ?? Infinity) * h; if (c.ln > c.cap) c.ln = c.cap;
     c.vt0 = vlen(vsub(vrel, vscale(n, c.vn0)));
     // speculative: allow closing the gap exactly; if penetrating, push out gently
     const slop = 0.004;
@@ -382,7 +458,7 @@ export class World {
     }
     const vn = vdot(vrel, n);
     let d = (c.bias - vn) * c.mn;
-    const old = c.ln; c.ln = Math.max(0, old + d); d = c.ln - old;
+    const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
     if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
   }
 
