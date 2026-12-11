@@ -603,3 +603,12 @@ Half of the falls happen with no attack at all, during approach footwork.
   don't touch people, so separation uses the body only.
 - A natural weapon that picks its own moment (the sting) is far simpler than wiring it through the brain, and it turned the weakest
   creature into the strongest.
+
+### 4z2. v0.12b rhino lessons (Dec 11)
+- An animated (kinematic) part has infinite mass: anything pinned against it explodes. Cap its contact force (`contactF`) rather
+  than fighting the glitch counter; the push still bowls men over.
+- Separation footprints decide what can touch: a part included in the footprint can never strike. Leave weapons (horns) out.
+- Scale the "one clean hit ends it" rules by size: concussion per kg of skull, a small deep brain (`organR`), organ bleed rates for
+  new organ names (an unknown organ name silently fell back to 0.005 and made a 1800 kg beast immortal).
+- Probe first with a log trace of one fight (/tmp-style script printing e.text) before tuning numbers: each of the three rhino
+  problems (no horn contact, one-stab brain kill, concussion KO) was obvious in the first 3 s of the log.

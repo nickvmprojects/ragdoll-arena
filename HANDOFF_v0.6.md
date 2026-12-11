@@ -482,3 +482,22 @@ Thread "Add centaurs, scorpion-men and spider-men", same branch / PR 18. New fil
   spider 1 kill / 2 lost (even). Centaurs 4 vs 6 (2 archers) about even. CPU ~1.0-1.3 s per sim s for 9-10 bodies headless.
 - Weak: lance centaurs land ~1 blow in 8 (men get inside the point; needs a ride-past charge, see beasts); arachnid legs read as many
   thin poles from the side; a lying creature's legs fold under it; spiders have no natural weapon yet.
+
+## v0.12b charging rhinos (Dec 11). Live "Ragdoll Arena v0.12b". Scenarios `rhino` (1 vs 5), `rhinos` (2 vs 8), `rhinoWalk`
+- `CREATURES.rhino` (beast: true): no man on top; the whole human body is hidden and kept only as aim points (chest/abdomen -> body,
+  arms/hands -> head). 1800 kg, walk 1.4 m/s, charge ~5 m/s, slow turn (0.32), acc 1.5. Parts: body, head (pivots on a neck), horn
+  (natural 'horn', FEATURES.horn), tail; 4 stepping legs.
+- `BeastBrain` (creatures.js): seek (turn toward the nearest foe, ahead counts nearer) -> charge (lead the target, commit, steer
+  ±0.25 rad) -> overrun 3 m past -> recover 0.9 s -> seek. Gore (head toss, 0.45 s, 1.6 s cooldown) on anyone right in front.
+  The horn only wounds while charging fast (>2.2 m/s) or goring (`naturalActive`).
+- Fixes that made it work: (1) the separation footprint of a beast ignores head and horn (they meet men physically, else the horn
+  could never reach); (2) `body.contactF` (physics prepContact/solveContact): a beast's animated parts push with at most 3000 N
+  (an infinitely heavy animated head pinning a man spun his trunk to 70 rad/s: hundreds of solver glitches per fight);
+  (3) `ghostLimb`: a fallen beast's limp legs pass through people (they crushed corpses into a jitter); (4) head: skull 5.5 cm,
+  `organR` 0.08 (damage.js: the brain is only reached by blows within 8 cm of the head's axis), `concussK` 0.15 (a 40 kg skull
+  hardly rings); (5) `bloodK` 4 and organ bleed rates for creature organs (great heart/lungs, heart tube, book lungs were 0.005).
+- Numbers (headless, 6 fights x 40 s, rhino vs 5 mixed men): rhino dies in ~17-35 s, kills ~1 per fight, 39 falls of men;
+  2 vs 8: 7 kills / 5 lost over 3 fights. 0-30 glitches left per fight (weapon vs kinematic rhino body, ignored blows).
+- Weak: men don't sidestep a charge (Brain6 dodge not built); rhinos aren't in the default bestiary; no dinosaurs yet.
+- NEXT: dinosaurs (reuse BeastBrain, bipedal legs: L2 with only hind legs + tail balance), then the carried mantlet shield wall
+  (OBST.mantlet has carry {bearers 3, handles}).
