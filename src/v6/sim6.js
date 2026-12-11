@@ -311,7 +311,11 @@ export class Arena6 {
       move: act ? act.name : null, phase: act ? act.phase : null, moveId: act ? act.id : null,
       text: `${fa.name} hits ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s.` });
     if (weaponHit && act && act.phase === 'active') act.landed = true;
-    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
+    // v0.13 a couched lance on a charging centaur: the body's weight is behind the point (braced arm, the horse's chest)
+    const couched = A.userData.weapon && fa.puppet.move && fa.puppet.move.charge && fa.creature ? LANCE_CHARGE.mass : 0;
+    const riding = A.userData.weapon && fa.brain && fa.brain.lc && fa.brain.lc.state !== 'wheel' && vlen(fa.puppet.root.v) > 2.2;
+    if (couched || riding) for (const b of fa.weapon.bodies) b.passT = this.time + 0.5;
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir, couched });
   }
   // v0.9a a contact with a shield. Weapon on shield: a block (the blow stops and rebounds, the shield man's arm and
   // footing take what the board passes on, the board wears). Shield on body while bashing: a blow (a shove with the
@@ -420,7 +424,8 @@ export class Arena6 {
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const sk = preHit(h); // v0.11 special gear
-      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {}), energyK: sk.eK });
+      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : h.couched ? { strikerMass: h.attacker.weapon.bodies.reduce((m, b) => m + b.mass, 0) + 1.5 + h.couched } : {}), energyK: sk.eK });
+      if (h.couched && r && h.attacker.brain && h.attacker.brain.lc) h.attacker.brain.lc.hits++;
       if (h.bolt) this.bolts.boltSettled(h, r);
       // v0.12 venom: a sting that got through the skin poisons (injury.js: weakness, then paralysis)
       if (h.feature === 'sting' && r && r.effects.some((e) => !e.layer.armor)) { const vd = h.attacker.creature?.tail?.strike?.venom ?? 0.4; h.victim.venom = Math.min(2, (h.victim.venom ?? 0) + vd); if (!h.victim.venomLogged) { h.victim.venomLogged = true; this.emit({ type: 'injury', who: h.victim.name, text: `Venom burns in ${h.victim.name}'s veins!`, cls: 'bad' }); } }
@@ -630,6 +635,7 @@ function tagBleeds(f) {
   for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
+export const LANCE_CHARGE = { mass: 25 }; // kg behind a couched lance's point in a charge (v0.13)
 export const LINE_MIXES = { beasts: 'mixed creatures', mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
 export function customArena(seed, sides, ranks = null, terrain = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
@@ -680,6 +686,7 @@ export const SCENARIOS6 = {
   raptorWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['raptor'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.5) : A.time > 4 && A.time < 6 ? v3(0, 0, 5) : v3(); }; return A; },
   triWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['triceratops'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 6 ? v3(0, 0, 1.2) : v3(); }; return A; },
   rhinoWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['rhino'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.4) : A.time < 6 ? v3(0, 0, 5) : v3(); f.puppet.rushT = A.time > 4 && A.time < 6 ? 0.1 : 0; }; return A; },
+  lancers: (seed) => new Arena6(seed, { teams: [3, 6], gap: 14, sideKits: [['centaur'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round']] }),
   lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
   stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),
   creatureBlow: (seed, k = 0, mi = 0, dist = 1.4) => {

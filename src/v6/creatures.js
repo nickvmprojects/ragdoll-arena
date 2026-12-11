@@ -263,6 +263,8 @@ export class Mount {
     for (const k of def.beast ? Object.keys(P) : HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
     for (const k of def.beast ? Object.keys(J) : HIDEJ) world.removeJoint(J[k]);
     this.human = def.beast ? { ...P } : null;
+    // v0.13 the rider's trunk rides on 600 kg: met at a charge it crushed men (> 40 m/s solver glitches); it pushes capped
+    if (!def.beast) for (const k of ['pelvis', 'abdomen', 'chest']) if (P[k]) P[k].contactF = 2500;
     this.lift = def.pelvisH * hs - 0.85 * hs;
     this.parts = []; this.legs = [];
     const mk = (name, shape, mass, extra = {}) => {
@@ -278,7 +280,7 @@ export class Mount {
         const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
         if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
         this.parts.push({ def: p, b, L });
-      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (p.noMen) b.mountLeg = true; /* (v0.13 a raptor neck lunging at 7 m/s clubbed heads: it meets only weapons) */ if (def.contactF) b.contactF = def.contactF; this.parts.push({ def: p, b }); }
+      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (p.noMen) b.mountLeg = true; /* (v0.13 a raptor neck lunging at 7 m/s clubbed heads: it meets only weapons) */ b.contactF = def.contactF ?? 2500; /* (v0.13 a charging centaur's barrel too: men crushed against it glitched) */ this.parts.push({ def: p, b }); }
     }
     for (const l of def.legs) {
       const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);

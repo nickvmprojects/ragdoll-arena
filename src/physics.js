@@ -372,6 +372,10 @@ export class World {
         // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
         if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        // v0.13 a fallen man's shield and another fallen body: pinned together on the floor they glitched (900 a fight)
+        if (A.lying && B.lying && (A.userData.shield || B.userData.shield) && A.group !== B.group) continue;
+        // v0.13 a couched lance that has struck in a charge passes on (it jammed between the charging body and the man: > 40 m/s)
+        if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;

@@ -107,8 +107,59 @@ export class Brain6 {
     this.group();
     const v0 = f.puppet.wantV;
     if (this.shoot()) return;
+    if (this.lanceCharge()) return;
     this.fence();
     if (!f.down && !f.out && f.opponent) this.steer(v0);
+  }
+  // ---------------------------------------------------------------- v0.13 a mounted lance: the ride-past charge
+  // A centaur with a lance doesn't fence (men get inside the point). It rides away to room, wheels, lines up on a man,
+  // charges with the point down and thrusts as it arrives (its speed is in the blow), rides on past his side, and
+  // wheels round for the next pass. A man already down is left to the others.
+  lanceCharge() {
+    const f = this.f, pp = f.puppet, cr = f.creature, A = f.arena;
+    if (!cr || cr.beast || !f.weapon || f.weapon.dropped || f.weapon.kind !== 'lance' || f.down || f.out) { this.lc = null; return false; }
+    const now = A.time, me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out && !o.down);
+    if (!foes.length) { this.lc = null; return false; }
+    const L = (this.lc ??= { state: 'wheel', t0: now, target: null, passes: 0, hits: 0 });
+    const runV = G6.farV * cr.speed * cr.rush, hs = f.body.hs ?? 1;
+    const pos = (o) => vflat(o.body.parts.pelvis.pos);
+    const pick = () => foes.reduce((a, b) => { const sc = (o) => { const d = vsub(pos(o), me), D = vlen(d); return Math.abs(D - 8) + 4 * (1 - vdot(d, fwd) / Math.max(D, 1e-3)); }; return sc(a) < sc(b) ? a : b; });
+    if (!L.target || L.target.out || L.target.down) { L.target = pick(); if (L.state === 'charge') { L.state = 'past'; L.t0 = now; } }
+    const tg = L.target, tp = pos(tg), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd;
+    f.opponent = tg;
+    const go = (wantYaw, k, rush) => { pp.wantYaw = wantYaw; pp.wantV = vscale(fwd, k); if (rush) pp.rushT = Math.max(pp.rushT ?? 0, 0.1); };
+    if (L.state === 'wheel') {
+      // ride out to room (6.5-11 m), then turn in toward him; charge once lined up
+      if (D < 6.5 * hs) { const away = Math.atan2(-dir.x, -dir.z) + (L.side ?? 0.5); go(away, runV * 0.9, true); }
+      else go(Math.atan2(dir.x, dir.z), vdot(dir, fwd) > 0.7 ? runV * 0.55 : G6.farV * cr.speed * 0.8, false);
+      if (D > 5.5 * hs && D < 16 * hs && vdot(dir, fwd) > 0.9) {
+        // the ride line passes beside him (the lance side), not through him
+        L.state = 'charge'; L.t0 = now; L.thrust = false; L.passes++; L.side = (this.rng() < 0.5 ? 1 : -1) * 0.5;
+        f.events.push({ t: now, type: 'charge', who: f.name, text: `${f.name} lowers his lance and charges at ${tg.name}!`, cls: 'warn' });
+      }
+      if (now - L.t0 > 9) { L.target = pick(); L.t0 = now; }
+      return true;
+    }
+    if (L.state === 'charge') {
+      // aim at a point just to his right (the lance is couched on my right side: the point meets him, the body passes)
+      const side = v3(dir.z, 0, -dir.x), aimP = vsub(tp, vscale(side, 0.55 * hs));
+      const ta = vsub(aimP, me), along = vdot(to, fwd);
+      // (committed once the point is going in or he is close: ride straight on, don't home round him)
+      if (L.thrust || along < 1.6 * hs) L.lock ??= yaw; else L.lock = null;
+      go(L.lock ?? Math.atan2(ta.x, ta.z), runV, true);
+      const set = movesFor(f), th = set && set.thrust, v = Math.max(0.5, vdot(pp.root.v, fwd));
+      // thrust so the point arrives with me: the strike lands ~0.32 s in, I close at v
+      if (!L.thrust && th && along < th.reach + v * 0.32 && along > 0.6 && pp.canAct()) {
+        if (pp.startMove('thrust', this.rng() < 0.7 ? 'chest' : 'belly')) { L.thrust = true; pp.move.charge = true; this.attacks++; }
+      }
+      if (along < -0.5 || now - L.t0 > 5) { L.state = 'past'; L.t0 = now; L.lock = null; }
+      return true;
+    }
+    // past: ride straight on a few metres, then wheel round for another pass (maybe at another man)
+    go(yaw, runV * 0.8, true);
+    if (now - L.t0 > 0.9 || D > 5 * hs) { L.state = 'wheel'; L.t0 = now; L.side = (this.rng() < 0.5 ? 1 : -1) * 0.6; if (this.rng() < 0.4) L.target = null; }
+    return true;
   }
   // ---------------------------------------------------------------- v0.9c crossbows
   foes() { const f = this.f; return f.arena && f.team != null ? f.arena.foesOf(f) : [f.opponent].filter((o) => o && !o.out); }
