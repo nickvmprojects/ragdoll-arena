@@ -590,3 +590,16 @@ Half of the falls happen with no attack at all, during approach footwork.
 - A big body falls from everything unless EVERY balance input scales with mass: footing, hit tiers, wound drain, and bumps. Bumps were the worst: an uncapped body-check impulse from a 520 kg mass knocked smaller men flying and the reverse impulse tipped the giant. Cap a bump at the lighter body's momentum.
 - Toughness has to reach bone too (thickness + breakJ), otherwise a giant's arm still snaps on the first mace blow.
 - Muscle loss per wound must shrink with size (woundK), or one cut lames the giant like a man.
+
+### 4z. v0.12a creature lessons (Dec 11)
+- Mirror per-side data in one place: legs written for the left side and used for both put the left and right legs in the same spot
+  (it looked like two-legged horses until a top view).
+- Global name tables (PART_NAMES, DRIVES) need unique part names per creature: the last creature defined silently renamed the others.
+- A two-bone leg only has high "knees" if the femur is short and the tibia long relative to the hip-foot line (spider: 0.8 / 1.72,
+  feet 1.3 m out); otherwise the tibia hangs vertical and the legs read as a table.
+- Static blow tests (a scripted blow at a standing man) say little: man vs man also mostly meets the guard. Measure in fights,
+  equal numbers first (3 vs 3), then outnumbered.
+- People were kept a leg-span away from arachnids (separation radius included the legs) and could out-reach them forever; the legs
+  don't touch people, so separation uses the body only.
+- A natural weapon that picks its own moment (the sting) is far simpler than wiring it through the brain, and it turned the weakest
+  creature into the strongest.

@@ -447,3 +447,38 @@ Design (new file src/v6/creatures.js, add to tools/build6.mjs ORDER after v6/rac
 - Fall: mount bodies go dynamic. Get-up for creatures: animated rise after a delay instead of technical stand-up.
 - Render mount parts (render.js); include them in ranged.js bolt tests.
 - Charging beasts later: no human torso, brain charge state (run up, impulse on contact via the bump cap with high massV), turning circle.
+
+## v0.12a creatures (Dec 11). Live "Ragdoll Arena v0.12a". Default scenario `bestiary` (6 creatures vs 10 men with archers)
+Thread "Add centaurs, scorpion-men and spider-men", same branch / PR 18. New file `src/v6/creatures.js` (build ORDER after v6/races).
+- **Mount** (creatures.js): the man's upper body (pelvis up: same muscles, moves, brain) on an animal body. The man's thighs/shins/feet
+  are taken out of world.bodies (and hip/knee/ankle out of world.joints), flagged `hidden`, and kept as aim points synced to the
+  front legs (`syncHidden`). Animal parts are kinematic capsules in the fighter's group, added to `f.body.parts` with `b.mount`
+  (legs also `b.mountLeg`). `CREATURES` is data: pelvisH, mass, speed/rush/turn, parts (c rel. pelvis), legs (hip, segs, r, knee
+  hint, home spot, gait group; given for the left side, `mir` mirrors), gait (stepT, stepH, thresh, lead, maxErr, bob), look.coat,
+  drive (leg wound -> man's hip/knee/ankle DRIVES, so limbUse('legL') etc. work), fallLegs. Part names have a per-creature prefix
+  (leg / scLeg / spLeg) because PART_NAMES and DRIVES are global.
+- Gait: `Mount.gait` replaces puppet.steps (two alternating groups; a group steps when any foot is past thresh from its home+lead;
+  any foot past maxErr steps regardless); two-bone IK per leg (rig.twoBone). Puppet: `lift` added to toW/toL, pelvis height,
+  block/cover clamps; creature pelvis yaw = root yaw (twist all in the back); speed/turn from the creature; mass from the creature.
+- Falls: `onFall` makes the mount dynamic with soft joints built at that moment (rest = the pose it fell in); `updateDown` is a limp
+  ragdoll, then after 2.2 s settled (alive, `cannotStand` false) an animated **rise** (1.6 s, every mount body + pelvis lerped to the
+  standing pose, the man's upper body on muscles). f.cannotStand = mount.cannotStand (legs lost >= fallLegs or leg joints < 0.15).
+- Physics: an animated creature leg meets only weapons and other creatures (`mountLeg` skip: thin kinematic legs swatting arms gave
+  solver glitches); a lance never meets an animated creature leg (`noMountLeg`, its head jammed); severed pieces are `lying`.
+- Arena: `separateMount` keeps people off the creature's body line (pelvis to rear, radius from its body parts, not legs); brain
+  distances to a creature go to the nearest point of that line (`bodyPoint`); creatures close at their speed and charge (rush) from
+  afar; `heightFor` (brain6 HEIGHT) weights targets by height difference when a creature is involved (men go for a centaur's belly,
+  forelegs and arms; a centaur for heads); puppet.aim lets a creature reach lower (-0.45 - 0.6 lift).
+- Anatomy: creature tissues in creatures.js `T` (horse barrel/legs thick; arachnid parts with a `chitin` shell worn as an outer
+  armour layer, new MATERIALS.chitin); `bleedK` per part (arachnid leg stumps seal: 0.25, clot).
+- **Scorpion sting** (natural weapon, `Mount.updateSting`): a 6-segment tail arcs over the man's shoulder; planar CCD IK with every
+  bend in [lo, hi] so it always arcs over; cock 0.42 s, strike 0.15 s, hold, return; picks its own moment (foe in front within
+  0.45-1.45 m, cooldown 2.2-3.6 s). Damage FEATURES.sting (point); only while `stingActive`. **Venom** (injury.js `f.venom`): a sting
+  through the skin adds 0.45; weakness up to 45%, paralysis (out) past 1, wears off 0.012/s.
+- Kits: centaur (lance), centaur+bow, centaur+sword, scorpion (mace+round), spider (sword+buckler), spider+greatsword; LINE_MIX `beasts`.
+  Scenarios: bestiary, centaurs (4 vs 6), scorpions, spiders (3 vs 6), centaur1, lancerDuel, stingDuel; test: creatureWalk/creatureFall/
+  creatureBlow (args = creature index ...).
+- Numbers (headless, 4 fights x 40 s, 3 vs 3 against sword+round): centaur+sword 7 kills / 0 lost; scorpion 11 kills / 2 lost;
+  spider 1 kill / 2 lost (even). Centaurs 4 vs 6 (2 archers) about even. CPU ~1.0-1.3 s per sim s for 9-10 bodies headless.
+- Weak: lance centaurs land ~1 blow in 8 (men get inside the point; needs a ride-past charge, see beasts); arachnid legs read as many
+  thin poles from the side; a lying creature's legs fold under it; spiders have no natural weapon yet.
