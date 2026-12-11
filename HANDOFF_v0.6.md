@@ -398,3 +398,32 @@ reserves** over Rapier-in-a-worker or leaving 100 in slow motion.
   aiming/spanning, awake); 10v10v10 real time. Ceiling: ~25 fighters actually fighting at once run in real time here.
 - Not done: Rapier worker (Nick chose against it for now); crowd solver trims (iterations, puppet at 60 Hz) untested.
 - Probes: `tools/v10_lod.mjs SCN SECS SEED` (CPU per 5 s, calm %, glitches), `tools/v10_speed.mjs QUERY SECS` (browser).
+
+## v0.11a (Dec 11, Nick: "go crazy": obstacles, bows, glowing gear, body types, creatures; battles at most 25x25 or 12x4; easiest to hardest; carried shield wall only once obstacles are solid). Live "Ragdoll Arena v0.11a"
+Branch `claude/project-thread-gth56o`, PR 18 (draft, stacked on PR 17). Default scenario `heroes`.
+- **Races** (`src/v6/races.js`, `raceStats`): height x every part and pose (hs), reach per blow via `moves.js movesFor(f)`
+  (reach + (0.7 + adv) x (hs - 1)); strength = relative x mass ratio x height; `puppet.agi` (walk/side/back speed, turn,
+  blow tempo sqrt), `puppet.endu` (stamina regen, blow cost); `makeHealth(armor, {tough})`. `sim6 ARM_MIN` 0.8: arm,
+  wrist and weapon/shield grip never below that (goblin lance glitches). Sides: `opts.sideRaces` ('mixed' = RACE_MIX by index).
+- **Special gear** (`src/v6/special.js`, `SPEC`): `f.aura.charge`, `weapon.charge`; `preHit/postHit` in sim6 settleHits through
+  `resolveHit(..., {energyK})` and `h.Jr *= jK`; `clashK` in the clash share. `opts.sideGear`: none/armour/weapon/both/champ.
+  Log type `gear` (shown in serious mode). Render: additive glow strokes.
+- **Bows** (`combat.js WEAPONS.bow`, reuses the crossbow machinery: `puppet.xbow`, `Bolts`): `ranged.arc` lob (angle
+  a0 + k·D up to max, speed solved for real gravity, `x.shotV`), `hitV` 40 m/s strike speed, `vJit`, `tol`, `aimH`, `maxD`;
+  stave held upright (driveXbow uses world up for `ranged.arrow`); no spanning pose. Brain `clearShot` (lob: no ally within
+  `XB.arcSafe` 1.4 m of the target; flat: line + obstacles). `XB.maxErr`: a shot still > 0.2 rad off at maxT is not loosed.
+  Kits `bow`; LINE_KITS `mixedB`, `mixedXB`; scenarios `archery`, `8v8b`. Numbers: ~15-20% of arrows hit a lone walking man
+  (they pass chest height ~1 m long or short; lateral ±1 m); more in crowds.
+- **Obstacles** (`src/v6/obstacles.js`, `physics.js Obstacle`, `world.obstacles`): OBB pseudo-bodies (infinite mass, own
+  pose/vel; contacts from the closest point of each segment, ternary search on the box's signed distance; sphere-vs-box
+  reject first). Root kept out (`pushOut`, puppet locomote), brain `steerAround` after every decision (wall following with a
+  remembered side per box), target score + `G6.hiddenW` 5 m for foes out of sight, bolts/arrows ray-tested (stick in wood,
+  glance off stone). `OBST` types with mass / sight / tall / carry {bearers, handles}. `layTerrain(arena, kind)`:
+  walls, ruins, rocks, mantlets (2 sides: in no man's land; 3-4 sides: a ring round a centre pillar). Setup "ground" select,
+  URL `&terrain=`. Scenarios `ruins`, `walls`, `mantlets`. Carry plan: same box moved kinematically by bearers' hands.
+- **4 sides x 25**: `TEAMS[3]` the Ember Host; setup up to 4 sides; URL `sides=n:kit:race:gear`. `4way` = 12 x 4 in 2 ranks,
+  ruins: ~0.4x speed in container Chromium (CPU ~2.7 s per sim s headless).
+- Fixes: a side of only rear kits spawned at NaN (v0.10b ranks: perR 0); `noKinLeg` shafts pass through animated legs and
+  lying bodies; dropped shields never meet their own man.
+- Probes: `tools/v11_probe.mjs SIDES|scenario n secs` (env BY=team), `tools/v11_shot.mjs out.png query secs zoomClicks`.
+- Next: giants, creature system (centaur, scorpion-man, spider-man), charging beasts, carried mantlet shield wall.

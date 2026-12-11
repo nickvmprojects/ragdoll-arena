@@ -576,3 +576,12 @@ Half of the falls happen with no attack at all, during approach footwork.
   own side.
 - The real ceiling is per active ragdoll (~70-85 ms CPU per fighter per sim second at 120 Hz headless): about 25
   fighting at once in real time in this container. Bigger battles need depth, or a cheaper fighter tier.
+
+### 4x. v0.11a lessons (Dec 11; HANDOFF_v0.6.md v0.11a)
+- Relative strength isn't enough for small bodies: the weapon doesn't shrink with the wielder, so arm and grip strength
+  need a floor or the solver spins the weapon (goblin + lance: 85 glitches in 2 fights, 0 with the floor).
+- A lob on a compressed battlefield can't be both a visible arc and realistic speed under real gravity. Fly it slow and
+  high (real gravity, visible), strike at a war arrow's speed (hitV): the chaos comes from the long flight time.
+- "Miss distance" at the ground lies for lobbed shots: an arrow aimed at the chest lands ~1.5-2 m beyond its man.
+- Low long shafts (a dwarf's lance) meet animated legs: the same crush as feet on corpses (4t). Shafts skip kinematic legs.
+- Check every scenario path after changing spawn code: `range` (all crossbows on one side) had been NaN since v0.10b.
