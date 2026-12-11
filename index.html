@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.10b</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords and crossbows fight duels and group battles of up to 150, every blow landing as a real impact. Set up the sides and kits, zoom in, tap a fighter to see his wounds layer by layer and his own combat log, and follow kill counts. Similar to physics-based fighting games, medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.11a</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves and goblins, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -46,7 +46,7 @@
 <canvas id="view"></canvas>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.10b</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.11a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -635,6 +635,9 @@ class World {
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
         // body was thrown out at > 40 m/s; neither is a target)
         if ((A.noWeapon && B.userData.weapon) || (B.noWeapon && A.userData.weapon)) continue;
+        // v0.11: a long shaft held low (a dwarf's lance) passes through animated legs (they crushed it: > 40 m/s glitches)
+        if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
+        if ((A.kinematic && B.noKinLeg && A.userData.part && /thigh|shin/.test(A.userData.part)) || (B.kinematic && A.noKinLeg && B.userData.part && /thigh|shin/.test(B.userData.part))) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
@@ -2846,6 +2849,7 @@ function makeWeapon(world, fighter, kind) {
       userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
       angDamp: 0.02,
     });
+    if (p.part === 'shaft') b.noKinLeg = true; // v0.11 (see physics collide)
     bodies.push(world.addBody(b));
   }
   // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the
@@ -5730,6 +5734,8 @@ function makeShield(world, f, kind) {
 function dropShield(f, why) {
   const s = f.shield; if (!s || s.dropped) return;
   f.world.removeJoint(s.grip); s.dropped = true; s.body.group = 5000 + f.body.parts.handL.group; s.body.lying = true;
+  // (v0.11: a dropped board never meets its own man's body: dropped inside his arms it was thrown out at > 40 m/s)
+  for (const b of Object.values(f.body.parts)) { s.body.noCollide.add(b); b.noCollide.add(s.body); }
   const text = why === 'broken' ? `${f.name}'s ${s.def.short} breaks apart!` : `${f.name} lets his ${s.def.short} fall.`;
   f.events.push({ t: f.world.time, type: 'shieldDrop', who: f.name, why, text, cls: 'warn' });
 }
@@ -8233,7 +8239,7 @@ const SCENARIOS6 = {
   // v0.11 body types, special gear, four sides
   races: (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'mixed', sideRaces: ['mixed', 'mixed'] }),
   heroes: (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedXB', sideGear: ['champ', 'champ'], sideRaces: ['human', 'mixed'] }),
-  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 1, 'ruins'),
+  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 2, 'ruins'),
   // v0.11 obstacles
   ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
   walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),
@@ -8292,7 +8298,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || '8v8x'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'heroes'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };

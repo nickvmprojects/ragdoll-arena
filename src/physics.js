@@ -367,6 +367,9 @@ export class World {
         // v0.9b: animated feet and frozen bodies of the out never meet weapons (a lance stepped on or stuck in a frozen
         // body was thrown out at > 40 m/s; neither is a target)
         if ((A.noWeapon && B.userData.weapon) || (B.noWeapon && A.userData.weapon)) continue;
+        // v0.11: a long shaft held low (a dwarf's lance) passes through animated legs (they crushed it: > 40 m/s glitches)
+        if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
+        if ((A.kinematic && B.noKinLeg && A.userData.part && /thigh|shin/.test(A.userData.part)) || (B.kinematic && A.noKinLeg && B.userData.part && /thigh|shin/.test(B.userData.part))) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;

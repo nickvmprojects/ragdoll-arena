@@ -162,6 +162,7 @@ export function makeWeapon(world, fighter, kind) {
       userData: { weapon: true, kind, part: p.part, owner: fighter, color: p.color },
       angDamp: 0.02,
     });
+    if (p.part === 'shaft') b.noKinLeg = true; // v0.11 (see physics collide)
     bodies.push(world.addBody(b));
   }
   // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the

@@ -595,7 +595,7 @@ export const SCENARIOS6 = {
   // v0.11 body types, special gear, four sides
   races: (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'mixed', sideRaces: ['mixed', 'mixed'] }),
   heroes: (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedXB', sideGear: ['champ', 'champ'], sideRaces: ['human', 'mixed'] }),
-  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 1, 'ruins'),
+  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 2, 'ruins'),
   // v0.11 obstacles
   ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
   walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),

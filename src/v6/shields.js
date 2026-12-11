@@ -107,6 +107,8 @@ export function makeShield(world, f, kind) {
 export function dropShield(f, why) {
   const s = f.shield; if (!s || s.dropped) return;
   f.world.removeJoint(s.grip); s.dropped = true; s.body.group = 5000 + f.body.parts.handL.group; s.body.lying = true;
+  // (v0.11: a dropped board never meets its own man's body: dropped inside his arms it was thrown out at > 40 m/s)
+  for (const b of Object.values(f.body.parts)) { s.body.noCollide.add(b); b.noCollide.add(s.body); }
   const text = why === 'broken' ? `${f.name}'s ${s.def.short} breaks apart!` : `${f.name} lets his ${s.def.short} fall.`;
   f.events.push({ t: f.world.time, type: 'shieldDrop', who: f.name, why, text, cls: 'warn' });
 }
