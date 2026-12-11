@@ -44,6 +44,22 @@ const T = {
   rhinoHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 6, breakJ: 600 }, limb: true, bleedK: 0.1 },
   rhinoUpper: { skin: 2.0, fat: 1.0, muscle: 8.0, bone: { name: 'bone', t: 4.5, breakJ: 450 }, limb: true },
   rhinoLower: { skin: 1.8, fat: 0.3, muscle: 2.0, bone: { name: 'bone', t: 4.0, breakJ: 380 }, limb: true },
+  // v0.13 dinosaurs. A horned dinosaur: hide like a rhino's but over twice the bulk; a bony frill and a skull 8 cm thick
+  triBody: { skin: 2.8, fat: 4.0, muscle: 12.0, bone: { name: 'ribs', t: 3.5, breakJ: 600 }, organs: ['guts', 'great lungs', 'liver', 'great heart'] },
+  triHead: { skin: 2.0, fat: 0.5, muscle: 5.0, bone: { name: 'skull', t: 8, breakJ: 1200 }, organs: ['brain'], organR: 0.07 },
+  triFrill: { skin: 1.5, fat: 0.2, muscle: 0.5, bone: { name: 'frill', t: 3, breakJ: 500 }, limb: true, bleedK: 0.3 },
+  triHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 5, breakJ: 500 }, limb: true, bleedK: 0.1 },
+  triUpper: { skin: 2.2, fat: 1.5, muscle: 11.0, bone: { name: 'bone', t: 5.5, breakJ: 600 }, limb: true },
+  triLower: { skin: 2.0, fat: 0.4, muscle: 3.0, bone: { name: 'bone', t: 5.0, breakJ: 500 }, limb: true },
+  triTail: { skin: 1.5, fat: 1.5, muscle: 6.0, bone: { name: 'tail bones', t: 3.0, breakJ: 300 }, limb: true },
+  // a raptor: a big feathered running hunter (~180 kg): thin hide, light hollow bones, jaws full of serrated teeth
+  raptorBody: { skin: 0.5, fat: 0.8, muscle: 5.0, bone: { name: 'ribs', t: 1.0, breakJ: 110 }, organs: ['guts', 'lungs', 'liver', 'heart'] },
+  raptorNeck: { skin: 0.4, fat: 0.3, muscle: 3.0, bone: { name: 'neck bones', t: 1.2, breakJ: 90 }, organs: ['windpipe'] },
+  raptorHead: { skin: 0.3, fat: 0.1, muscle: 1.5, bone: { name: 'skull', t: 0.9, breakJ: 120 }, organs: ['brain'], organR: 0.06 },
+  raptorTail: { skin: 0.4, fat: 0.4, muscle: 3.0, bone: { name: 'tail bones', t: 1.0, breakJ: 70 }, limb: true },
+  raptorArm: { skin: 0.3, fat: 0.1, muscle: 1.0, bone: { name: 'bone', t: 0.8, breakJ: 40 }, limb: true },
+  raptorUpper: { skin: 0.5, fat: 0.5, muscle: 4.5, bone: { name: 'bone', t: 1.8, breakJ: 150 }, limb: true },
+  raptorLower: { skin: 0.4, fat: 0.1, muscle: 1.2, bone: { name: 'bone', t: 1.4, breakJ: 110 }, limb: true },
   spiderLeg: { shell: 0.3, skin: 0.1, fat: 0.1, muscle: 1.2, bone: { name: 'inner shell', t: 0.3, breakJ: 30 }, limb: true, bleedK: 0.25 },
 };
 
@@ -146,6 +162,58 @@ CREATURES.rhino = {
   // the charge: start beyond minD m with the foe within aimCos of straight ahead; run on overrun m past the aim point
   charge: { minD: 4.5, maxD: 16, aimCos: 0.93, overrun: 3, maxT: 4.5, recoverT: 0.9, hornV: 2.2, gore: { d: 1.5, cool: 1.6, T: 0.45, lift: 0.9 } },
 };
+// v0.13 dinosaurs (Nick, Dec 11: "even dinosaurs if you're confident enough"). A horned dinosaur is a rhino twice over:
+// five tonnes, two long brow horns and a short nose horn on a head that tosses about its neck, a bony frill behind it,
+// a long tail. The same BeastBrain: it can't turn quickly, so it charges in straight lines and runs on past.
+CREATURES.triceratops = {
+  name: 'triceratops', beast: true, prefix: 'trLeg', pelvisH: 2.0, mass: 5000, tough: 1, woundK: 9, concussK: 0.06, bloodK: 8, contactF: 4000, speed: 1.1, rush: 4.0, turn: 0.24, acc: 1.1, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, -0.4, -1.55], axis: 'z', r: 0.72, hl: 1.05, m: 260, tissue: 'triBody', label: 'body' },
+    { name: 'head', c: [0, -0.8, 0.66], axis: 'z', r: 0.36, hl: 0.34, m: 70, tissue: 'triHead', label: 'head', pitch: -0.3, neck: [0, -0.6, -0.1] },
+    { name: 'frillL', c: [0.26, -0.2, 0.22], axis: 'y', r: 0.2, hl: 0.3, m: 10, tissue: 'triFrill', label: 'frill', pitch: 0.75, roll: -0.55, neck: [0, -0.6, -0.1] },
+    { name: 'frillR', c: [-0.26, -0.2, 0.22], axis: 'y', r: 0.2, hl: 0.3, m: 10, tissue: 'triFrill', label: 'frill', pitch: 0.75, roll: 0.55, neck: [0, -0.6, -0.1] },
+    { name: 'hornL', c: [0.19, -0.52, 1.06], axis: 'y', r: 0.065, hl: 0.4, m: 8, tissue: 'triHorn', label: 'left brow horn', pitch: -1.2, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'hornR', c: [-0.19, -0.52, 1.06], axis: 'y', r: 0.065, hl: 0.4, m: 8, tissue: 'triHorn', label: 'right brow horn', pitch: -1.2, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'noseHorn', c: [0, -0.84, 1.14], axis: 'y', r: 0.06, hl: 0.1, m: 3, tissue: 'triHorn', label: 'nose horn', pitch: -0.5, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'tail', c: [0, -0.6, -4.0], axis: 'z', r: 0.24, hl: 0.75, m: 60, tissue: 'triTail', label: 'tail', pitch: -0.12, sway: 0.15 },
+  ],
+  legs: L2(
+    { hip: [0.5, -1.0, -0.45], segs: [0.52, 0.5], r: [0.2, 0.15], knee: [0, 0, -1], home: [0.58, 0, -0.4], tissue: ['triUpper', 'triLower'] },
+    { hip: [0.55, -0.6, -2.5], segs: [0.75, 0.72], r: [0.27, 0.17], knee: [0, 0, 1], home: [0.6, 0, -2.5], tissue: ['triUpper', 'triLower'] },
+  ),
+  legNames: { 1: 'fore', 2: 'hind' },
+  gait: { stepT: 0.5, stepTmin: 0.22, stepH: 0.16, thresh: 0.28, lead: 0.36, maxErr: 0.9, bob: 0.035 },
+  look: { coat: '#5f6b48', mix: 0.8 },
+  names: ['Threehorn', 'Frillback', 'Old Shieldface', 'Mosshorn', 'Groundshaker', 'Longbrow', 'Redfrill', 'Hornwall'],
+  drive: 0.6, fallLegs: 1,
+  charge: { minD: 6, maxD: 18, aimCos: 0.94, overrun: 4, maxT: 5, recoverT: 1.2, hornV: 2.0, gore: { d: 1.8, cool: 1.8, T: 0.55, lift: 0.7 } },
+};
+// a raptor: a running hunter on two legs, its body level over the hips and balanced by a stiff tail, the neck rising
+// in an S to a long head. Raptors hunt in packs (PackBrain): they circle a man out of reach, dart in from the side or
+// behind, bite (a lunge of the head and neck: Mount.updateGore 'bite') and dart out again, and they go for men who
+// are down. Light: one good blow can kill one.
+CREATURES.raptor = {
+  name: 'raptor', beast: true, hunt: true, prefix: 'raLeg', pelvisH: 1.05, mass: 180, tough: 1, woundK: 1.6, concussK: 0.5, bloodK: 1.6, contactF: 1500, speed: 2.4, rush: 2.6, turn: 1.25, acc: 3.2, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, 0.04, 0.3], axis: 'z', r: 0.26, hl: 0.36, m: 40, tissue: 'raptorBody', label: 'body', pitch: 0.12 },
+    { name: 'neck', c: [0, 0.34, 0.82], axis: 'z', r: 0.09, hl: 0.17, m: 6, tissue: 'raptorNeck', label: 'neck', pitch: 0.95, neck: [0, 0.2, 0.68], noMen: true },
+    { name: 'head', c: [0, 0.52, 1.1], axis: 'z', r: 0.1, hl: 0.17, m: 5, tissue: 'raptorHead', label: 'head', pitch: -0.15, neck: [0, 0.2, 0.68], natural: 'bite' },
+    { name: 'clawArmL', c: [0.16, -0.06, 0.66], axis: 'y', r: 0.045, hl: 0.13, m: 2, tissue: 'raptorArm', label: 'left arm', pitch: -0.7 },
+    { name: 'clawArmR', c: [-0.16, -0.06, 0.66], axis: 'y', r: 0.045, hl: 0.13, m: 2, tissue: 'raptorArm', label: 'right arm', pitch: -0.7 },
+    { name: 'tail', c: [0, 0.07, -0.88], axis: 'z', r: 0.11, hl: 0.66, m: 14, tissue: 'raptorTail', label: 'tail', pitch: 0.06, sway: 0.12 },
+  ],
+  legs: [
+    { s: 'L', i: 1, hip: [0.15, -0.04, 0.02], segs: [0.55, 0.6], r: [0.1, 0.05], knee: [0, 0, 1], home: [0.17, 0, 0.06], tissue: ['raptorUpper', 'raptorLower'], group: 0 },
+    { s: 'R', i: 1, hip: [0.15, -0.04, 0.02], segs: [0.55, 0.6], r: [0.1, 0.05], knee: [0, 0, 1], home: [0.17, 0, 0.06], tissue: ['raptorUpper', 'raptorLower'], group: 1 },
+  ],
+  legNames: { 1: '' },
+  gait: { stepT: 0.32, stepTmin: 0.13, stepH: 0.15, thresh: 0.14, lead: 0.24, maxErr: 0.45, bob: 0.03 },
+  look: { coat: '#8a6a3a', mix: 0.7 },
+  names: ['Quickclaw', 'Sicklefoot', 'Redjaw', 'Ashfeather', 'Hiss', 'Needletooth', 'Duskrunner', 'Snapper', 'Gutripper', 'Whiptail', 'Ember', 'Rook'],
+  drive: 0.7, fallLegs: 1,
+  // the hunt: circle at ring m (out of a man's reach), dart in after wait s, bite within bite.d, dart out run m
+  hunt: { ring: 2.7, wait: [0.8, 2.4], dartT: 1.3, run: 3.2, runT: 1.4, bite: { d: 1.0, cool: 0.9, T: 0.42, reach: 0.42 } },
+};
 export const CREATURE_KEYS = Object.keys(CREATURES);
 
 const HIDE = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
@@ -175,8 +243,8 @@ for (const [key, d] of Object.entries(CREATURES)) {
   for (const l of d.legs) {
     const side = l.s === 'L' ? 'left' : 'right', nm = d.legNames[l.i];
     const quad = d.legNames[1] === 'fore';
-    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
-    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = !nm ? `${side} thigh` : quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = !nm ? `${side} shank` : quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
   }
 }
 // leg wounds weaken the man's leg joints (puppet.limbUse: walk speed, footing; legsCanStand)
@@ -195,6 +263,8 @@ export class Mount {
     for (const k of def.beast ? Object.keys(P) : HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
     for (const k of def.beast ? Object.keys(J) : HIDEJ) world.removeJoint(J[k]);
     this.human = def.beast ? { ...P } : null;
+    // v0.13 the rider's trunk rides on 600 kg: met at a charge it crushed men (> 40 m/s solver glitches); it pushes capped
+    if (!def.beast) for (const k of ['pelvis', 'abdomen', 'chest']) if (P[k]) P[k].contactF = 2500;
     this.lift = def.pelvisH * hs - 0.85 * hs;
     this.parts = []; this.legs = [];
     const mk = (name, shape, mass, extra = {}) => {
@@ -210,12 +280,12 @@ export class Mount {
         const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
         if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
         this.parts.push({ def: p, b, L });
-      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (def.contactF) b.contactF = def.contactF; this.parts.push({ def: p, b }); }
+      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (p.noMen) b.mountLeg = true; /* (v0.13 a raptor neck lunging at 7 m/s clubbed heads: it meets only weapons) */ b.contactF = def.contactF ?? 2500; /* (v0.13 a charging centaur's barrel too: men crushed against it glitched) */ this.parts.push({ def: p, b }); }
     }
     for (const l of def.legs) {
       const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);
       const b = mk(`${def.prefix}${l.s}${l.i}b`, { type: 'capsule', r: l.r[1] * hs, hl: Math.max(0.02, l.segs[1] * hs / 2 - l.r[1] * hs * 0.5), axis: Y }, 4 * hs);
-      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
+      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; a.contactF = b.contactF = 600; // (v0.13 a weapon caught on a 5 t beast's animated leg spun up: legs push gently too) // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
       this.legs.push({ def: l, a, b, foot: null, step: null, key: `${def.prefix}${l.s}${l.i}` });
     }
     // which hidden leg part stands for which creature leg (aim points: moves.js targets thighs and shins)
@@ -226,7 +296,7 @@ export class Mount {
     if (def.tail) this.bend = def.tail.bend.slice();
     // the length of the body behind the pelvis (separation, obstacles): from the pelvis back to the rearmost part
     let back = 0, r = 0.26, frontE = 0;
-    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
+    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural && !p.neck)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
     this.front = frontE * hs;
     // (legs don't count: people step between them, and the animated legs don't touch people; a beast's head and horn
     // don't either: they meet a man physically, so the horn can reach him and the head shoves him)
@@ -302,12 +372,14 @@ export class Mount {
       if (p.tail != null) continue;
       let q = fr.R;
       if (p.pitch) q = qmul(q, qaxis(X, -p.pitch));
+      if (p.roll) q = qmul(q, qaxis(Z, p.roll));
       if (p.sway) q = qmul(qyaw(Math.sin(this.t * 2.1) * p.sway), q);
       // (a head on its neck: the gore tosses it up about the neck)
-      if (p.neck && this.gorePitch) {
-        const g = qaxis(X, -this.gorePitch), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
-        const lp = vadd(nk, qrot(g, rel));
-        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0))))]);
+      if (p.neck && (this.gorePitch || this.headPush)) {
+        const g = qaxis(X, -(this.gorePitch ?? 0)), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
+        const lp = vadd(vadd(nk, qrot(g, rel)), v3(0, 0, (this.headPush ?? 0) / this.hs));
+        let q2 = qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0)))); if (p.roll) q2 = qmul(q2, qaxis(Z, p.roll));
+        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), q2]);
         continue;
       }
       out.push([pt.b, this.toW(fr, p.c), q]);
@@ -408,7 +480,7 @@ export class Mount {
   animate(dt) {
     this.t += dt;
     if (this.def.tail) this.updateSting(dt, this.frame());
-    if (this.def.charge) this.updateGore(dt);
+    if (this.def.charge || this.def.hunt) this.updateGore(dt);
     const fr = this.frame();
     for (const [b, tp, tq] of this.targets(fr)) {
       if (!b.kinematic) b.setKinematic(true);
@@ -433,14 +505,28 @@ export class Mount {
   naturalActive(b) {
     const n = b.userData.natural;
     if (n === 'sting') return !!this.stingActive;
+    if (n === 'bite') return !!this.goreActive;
     if (n === 'horn') { const br = this.f.brain, pp = this.f.puppet; return !!(this.goreActive || (br && br.state === 'charge' && vlen(pp.root.v) > (this.def.charge.hornV ?? 2))); }
     return false;
   }
   // a beast's gore: a quick toss of the head (driven by BeastBrain)
   updateGore(dt) {
-    const G = this.def.charge && this.def.charge.gore; if (!G) return;
+    const B = this.def.hunt && this.def.hunt.bite;
+    const G = B || (this.def.charge && this.def.charge.gore); if (!G) return;
     const g = this.gore;
-    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.goreActive = false; return; }
+    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.headPush = (this.headPush ?? 0) * Math.max(0, 1 - dt * 5); this.goreActive = false; return; }
+    if (B) {
+      // v0.13 a bite: the head draws back and up (0-0.35), snaps forward and down at the foe (0.35-0.55: the strike),
+      // holds a moment, and comes back; the dip is aimed at the bitten part's height
+      g.t += dt; const u = g.t / G.T, hs = this.hs, dip = g.dip ?? 0.2;
+      if (u < 0.35) { const k = smooth(u / 0.35); this.headPush = -0.12 * hs * k; this.gorePitch = 0.2 * k; }
+      else if (u < 0.55) { const k = smooth((u - 0.35) / 0.2); this.headPush = -0.12 * hs + (G.reach + 0.12) * hs * k; this.gorePitch = 0.2 - (0.2 + dip) * k; }
+      else if (u < 0.7) { this.headPush = G.reach * hs; this.gorePitch = -dip; }
+      else { const k = smooth((u - 0.7) / 0.3); this.headPush = G.reach * hs * (1 - k); this.gorePitch = -dip * (1 - k); }
+      this.goreActive = u > 0.38 && u < 0.72;
+      if (u >= 1) { this.gore = null; this.goreActive = false; }
+      return;
+    }
     g.t += dt; const u = g.t / G.T;
     // dip (0-0.3), toss up (0.3-0.55: the strike), settle
     this.gorePitch = u < 0.3 ? -0.35 * smooth(u / 0.3) : u < 0.55 ? -0.35 + (G.lift + 0.35) * smooth((u - 0.3) / 0.25) : G.lift * (1 - smooth((u - 0.55) / 0.45));
@@ -619,5 +705,89 @@ export class BeastBrain {
     // recover: slow down, then turn back for the next run
     pp.wantYaw = yaw; pp.wantV = vscale(fwd, walk * 0.5);
     if (this.t > C.recoverT) { this.state = 'seek'; this.t = 0; this.target = null; }
+  }
+}
+
+// v0.13 a pack hunter's mind (raptors). Circle: run round the prey at a ring out of his reach, toward his side or back
+// (each raptor takes its own side; packmates share a prey). Dart: when the wait is over, or he looks away, or he is
+// down, rush straight in and bite (Mount gore 'bite', aimed at his neck, arm or leg, or at whatever lies on the ground).
+// Out: run on past or away a few metres, then circle again. A raptor only ever moves along its heading (it turns fast).
+export class PackBrain {
+  constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'circle'; this.t = 0; this.biteCool = 0.5; this.target = null; this.side = rng() < 0.5 ? 1 : -1; this.wait = 1.5; this.darts = 0; this.bites = 0; }
+  think(dt) {
+    const f = this.f, pp = f.puppet, A = f.arena, H = f.creature.hunt, hs = f.body.hs ?? 1, rng = this.rng;
+    this.t += dt; this.biteCool -= dt;
+    if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'circle'; return; }
+    const me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out);
+    const walk = 1.1 * f.creature.speed;
+    if (!foes.length) { pp.wantV = v3(); return; }
+    const pos = (o) => vflat(o.body.parts.pelvis.pos);
+    // the prey: near, down, alone, already hunted by the pack (a pack works one man at a time)
+    const mates = A.fighters.filter((o) => o !== f && o.team === f.team && !o.out && o.brain instanceof PackBrain);
+    const score = (o) => {
+      const D = vlen(vsub(pos(o), me));
+      const guards = foes.filter((x) => x !== o && !x.down && vlen(vsub(pos(x), pos(o))) < 2.5).length;
+      const pack = mates.filter((m) => m.brain.target === o).length;
+      return D + (o.down ? -3 : 0) + guards * 1.5 - pack * 2.0 + (o === this.target ? -1.5 : 0) + (o.creature ? 4 : 0);
+    };
+    if (!this.target || this.target.out || (this.state === 'circle' && this.t > 3)) { const nt = foes.reduce((a, b) => (score(a) < score(b) ? a : b)); if (nt !== this.target) { this.target = nt; this.side = rng() < 0.5 ? 1 : -1; } if (this.state === 'circle') this.t = 0; }
+    const tg = this.target, tp = pos(tg), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd;
+    const tyaw = tg.puppet ? tg.puppet.root.yaw : 0, tf = v3(Math.sin(tyaw), 0, Math.cos(tyaw));
+    const facing = vdot(tf, vscale(dir, -1)); // 1: he faces me
+    const head = f.body.parts.head, hp = vflat(head.pos);
+    // a bite: the head near a part of any foe (the prey first), in front of the jaws
+    if (this.biteCool <= 0 && !f.mount.gore) {
+      let best = null;
+      for (const o of [tg, ...foes]) {
+        const parts = o.down ? ['head', 'chest', 'abdomen', 'thighL', 'thighR', 'upperArmL', 'upperArmR'] : ['head', 'chest', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR'];
+        for (const k of parts) {
+          const b = o.body.parts[k]; if (!b || b.hidden) continue;
+          const d = vsub(vflat(b.pos), hp), L = vlen(d);
+          if (L < H.bite.d * hs && vdot(d, fwd) > 0.35 * L) { const sc = L - (o === tg ? 0.3 : 0); if (!best || sc < best.sc) best = { o, k, b, sc }; }
+        }
+        if (best && best.o === tg) break;
+      }
+      if (best) {
+        const dip = clamp(Math.atan2(head.pos.y - best.b.pos.y, Math.max(0.25, (H.bite.reach + 0.3) * hs)), -0.3, 1.25);
+        f.mount.gore = { t: 0, foe: best.o, dip }; this.biteCool = H.bite.cool + rng() * 0.4; this.bites++;
+        f.events.push({ t: f.world.time, type: 'attempt', who: f.name, text: `${f.name} snaps at ${best.o.name}'s ${PART_NAMES[best.k] || best.k}.`, cls: 'sys', attack: 'bite' });
+      }
+    }
+    if (this.state === 'circle') {
+      // a point on the ring round him, on my side of him, drifting toward his flank and back
+      const away = vlen(to) > 1e-3 ? vscale(dir, -1) : vscale(fwd, -1);
+      const ang = this.side * 0.9;
+      const c = Math.cos(ang), sn = Math.sin(ang);
+      let rd = v3(away.x * c - away.z * sn, 0, away.x * sn + away.z * c);
+      // (don't stand in front of him if I can help it: slide the spot round toward his back)
+      if (vdot(rd, tf) > 0.3) rd = vnorm(vadd(rd, vscale(tf, -0.6)));
+      const spot = vadd(tp, vscale(rd, H.ring * hs)), toS = vsub(spot, me), dS = vlen(toS);
+      const want = dS > 0.4 ? Math.atan2(toS.x, toS.z) : Math.atan2(dir.x, dir.z);
+      pp.wantYaw = want;
+      const al = Math.cos(wrapAngle(want - yaw));
+      pp.wantV = vscale(fwd, (dS > 0.4 ? Math.min(walk, 0.6 + dS) : 0.2) * (al > 0.5 ? 1 : 0.4));
+      const ready = this.t > this.wait || tg.down || facing < -0.1 || (tg.puppet && tg.puppet.move && facing < 0.5);
+      if (ready && D < (H.ring + 1.6) * hs && D > 1.0 * hs) {
+        this.state = 'dart'; this.t = 0; this.darts++; this.wait = H.wait[0] + rng() * (H.wait[1] - H.wait[0]);
+      }
+      return;
+    }
+    if (this.state === 'dart') {
+      pp.wantYaw = Math.atan2(dir.x, dir.z);
+      pp.rushT = 0.2;
+      const al = vdot(dir, fwd);
+      pp.wantV = vscale(fwd, walk * f.creature.rush * (al > 0.8 ? 1 : 0.5));
+      // close enough: stop pushing in (the bite does the rest), then out
+      // (the last strides are checked: it comes in to bite, not to ram)
+      if (D < 1.9 * hs) pp.wantV = vscale(fwd, walk * (D < 0.9 * hs + (tg.down ? 0.3 : 0) ? 0.25 : 0.8));
+      if (this.t > H.dartT || (f.mount.gore && f.mount.gore.t > 0.3) || f.puppet.stagger > 0) { this.state = 'out'; this.t = 0; this.outYaw = Math.atan2(dir.x, dir.z) + this.side * (1.9 + rng() * 0.6); }
+      return;
+    }
+    // out: turn away to one side and run clear, then circle again
+    pp.wantYaw = this.outYaw;
+    const al = Math.cos(wrapAngle(this.outYaw - yaw));
+    pp.wantV = vscale(fwd, walk * (al > 0.6 ? 1.6 : 0.7));
+    if (this.t > H.runT || D > (H.ring + H.run) * hs) { this.state = 'circle'; this.t = 0; this.side = -this.side * (rng() < 0.7 ? 1 : -1); }
   }
 }

@@ -501,3 +501,60 @@ Thread "Add centaurs, scorpion-men and spider-men", same branch / PR 18. New fil
 - Weak: men don't sidestep a charge (Brain6 dodge not built); rhinos aren't in the default bestiary; no dinosaurs yet.
 - NEXT: dinosaurs (reuse BeastBrain, bipedal legs: L2 with only hind legs + tail balance), then the carried mantlet shield wall
   (OBST.mantlet has carry {bearers 3, handles}).
+
+## v0.13a dinosaurs (Dec 11). Live "Ragdoll Arena v0.13a". Default scenario `dinos` (a triceratops and 4 raptors vs 10 men)
+Thread "Add dinosaurs and carried shield wall", branch `claude/project-thread-02ewgu` (continues claude/project-thread-gth56o / PR 18).
+- **Triceratops** (`CREATURES.triceratops`, beast, BeastBrain unchanged): 5000 kg, pelvisH 2.0, walk 1.2 m/s, charge ~4.4 m/s,
+  turn 0.24. Body capsule, head on a neck with two brow horns + nose horn (natural 'horn', toss about the neck: gore), a frill as
+  two splayed capsules (new part option `roll`), tail. Tissues `tri*` (skull 8 cm, organR 0.07). woundK 9, bloodK 8, concussK 0.06,
+  contactF 4000. Scenario `triceratops` (1 vs 8): dies in 30-45 s, ~2 kills per fight.
+- **Raptors** (`CREATURES.raptor`, beast + `hunt`): 180 kg biped (2 legs, gait groups 0/1), level body, neck rising to the head,
+  stiff tail, little clawed arms. **PackBrain** (creatures.js): circle at `hunt.ring` 2.7 m toward the prey's flank/back (each raptor
+  its own side), dart in when the wait is over / he looks away / he swings / he is down, slow the last strides (come in to bite, not
+  ram), bite, run out 3 m, circle again. Prey score: near, down, alone, already hunted by packmates (a pack works one man).
+  **Bite**: `Mount.updateGore` 'bite' mode (head and neck parts with `neck` draw back, lunge forward `reach` and dip to the bitten
+  part's height; `headPush`), natural 'bite', active 0.38-0.72 of T. FEATURES.bite: sharp 0.75, area 2, **maxE 80** (a squeeze of
+  the jaws, not the head's momentum), **concuss 0.2** (sim6 concussion multiplies by FEATURES[feature].concuss). Neck `noMen`
+  (meets only weapons). Scenarios `raptors` (5 vs 6), `raptor3` (3 vs 3), `raptorWalk`, `triWalk`.
+- Numbers (headless): 3 raptors vs 3 sword/mace men, 6 x 40 s: raptors 4 kills / 5 lost. 5 vs 6 mixed: 6 kills / 11 lost.
+  `dinos` 3 x 50 s: dinosaurs 14 kills / 12 lost.
+- **Creature legs push with at most 600 N** (`contactF` on every mount leg): weapons caught on animated legs spun up; bestiary
+  glitches 50 -> 0, triceratops 97 -> 6.
+- Tools: `tools/v13_sheet.mjs out.png "query" t1,t2,...` (sheet mode, `&cell=640x400`, `&focus=i&zoom=z&hcam=side`).
+- Weak: raptors knock men over often (each man falls ~3-4 times in 40 s); no sickle-claw kick yet; no tyrannosaur (would reuse
+  PackBrain with a big bite + BeastBrain's charge); the frill reads as two ears from some angles.
+
+## v0.13b lance centaur charge (Dec 11). Live "Ragdoll Arena v0.13b". Scenario `lancers` (3 centaur lancers vs 6 men)
+- `Brain6.lanceCharge()` (brain6.js, runs in decide() before fence for a non-beast creature with a lance): **wheel** (ride out to
+  6.5 m+ at speed, turn in, pick a man ~8 m off and ahead) -> **charge** (aim 0.55 m beside him, full rush; thrust `move.charge`
+  when along < reach + v·0.32; heading locked once the thrust starts or he is within 1.6 m: no homing round him) -> **past**
+  (straight on 0.9 s / to 5 m) -> wheel. `lc.passes`, `lc.hits`.
+- Couched lance: sim6 pending hit `couched` = `LANCE_CHARGE.mass` 25 kg added to the striker mass. After any lance contact while
+  riding (> 2.2 m/s, not wheeling) the lance's bodies get `passT` 0.5 s: they pass through bodies (physics collide) instead of
+  jamming between the charging centaur and the man.
+- Contact caps: mounted creatures' animal parts `contactF` 2500 (default when the def has none), the rider's pelvis/abdomen/chest
+  2500 (a charging centaur's trunk crushed men: 300 glitches a fight). Also physics: a fallen man's shield and another fallen body
+  don't collide (pre-existing 900 glitches in 6v6m seed 1 -> 0).
+- Numbers (headless, 3 x 40 s, 3 lancers vs 6 men with 3 shields): 6-7 passes per centaur, 0-4 couched hits each, many lances
+  taken on shields; 0 glitches in 4 fights. Lancers still lose the war of attrition (they take many cuts riding through).
+- Weak: centaurs ride into the press and get cut; no target choice by shield (they charge shield men head-on).
+
+## v0.13c carried mantlet shield wall (Dec 11). Live "Ragdoll Arena v0.13c". Default scenario `pavise`
+- `OBST.greatMantlet` (3 m x 1.9 m planks, 4 bearers, handles on the back face). `MantletCrew` (obstacles.js): bearers at the
+  handles 0.5 m behind, followers in rows of (bearers-1) 0.8 m further back (`slot`); states form -> carry -> set. Form: everyone
+  to his spot (at t=0 `makeCrew` shifts the crew's bodies, weapons, feet and roots straight there). Carry: heads for the nearest
+  standing crossbowman (else the nearest foe), turn 0.5 rad/s, 0.8 m/s, slows/stops for a bearer > 0.3/0.9 m off his spot;
+  thrown down (left standing as cover, crew freed) when a foe is 2.6 m from its front, or fewer than 2 bearers stand.
+  The board is the same Obstacle moved kinematically (`setPose`, `vel`): bolts stay stuck in it, it blocks sight (men behind it
+  aren't targets), it pushes others with `contactF` 1500, and its own crew pass through it (`crewGroups` in physics; pushOut /
+  steerAround skip it only for its crew). Crew brains: `Brain6.decide` -> `f.crew.drive(f)` (hold the spot, face the board's way;
+  far: walk there facing it). Bearers' guard: `CARRY_GUARD` (off hand on the board, weapon upright) via `puppet.carryGuard`.
+- Crossbows with nothing in sight but a carried board in range shoot into it (`Brain6.atBoard`, `shotClear(.., ignore)`).
+  Bows still lob over it (lobClear only checks tall boxes): the board stops crossbows, not plunging arrows.
+- `makeCrew(arena, team, n)`: the n melee men nearest the middle of the line (great mantlet if >= 6, else a mantlet with 3).
+  Terrain `carried` (setup "ground" select: "carried mantlets"): every side carries one. Scenarios `pavise` (7 with a great
+  mantlet vs 4 crossbows + 2), `paviseOpen` (same, no board), `pavises` (10 vs 10 mixedX, both carry).
+- Numbers (5 fights, first 10 s): bolt wounds on the advancing side 0 with the board (18 of 19 bolts into it) vs 16 without.
+- Physics: shields skip boxes (a shield squeezed between a man and a board was crushed: 795 glitches) and any fallen body.
+- Weak: the crew can't steer round static obstacles while carrying; two crews meeting just drop their boards face to face;
+  no "step out, shoot, step back" for crossbowmen behind a board (they fight as usual once it is down).

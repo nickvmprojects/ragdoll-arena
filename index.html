@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.12b</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, charging rhinos that bowl men over, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.13c</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -45,8 +45,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.12b</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.13c</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -587,6 +587,8 @@ class World {
     if (this.obstacles.length) for (const b of bodies) {
       if (b.invMass === 0) continue;
       for (const o of this.obstacles) {
+        if (o.crewGroups && o.crewGroups.has(b.group)) continue; // v0.13 a carried board doesn't meet its own crew
+        if (b.userData.shield) continue; // v0.13 a shield squeezed between a man and a box was crushed (> 40 m/s): shields pass boxes
         const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, lim = o.extent + b.extent + 0.1;
         if (dx * dx + dz * dz > lim * lim) continue;
         const margin = 0.005 + h * (vlen(vsub(b.vel, o.vel)) + vlen(b.angVel) * b.extent) * 1.2;
@@ -640,6 +642,10 @@ class World {
         // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
         if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        // v0.13 a fallen man's shield and another fallen body: pinned together on the floor they glitched (900 a fight)
+        if (((A.userData.shield && B.lying) || (B.userData.shield && A.lying)) && A.group !== B.group) continue; // (a standing man's shield on a fallen one too: pinned to the floor)
+        // v0.13 a couched lance that has struck in a charge passes on (it jammed between the charging body and the man: > 40 m/s)
+        if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;
@@ -4022,6 +4028,8 @@ const FEATURES = {
   sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
   // v0.12b a rhinoceros horn: a blunt spike with two tonnes behind it
   horn: { sharp: 0.5, area: 3, point: true, verb: 'gores', with: () => 'its horn' },
+  // v0.13 a raptor's jaws: rows of serrated, curved teeth (they tear more than they cut)
+  bite: { sharp: 0.75, area: 2, maxE: 80, concuss: 0.2, verb: 'bites', with: () => 'its jaws' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 
@@ -4053,6 +4061,7 @@ function resolveHit(hit, opts = {}) {
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
   let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
+  if (F.maxE) E = Math.min(E, F.maxE); // v0.13 a bite is a squeeze of the jaws, not the whole head's momentum
   E *= opts.energyK ?? 1; // v0.11 special gear: an empowered weapon's power x what glowing armour lets through
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
@@ -5262,6 +5271,22 @@ const T = {
   rhinoHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 6, breakJ: 600 }, limb: true, bleedK: 0.1 },
   rhinoUpper: { skin: 2.0, fat: 1.0, muscle: 8.0, bone: { name: 'bone', t: 4.5, breakJ: 450 }, limb: true },
   rhinoLower: { skin: 1.8, fat: 0.3, muscle: 2.0, bone: { name: 'bone', t: 4.0, breakJ: 380 }, limb: true },
+  // v0.13 dinosaurs. A horned dinosaur: hide like a rhino's but over twice the bulk; a bony frill and a skull 8 cm thick
+  triBody: { skin: 2.8, fat: 4.0, muscle: 12.0, bone: { name: 'ribs', t: 3.5, breakJ: 600 }, organs: ['guts', 'great lungs', 'liver', 'great heart'] },
+  triHead: { skin: 2.0, fat: 0.5, muscle: 5.0, bone: { name: 'skull', t: 8, breakJ: 1200 }, organs: ['brain'], organR: 0.07 },
+  triFrill: { skin: 1.5, fat: 0.2, muscle: 0.5, bone: { name: 'frill', t: 3, breakJ: 500 }, limb: true, bleedK: 0.3 },
+  triHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 5, breakJ: 500 }, limb: true, bleedK: 0.1 },
+  triUpper: { skin: 2.2, fat: 1.5, muscle: 11.0, bone: { name: 'bone', t: 5.5, breakJ: 600 }, limb: true },
+  triLower: { skin: 2.0, fat: 0.4, muscle: 3.0, bone: { name: 'bone', t: 5.0, breakJ: 500 }, limb: true },
+  triTail: { skin: 1.5, fat: 1.5, muscle: 6.0, bone: { name: 'tail bones', t: 3.0, breakJ: 300 }, limb: true },
+  // a raptor: a big feathered running hunter (~180 kg): thin hide, light hollow bones, jaws full of serrated teeth
+  raptorBody: { skin: 0.5, fat: 0.8, muscle: 5.0, bone: { name: 'ribs', t: 1.0, breakJ: 110 }, organs: ['guts', 'lungs', 'liver', 'heart'] },
+  raptorNeck: { skin: 0.4, fat: 0.3, muscle: 3.0, bone: { name: 'neck bones', t: 1.2, breakJ: 90 }, organs: ['windpipe'] },
+  raptorHead: { skin: 0.3, fat: 0.1, muscle: 1.5, bone: { name: 'skull', t: 0.9, breakJ: 120 }, organs: ['brain'], organR: 0.06 },
+  raptorTail: { skin: 0.4, fat: 0.4, muscle: 3.0, bone: { name: 'tail bones', t: 1.0, breakJ: 70 }, limb: true },
+  raptorArm: { skin: 0.3, fat: 0.1, muscle: 1.0, bone: { name: 'bone', t: 0.8, breakJ: 40 }, limb: true },
+  raptorUpper: { skin: 0.5, fat: 0.5, muscle: 4.5, bone: { name: 'bone', t: 1.8, breakJ: 150 }, limb: true },
+  raptorLower: { skin: 0.4, fat: 0.1, muscle: 1.2, bone: { name: 'bone', t: 1.4, breakJ: 110 }, limb: true },
   spiderLeg: { shell: 0.3, skin: 0.1, fat: 0.1, muscle: 1.2, bone: { name: 'inner shell', t: 0.3, breakJ: 30 }, limb: true, bleedK: 0.25 },
 };
 
@@ -5364,6 +5389,58 @@ CREATURES.rhino = {
   // the charge: start beyond minD m with the foe within aimCos of straight ahead; run on overrun m past the aim point
   charge: { minD: 4.5, maxD: 16, aimCos: 0.93, overrun: 3, maxT: 4.5, recoverT: 0.9, hornV: 2.2, gore: { d: 1.5, cool: 1.6, T: 0.45, lift: 0.9 } },
 };
+// v0.13 dinosaurs (Nick, Dec 11: "even dinosaurs if you're confident enough"). A horned dinosaur is a rhino twice over:
+// five tonnes, two long brow horns and a short nose horn on a head that tosses about its neck, a bony frill behind it,
+// a long tail. The same BeastBrain: it can't turn quickly, so it charges in straight lines and runs on past.
+CREATURES.triceratops = {
+  name: 'triceratops', beast: true, prefix: 'trLeg', pelvisH: 2.0, mass: 5000, tough: 1, woundK: 9, concussK: 0.06, bloodK: 8, contactF: 4000, speed: 1.1, rush: 4.0, turn: 0.24, acc: 1.1, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, -0.4, -1.55], axis: 'z', r: 0.72, hl: 1.05, m: 260, tissue: 'triBody', label: 'body' },
+    { name: 'head', c: [0, -0.8, 0.66], axis: 'z', r: 0.36, hl: 0.34, m: 70, tissue: 'triHead', label: 'head', pitch: -0.3, neck: [0, -0.6, -0.1] },
+    { name: 'frillL', c: [0.26, -0.2, 0.22], axis: 'y', r: 0.2, hl: 0.3, m: 10, tissue: 'triFrill', label: 'frill', pitch: 0.75, roll: -0.55, neck: [0, -0.6, -0.1] },
+    { name: 'frillR', c: [-0.26, -0.2, 0.22], axis: 'y', r: 0.2, hl: 0.3, m: 10, tissue: 'triFrill', label: 'frill', pitch: 0.75, roll: 0.55, neck: [0, -0.6, -0.1] },
+    { name: 'hornL', c: [0.19, -0.52, 1.06], axis: 'y', r: 0.065, hl: 0.4, m: 8, tissue: 'triHorn', label: 'left brow horn', pitch: -1.2, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'hornR', c: [-0.19, -0.52, 1.06], axis: 'y', r: 0.065, hl: 0.4, m: 8, tissue: 'triHorn', label: 'right brow horn', pitch: -1.2, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'noseHorn', c: [0, -0.84, 1.14], axis: 'y', r: 0.06, hl: 0.1, m: 3, tissue: 'triHorn', label: 'nose horn', pitch: -0.5, neck: [0, -0.6, -0.1], natural: 'horn' },
+    { name: 'tail', c: [0, -0.6, -4.0], axis: 'z', r: 0.24, hl: 0.75, m: 60, tissue: 'triTail', label: 'tail', pitch: -0.12, sway: 0.15 },
+  ],
+  legs: L2(
+    { hip: [0.5, -1.0, -0.45], segs: [0.52, 0.5], r: [0.2, 0.15], knee: [0, 0, -1], home: [0.58, 0, -0.4], tissue: ['triUpper', 'triLower'] },
+    { hip: [0.55, -0.6, -2.5], segs: [0.75, 0.72], r: [0.27, 0.17], knee: [0, 0, 1], home: [0.6, 0, -2.5], tissue: ['triUpper', 'triLower'] },
+  ),
+  legNames: { 1: 'fore', 2: 'hind' },
+  gait: { stepT: 0.5, stepTmin: 0.22, stepH: 0.16, thresh: 0.28, lead: 0.36, maxErr: 0.9, bob: 0.035 },
+  look: { coat: '#5f6b48', mix: 0.8 },
+  names: ['Threehorn', 'Frillback', 'Old Shieldface', 'Mosshorn', 'Groundshaker', 'Longbrow', 'Redfrill', 'Hornwall'],
+  drive: 0.6, fallLegs: 1,
+  charge: { minD: 6, maxD: 18, aimCos: 0.94, overrun: 4, maxT: 5, recoverT: 1.2, hornV: 2.0, gore: { d: 1.8, cool: 1.8, T: 0.55, lift: 0.7 } },
+};
+// a raptor: a running hunter on two legs, its body level over the hips and balanced by a stiff tail, the neck rising
+// in an S to a long head. Raptors hunt in packs (PackBrain): they circle a man out of reach, dart in from the side or
+// behind, bite (a lunge of the head and neck: Mount.updateGore 'bite') and dart out again, and they go for men who
+// are down. Light: one good blow can kill one.
+CREATURES.raptor = {
+  name: 'raptor', beast: true, hunt: true, prefix: 'raLeg', pelvisH: 1.05, mass: 180, tough: 1, woundK: 1.6, concussK: 0.5, bloodK: 1.6, contactF: 1500, speed: 2.4, rush: 2.6, turn: 1.25, acc: 3.2, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, 0.04, 0.3], axis: 'z', r: 0.26, hl: 0.36, m: 40, tissue: 'raptorBody', label: 'body', pitch: 0.12 },
+    { name: 'neck', c: [0, 0.34, 0.82], axis: 'z', r: 0.09, hl: 0.17, m: 6, tissue: 'raptorNeck', label: 'neck', pitch: 0.95, neck: [0, 0.2, 0.68], noMen: true },
+    { name: 'head', c: [0, 0.52, 1.1], axis: 'z', r: 0.1, hl: 0.17, m: 5, tissue: 'raptorHead', label: 'head', pitch: -0.15, neck: [0, 0.2, 0.68], natural: 'bite' },
+    { name: 'clawArmL', c: [0.16, -0.06, 0.66], axis: 'y', r: 0.045, hl: 0.13, m: 2, tissue: 'raptorArm', label: 'left arm', pitch: -0.7 },
+    { name: 'clawArmR', c: [-0.16, -0.06, 0.66], axis: 'y', r: 0.045, hl: 0.13, m: 2, tissue: 'raptorArm', label: 'right arm', pitch: -0.7 },
+    { name: 'tail', c: [0, 0.07, -0.88], axis: 'z', r: 0.11, hl: 0.66, m: 14, tissue: 'raptorTail', label: 'tail', pitch: 0.06, sway: 0.12 },
+  ],
+  legs: [
+    { s: 'L', i: 1, hip: [0.15, -0.04, 0.02], segs: [0.55, 0.6], r: [0.1, 0.05], knee: [0, 0, 1], home: [0.17, 0, 0.06], tissue: ['raptorUpper', 'raptorLower'], group: 0 },
+    { s: 'R', i: 1, hip: [0.15, -0.04, 0.02], segs: [0.55, 0.6], r: [0.1, 0.05], knee: [0, 0, 1], home: [0.17, 0, 0.06], tissue: ['raptorUpper', 'raptorLower'], group: 1 },
+  ],
+  legNames: { 1: '' },
+  gait: { stepT: 0.32, stepTmin: 0.13, stepH: 0.15, thresh: 0.14, lead: 0.24, maxErr: 0.45, bob: 0.03 },
+  look: { coat: '#8a6a3a', mix: 0.7 },
+  names: ['Quickclaw', 'Sicklefoot', 'Redjaw', 'Ashfeather', 'Hiss', 'Needletooth', 'Duskrunner', 'Snapper', 'Gutripper', 'Whiptail', 'Ember', 'Rook'],
+  drive: 0.7, fallLegs: 1,
+  // the hunt: circle at ring m (out of a man's reach), dart in after wait s, bite within bite.d, dart out run m
+  hunt: { ring: 2.7, wait: [0.8, 2.4], dartT: 1.3, run: 3.2, runT: 1.4, bite: { d: 1.0, cool: 0.9, T: 0.42, reach: 0.42 } },
+};
 const CREATURE_KEYS = Object.keys(CREATURES);
 
 const HIDE = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
@@ -5393,8 +5470,8 @@ for (const [key, d] of Object.entries(CREATURES)) {
   for (const l of d.legs) {
     const side = l.s === 'L' ? 'left' : 'right', nm = d.legNames[l.i];
     const quad = d.legNames[1] === 'fore';
-    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
-    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = !nm ? `${side} thigh` : quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = !nm ? `${side} shank` : quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
   }
 }
 // leg wounds weaken the man's leg joints (puppet.limbUse: walk speed, footing; legsCanStand)
@@ -5413,6 +5490,8 @@ class Mount {
     for (const k of def.beast ? Object.keys(P) : HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
     for (const k of def.beast ? Object.keys(J) : HIDEJ) world.removeJoint(J[k]);
     this.human = def.beast ? { ...P } : null;
+    // v0.13 the rider's trunk rides on 600 kg: met at a charge it crushed men (> 40 m/s solver glitches); it pushes capped
+    if (!def.beast) for (const k of ['pelvis', 'abdomen', 'chest']) if (P[k]) P[k].contactF = 2500;
     this.lift = def.pelvisH * hs - 0.85 * hs;
     this.parts = []; this.legs = [];
     const mk = (name, shape, mass, extra = {}) => {
@@ -5428,12 +5507,12 @@ class Mount {
         const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
         if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
         this.parts.push({ def: p, b, L });
-      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (def.contactF) b.contactF = def.contactF; this.parts.push({ def: p, b }); }
+      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (p.noMen) b.mountLeg = true; /* (v0.13 a raptor neck lunging at 7 m/s clubbed heads: it meets only weapons) */ b.contactF = def.contactF ?? 2500; /* (v0.13 a charging centaur's barrel too: men crushed against it glitched) */ this.parts.push({ def: p, b }); }
     }
     for (const l of def.legs) {
       const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);
       const b = mk(`${def.prefix}${l.s}${l.i}b`, { type: 'capsule', r: l.r[1] * hs, hl: Math.max(0.02, l.segs[1] * hs / 2 - l.r[1] * hs * 0.5), axis: Y }, 4 * hs);
-      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
+      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; a.contactF = b.contactF = 600; // (v0.13 a weapon caught on a 5 t beast's animated leg spun up: legs push gently too) // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
       this.legs.push({ def: l, a, b, foot: null, step: null, key: `${def.prefix}${l.s}${l.i}` });
     }
     // which hidden leg part stands for which creature leg (aim points: moves.js targets thighs and shins)
@@ -5444,7 +5523,7 @@ class Mount {
     if (def.tail) this.bend = def.tail.bend.slice();
     // the length of the body behind the pelvis (separation, obstacles): from the pelvis back to the rearmost part
     let back = 0, r = 0.26, frontE = 0;
-    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
+    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural && !p.neck)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
     this.front = frontE * hs;
     // (legs don't count: people step between them, and the animated legs don't touch people; a beast's head and horn
     // don't either: they meet a man physically, so the horn can reach him and the head shoves him)
@@ -5520,12 +5599,14 @@ class Mount {
       if (p.tail != null) continue;
       let q = fr.R;
       if (p.pitch) q = qmul(q, qaxis(X, -p.pitch));
+      if (p.roll) q = qmul(q, qaxis(Z, p.roll));
       if (p.sway) q = qmul(qyaw(Math.sin(this.t * 2.1) * p.sway), q);
       // (a head on its neck: the gore tosses it up about the neck)
-      if (p.neck && this.gorePitch) {
-        const g = qaxis(X, -this.gorePitch), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
-        const lp = vadd(nk, qrot(g, rel));
-        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0))))]);
+      if (p.neck && (this.gorePitch || this.headPush)) {
+        const g = qaxis(X, -(this.gorePitch ?? 0)), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
+        const lp = vadd(vadd(nk, qrot(g, rel)), v3(0, 0, (this.headPush ?? 0) / this.hs));
+        let q2 = qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0)))); if (p.roll) q2 = qmul(q2, qaxis(Z, p.roll));
+        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), q2]);
         continue;
       }
       out.push([pt.b, this.toW(fr, p.c), q]);
@@ -5626,7 +5707,7 @@ class Mount {
   animate(dt) {
     this.t += dt;
     if (this.def.tail) this.updateSting(dt, this.frame());
-    if (this.def.charge) this.updateGore(dt);
+    if (this.def.charge || this.def.hunt) this.updateGore(dt);
     const fr = this.frame();
     for (const [b, tp, tq] of this.targets(fr)) {
       if (!b.kinematic) b.setKinematic(true);
@@ -5651,14 +5732,28 @@ class Mount {
   naturalActive(b) {
     const n = b.userData.natural;
     if (n === 'sting') return !!this.stingActive;
+    if (n === 'bite') return !!this.goreActive;
     if (n === 'horn') { const br = this.f.brain, pp = this.f.puppet; return !!(this.goreActive || (br && br.state === 'charge' && vlen(pp.root.v) > (this.def.charge.hornV ?? 2))); }
     return false;
   }
   // a beast's gore: a quick toss of the head (driven by BeastBrain)
   updateGore(dt) {
-    const G = this.def.charge && this.def.charge.gore; if (!G) return;
+    const B = this.def.hunt && this.def.hunt.bite;
+    const G = B || (this.def.charge && this.def.charge.gore); if (!G) return;
     const g = this.gore;
-    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.goreActive = false; return; }
+    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.headPush = (this.headPush ?? 0) * Math.max(0, 1 - dt * 5); this.goreActive = false; return; }
+    if (B) {
+      // v0.13 a bite: the head draws back and up (0-0.35), snaps forward and down at the foe (0.35-0.55: the strike),
+      // holds a moment, and comes back; the dip is aimed at the bitten part's height
+      g.t += dt; const u = g.t / G.T, hs = this.hs, dip = g.dip ?? 0.2;
+      if (u < 0.35) { const k = smooth(u / 0.35); this.headPush = -0.12 * hs * k; this.gorePitch = 0.2 * k; }
+      else if (u < 0.55) { const k = smooth((u - 0.35) / 0.2); this.headPush = -0.12 * hs + (G.reach + 0.12) * hs * k; this.gorePitch = 0.2 - (0.2 + dip) * k; }
+      else if (u < 0.7) { this.headPush = G.reach * hs; this.gorePitch = -dip; }
+      else { const k = smooth((u - 0.7) / 0.3); this.headPush = G.reach * hs * (1 - k); this.gorePitch = -dip * (1 - k); }
+      this.goreActive = u > 0.38 && u < 0.72;
+      if (u >= 1) { this.gore = null; this.goreActive = false; }
+      return;
+    }
     g.t += dt; const u = g.t / G.T;
     // dip (0-0.3), toss up (0.3-0.55: the strike), settle
     this.gorePitch = u < 0.3 ? -0.35 * smooth(u / 0.3) : u < 0.55 ? -0.35 + (G.lift + 0.35) * smooth((u - 0.3) / 0.25) : G.lift * (1 - smooth((u - 0.55) / 0.45));
@@ -5840,7 +5935,91 @@ class BeastBrain {
   }
 }
 
-__M.CREATURES = CREATURES; __M.CREATURE_KEYS = CREATURE_KEYS; __M.creatureTissue = creatureTissue; __M.shellArmor = shellArmor; __M.Mount = Mount; __M.makeCreature = makeCreature; __M.BeastBrain = BeastBrain;
+// v0.13 a pack hunter's mind (raptors). Circle: run round the prey at a ring out of his reach, toward his side or back
+// (each raptor takes its own side; packmates share a prey). Dart: when the wait is over, or he looks away, or he is
+// down, rush straight in and bite (Mount gore 'bite', aimed at his neck, arm or leg, or at whatever lies on the ground).
+// Out: run on past or away a few metres, then circle again. A raptor only ever moves along its heading (it turns fast).
+class PackBrain {
+  constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'circle'; this.t = 0; this.biteCool = 0.5; this.target = null; this.side = rng() < 0.5 ? 1 : -1; this.wait = 1.5; this.darts = 0; this.bites = 0; }
+  think(dt) {
+    const f = this.f, pp = f.puppet, A = f.arena, H = f.creature.hunt, hs = f.body.hs ?? 1, rng = this.rng;
+    this.t += dt; this.biteCool -= dt;
+    if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'circle'; return; }
+    const me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out);
+    const walk = 1.1 * f.creature.speed;
+    if (!foes.length) { pp.wantV = v3(); return; }
+    const pos = (o) => vflat(o.body.parts.pelvis.pos);
+    // the prey: near, down, alone, already hunted by the pack (a pack works one man at a time)
+    const mates = A.fighters.filter((o) => o !== f && o.team === f.team && !o.out && o.brain instanceof PackBrain);
+    const score = (o) => {
+      const D = vlen(vsub(pos(o), me));
+      const guards = foes.filter((x) => x !== o && !x.down && vlen(vsub(pos(x), pos(o))) < 2.5).length;
+      const pack = mates.filter((m) => m.brain.target === o).length;
+      return D + (o.down ? -3 : 0) + guards * 1.5 - pack * 2.0 + (o === this.target ? -1.5 : 0) + (o.creature ? 4 : 0);
+    };
+    if (!this.target || this.target.out || (this.state === 'circle' && this.t > 3)) { const nt = foes.reduce((a, b) => (score(a) < score(b) ? a : b)); if (nt !== this.target) { this.target = nt; this.side = rng() < 0.5 ? 1 : -1; } if (this.state === 'circle') this.t = 0; }
+    const tg = this.target, tp = pos(tg), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd;
+    const tyaw = tg.puppet ? tg.puppet.root.yaw : 0, tf = v3(Math.sin(tyaw), 0, Math.cos(tyaw));
+    const facing = vdot(tf, vscale(dir, -1)); // 1: he faces me
+    const head = f.body.parts.head, hp = vflat(head.pos);
+    // a bite: the head near a part of any foe (the prey first), in front of the jaws
+    if (this.biteCool <= 0 && !f.mount.gore) {
+      let best = null;
+      for (const o of [tg, ...foes]) {
+        const parts = o.down ? ['head', 'chest', 'abdomen', 'thighL', 'thighR', 'upperArmL', 'upperArmR'] : ['head', 'chest', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR'];
+        for (const k of parts) {
+          const b = o.body.parts[k]; if (!b || b.hidden) continue;
+          const d = vsub(vflat(b.pos), hp), L = vlen(d);
+          if (L < H.bite.d * hs && vdot(d, fwd) > 0.35 * L) { const sc = L - (o === tg ? 0.3 : 0); if (!best || sc < best.sc) best = { o, k, b, sc }; }
+        }
+        if (best && best.o === tg) break;
+      }
+      if (best) {
+        const dip = clamp(Math.atan2(head.pos.y - best.b.pos.y, Math.max(0.25, (H.bite.reach + 0.3) * hs)), -0.3, 1.25);
+        f.mount.gore = { t: 0, foe: best.o, dip }; this.biteCool = H.bite.cool + rng() * 0.4; this.bites++;
+        f.events.push({ t: f.world.time, type: 'attempt', who: f.name, text: `${f.name} snaps at ${best.o.name}'s ${PART_NAMES[best.k] || best.k}.`, cls: 'sys', attack: 'bite' });
+      }
+    }
+    if (this.state === 'circle') {
+      // a point on the ring round him, on my side of him, drifting toward his flank and back
+      const away = vlen(to) > 1e-3 ? vscale(dir, -1) : vscale(fwd, -1);
+      const ang = this.side * 0.9;
+      const c = Math.cos(ang), sn = Math.sin(ang);
+      let rd = v3(away.x * c - away.z * sn, 0, away.x * sn + away.z * c);
+      // (don't stand in front of him if I can help it: slide the spot round toward his back)
+      if (vdot(rd, tf) > 0.3) rd = vnorm(vadd(rd, vscale(tf, -0.6)));
+      const spot = vadd(tp, vscale(rd, H.ring * hs)), toS = vsub(spot, me), dS = vlen(toS);
+      const want = dS > 0.4 ? Math.atan2(toS.x, toS.z) : Math.atan2(dir.x, dir.z);
+      pp.wantYaw = want;
+      const al = Math.cos(wrapAngle(want - yaw));
+      pp.wantV = vscale(fwd, (dS > 0.4 ? Math.min(walk, 0.6 + dS) : 0.2) * (al > 0.5 ? 1 : 0.4));
+      const ready = this.t > this.wait || tg.down || facing < -0.1 || (tg.puppet && tg.puppet.move && facing < 0.5);
+      if (ready && D < (H.ring + 1.6) * hs && D > 1.0 * hs) {
+        this.state = 'dart'; this.t = 0; this.darts++; this.wait = H.wait[0] + rng() * (H.wait[1] - H.wait[0]);
+      }
+      return;
+    }
+    if (this.state === 'dart') {
+      pp.wantYaw = Math.atan2(dir.x, dir.z);
+      pp.rushT = 0.2;
+      const al = vdot(dir, fwd);
+      pp.wantV = vscale(fwd, walk * f.creature.rush * (al > 0.8 ? 1 : 0.5));
+      // close enough: stop pushing in (the bite does the rest), then out
+      // (the last strides are checked: it comes in to bite, not to ram)
+      if (D < 1.9 * hs) pp.wantV = vscale(fwd, walk * (D < 0.9 * hs + (tg.down ? 0.3 : 0) ? 0.25 : 0.8));
+      if (this.t > H.dartT || (f.mount.gore && f.mount.gore.t > 0.3) || f.puppet.stagger > 0) { this.state = 'out'; this.t = 0; this.outYaw = Math.atan2(dir.x, dir.z) + this.side * (1.9 + rng() * 0.6); }
+      return;
+    }
+    // out: turn away to one side and run clear, then circle again
+    pp.wantYaw = this.outYaw;
+    const al = Math.cos(wrapAngle(this.outYaw - yaw));
+    pp.wantV = vscale(fwd, walk * (al > 0.6 ? 1.6 : 0.7));
+    if (this.t > H.runT || D > (H.ring + H.run) * hs) { this.state = 'circle'; this.t = 0; this.side = -this.side * (rng() < 0.7 ? 1 : -1); }
+  }
+}
+
+__M.CREATURES = CREATURES; __M.CREATURE_KEYS = CREATURE_KEYS; __M.creatureTissue = creatureTissue; __M.shellArmor = shellArmor; __M.Mount = Mount; __M.makeCreature = makeCreature; __M.BeastBrain = BeastBrain; __M.PackBrain = PackBrain;
 }
 
 // ===== v6/special.js =====
@@ -5946,6 +6125,10 @@ const OBST = {
   // a mantlet: a big wooden board on a frame, propped up (1.9 m wide, 1.75 m tall). Carried by three men behind it
   mantlet: { name: 'mantlet', he: [0.95, 0.875, 0.07], mat: 'wood', mass: 70, sight: true, color: '#9a7646',
     carry: { bearers: 3, handles: [[-0.6, 0.0, -0.15], [0.0, 0.0, -0.15], [0.6, 0.0, -0.15]] } },
+  // v0.13 a great mantlet: a wall of planks 3 m wide and 1.9 m tall on a frame, carried by four men at its back, with
+  // room for a few more in its shadow
+  greatMantlet: { name: 'great mantlet', he: [1.5, 0.95, 0.08], mat: 'wood', mass: 120, sight: true, color: '#94703f',
+    carry: { bearers: 4, handles: [[-1.05, 0.0, -0.15], [-0.35, 0.0, -0.15], [0.35, 0.0, -0.15], [1.05, 0.0, -0.15]] } },
 };
 const OB = { bodyR: 0.32, pad: 0.45, look: 2.6, sightH: 1.45 };
 if (typeof process !== 'undefined' && process.env && process.env.OB) Object.assign(OB, JSON.parse(process.env.OB));
@@ -5959,9 +6142,11 @@ function addObstacle(arena, kind, x, z, yaw = 0) {
 
 // battlefield layouts. Placed in the gap between the lines (two sides face each other along z) or round the middle
 // (3-4 sides): rows of cover in no man's land, so each side has to come round or over them
-const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', rocks: 'rocks and crates' };
+const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', carried: 'carried mantlets', rocks: 'rocks and crates' };
 function layTerrain(arena, kind, opts = {}) {
   if (!kind || kind === 'open') return;
+  // v0.13 every side with men enough carries a mantlet into the fight (the men nearest the middle of its line)
+  if (kind === 'carried') { const teams = [...new Set(arena.fighters.map((f) => f.team))]; for (const t of teams) makeCrew(arena, t, 7); return; }
   const K = opts.sides ?? 2, gap = opts.gap ?? 8, wide = Math.max(4, (opts.width ?? 8) / 2), rng = arena.rng;
   const add = (k, x, z, yaw = 0) => addObstacle(arena, k, x, z, yaw);
   if (K <= 2) {
@@ -5985,10 +6170,10 @@ function layTerrain(arena, kind, opts = {}) {
 }
 
 // keep a ground point (the root) out of every box, the body's radius away; returns the push (to cancel velocity into it)
-function pushOut(p, r, obstacles) {
+function pushOut(p, r, obstacles, f = null) {
   let q = p, pushed = null;
   for (const o of obstacles) {
-    if (o.carried) continue;
+    if (o.carried && (!f || f.crew === o.carried)) continue; // (v0.13 a carried board: its own crew walk at it; others are kept out)
     const l = o.local(q), h = o.he, ex = Math.abs(l.x) - h.x - r, ez = Math.abs(l.z) - h.z - r;
     if (ex >= 0 || ez >= 0) continue;
     // corners: round them (a circle against the box's footprint)
@@ -6021,20 +6206,20 @@ function lobClear(arena, a, b, th) {
   return true;
 }
 // a flat shot (crossbow, close bow shot): is the line clear of every box? (cover of any height stops a bolt)
-function shotClear(arena, a, b) {
+function shotClear(arena, a, b, ignore = null) {
   const obs = arena.world.obstacles; if (!obs.length) return true;
-  for (const o of obs) { const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
+  for (const o of obs) { if (o === ignore) continue; const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
 }
 
 // wall following: if walking `want` (m/s, ground) from p runs into a box within OB.look m, slide along its face
 // toward the side that keeps closest to the wanted direction
-function steerAround(arena, p, want, mem = null) {
+function steerAround(arena, p, want, mem = null, f = null) {
   const obs = arena.world.obstacles, sp = vlen(want); if (!obs.length || sp < 0.05) return want;
   const dir = vscale(want, 1 / sp), end = vadd(p, vscale(dir, OB.look));
   let best = null, bt = 2;
   for (const o of obs) {
-    if (o.carried) continue;
+    if (o.carried && (!f || f.crew === o.carried)) continue;
     const t = o.ray(v3(p.x, 0.3, p.z), v3(end.x, 0.3, end.z), OB.pad + OB.bodyR - 0.1);
     if (t != null && t < bt) { bt = t; best = o; }
   }
@@ -6060,7 +6245,119 @@ function steerAround(arena, p, want, mem = null) {
   return vscale(out, sp / L);
 }
 
-__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround;
+// ---------------------------------------------------------------- v0.13 the carried mantlet (a pavise wall)
+// Nick: "a group of characters carry a big obstacle and use it as protection against crossbow fire". A crew: bearers
+// (3, at the handles on its back face) walk it toward the enemy at a slow, steady pace, and followers walk in its
+// shadow behind them. The board is the same Obstacle, moved kinematically: it still stops bolts and arrows (they stay
+// stuck in it as it moves), blocks sight and shoves men in its way (gently: contactF). It waits for a bearer who has
+// fallen behind; it is thrown down when the enemy is close (or too few bearers are left standing), and then the crew
+// fight as anyone else, the board left standing as cover.
+const CARRY = { v: 0.8, turn: 0.5, back: 0.5, lift: 0.08, setD: 2.6, lagSlow: 0.3, lagStop: 0.9, followBack: 0.8, followGap: 0.66, formT: 7, formD: 0.6, pushF: 1500 };
+// bearers' guard while carrying: the off hand forward on the board's handle, the weapon held upright by the side
+const CARRY_GUARD = { h: [-0.2, 1.02, 0.18], b: [0.05, 0.98, 0.15], l: [0.18, 1.12, 0.38], tw: 0.0, ln: 0.04, pole: [-0.7, -1, -0.3] };
+class MantletCrew {
+  constructor(arena, o, bearers, followers = []) {
+    this.A = arena; this.o = o; this.bearers = bearers; this.followers = followers; this.state = 'form'; this.t = 0;
+    this.yaw = o.yaw; this.v = 0;
+    o.carried = this; o.contactF = CARRY.pushF;
+    o.crewGroups = new Set([...bearers, ...followers].flatMap((f) => [f.body.parts.pelvis.group, ...(f.weapon ? f.weapon.bodies.map((b) => b.group) : []), ...(f.shield ? [f.shield.body.group] : [])]));
+    for (const f of bearers) { f.crew = this; f.puppet.carryGuard = CARRY_GUARD; }
+    for (const f of followers) f.crew = this;
+    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift, o.pos.z), o.yaw);
+  }
+  // a crew member's spot (ground point) behind the board
+  slot(f) {
+    const o = this.o, hs = f.body.hs ?? 1, i = this.bearers.indexOf(f);
+    if (i >= 0) { const hx = o.def.carry.handles[i % o.def.carry.handles.length][0]; return o.world(v3(hx, -o.pos.y, -(o.he.z + CARRY.back * hs))); }
+    const per = Math.max(2, o.def.carry.bearers - 1), j = this.followers.indexOf(f), n = Math.max(1, this.followers.length), row = Math.floor(j / per), k = j % per, m = Math.min(per, n - row * per);
+    const x = (k - (m - 1) / 2) * CARRY.followGap;
+    return o.world(v3(x, -o.pos.y, -(o.he.z + CARRY.back + CARRY.followBack * (row + 1))));
+  }
+  standing() { return this.bearers.filter((f) => !f.out && !f.down); }
+  update(dt) {
+    const o = this.o, A = this.A; this.t += dt;
+    // forming up: everyone to his spot first (or a few seconds at most)
+    if (this.state === 'form') {
+      const all = [...this.bearers, ...this.followers].filter((f) => !f.out && !f.down);
+      if (this.t > CARRY.formT || all.every((f) => vlen(vsub(vflat(f.puppet.root.p), this.slot(f))) < CARRY.formD)) { this.state = 'carry'; this.A.emit({ type: 'mantlet', who: this.bearers[0].name, text: `${this.bearers[0].name}'s crew lift the ${o.def.name} and advance behind it.`, cls: 'sys' }); }
+      return;
+    }
+    if (this.state !== 'carry') return;
+    const up = this.standing();
+    if (up.length < 2) return this.setDown(up.length ? 'dropped' : 'lost');
+    const foes = A.foesOf(up[0]).filter((x) => !x.out);
+    if (!foes.length) return this.setDown('done');
+    const fwd = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), front = vadd(vflat(o.pos), vscale(fwd, o.he.z));
+    // the nearest foe (to the board's front)
+    let near = null, dN = 1e9;
+    for (const x of foes) { const d = vlen(vsub(vflat(x.body.parts.pelvis.pos), front)); if (d < dN) { dN = d; near = x; } }
+    if (dN < CARRY.setD) return this.setDown('reached', near);
+    // head for the nearest standing shooter if any (that is what the board is for), else the nearest foe
+    const shooters = foes.filter((x) => x.puppet.xbow && !x.down);
+    const goal = (shooters.length ? shooters : foes).reduce((a, b) => (vlen(vsub(vflat(a.body.parts.pelvis.pos), front)) < vlen(vsub(vflat(b.body.parts.pelvis.pos), front)) ? a : b));
+    const to = vsub(vflat(goal.body.parts.pelvis.pos), vflat(o.pos)), want = Math.atan2(to.x, to.z);
+    const dy = wrapA(want - this.yaw);
+    this.yaw = wrapA(this.yaw + clamp(dy, -CARRY.turn * dt, CARRY.turn * dt));
+    // wait for the slowest bearer (a man who fell or was shoved off his handle)
+    const lag = Math.max(...up.map((f) => vlen(vsub(vflat(f.puppet.root.p), this.slot(f)))));
+    const k = clamp(1 - (lag - CARRY.lagSlow) / (CARRY.lagStop - CARRY.lagSlow), 0, 1) * (Math.abs(dy) < 0.5 ? 1 : 0.35);
+    this.v += (CARRY.v * k - this.v) * Math.min(1, dt * 2);
+    const nf = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const p = vadd(o.pos, vscale(nf, this.v * dt));
+    o.vel = vscale(nf, this.v); o.angVel = v3(0, clamp(dy, -CARRY.turn, CARRY.turn), 0);
+    o.setPose(v3(p.x, o.he.y + CARRY.lift, p.z), this.yaw);
+  }
+  // the board goes down where it is (left standing as cover); the crew are free
+  setDown(why, foe) {
+    const o = this.o; this.state = 'set';
+    o.carried = null; o.crewGroups = null; o.vel = v3(); o.angVel = v3();
+    o.setPose(v3(o.pos.x, o.he.y, o.pos.z), this.yaw);
+    for (const f of [...this.bearers, ...this.followers]) { f.crew = null; f.puppet.carryGuard = null; if (f.brain) f.brain.t = 0; }
+    const who = this.bearers[0];
+    if (why === 'reached' || why === 'dropped') this.A.emit({ type: 'mantlet', who: who.name, text: why === 'reached' ? `${who.name}'s crew throw down their mantlet before ${foe.name} and charge!` : `${who.name}'s crew drop their mantlet: too few are left to carry it.`, cls: 'warn' });
+  }
+  // the brain of a crew member while it is carried: hold his spot, face the way it goes (true: nothing else to decide)
+  drive(f) {
+    if ((this.state !== 'carry' && this.state !== 'form') || f.down || f.out) return false;
+    const pp = f.puppet, me = vflat(f.body.parts.pelvis.pos), s = this.slot(f), d = vsub(s, me), D = vlen(d);
+    // (far from his spot: walk there facing it, a man sidesteps slowly; close: face the way the board goes)
+    pp.wantYaw = D > 0.7 ? Math.atan2(d.x, d.z) : this.yaw;
+    const carryV = vscale(v3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), this.v);
+    const fix = D > 0.03 ? vscale(d, Math.min(1.6, D * 3) / D) : v3();
+    pp.wantV = vadd(carryV, fix);
+    if (this.bearers.includes(f)) pp.carryGuard = CARRY_GUARD;
+    return true;
+  }
+}
+const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+// a crew with its board: the side's men nearest the middle of its line carry it (3) and the rest of `n` walk behind
+function makeCrew(arena, team, n = 99) {
+  const men = arena.fighters.filter((f) => f.team === team && !f.creature && !(f.puppet && f.puppet.xbow) && !f.reserve);
+  const foes = arena.fighters.filter((f) => f.team !== team);
+  if (men.length < 3 || !foes.length) return null;
+  const c = (fs) => vscale(fs.reduce((a, f) => vadd(a, vflat(f.body.parts.pelvis.pos)), v3()), 1 / fs.length);
+  const mine = c(men), theirs = c(foes), dir = vsub(theirs, mine), D = vlen(dir), u = vscale(dir, 1 / D);
+  const yaw = Math.atan2(u.x, u.z), at = vadd(mine, vscale(u, 1.1));
+  const kind = men.length >= 6 ? 'greatMantlet' : 'mantlet', nb = OBST[kind].carry.bearers;
+  const o = addObstacle(arena, kind, at.x, at.z, yaw);
+  const byD = men.slice().sort((a, b) => vlen(vsub(vflat(a.body.parts.pelvis.pos), at)) - vlen(vsub(vflat(b.body.parts.pelvis.pos), at)));
+  const bearers = byD.slice(0, nb).sort((a, b) => vdot(vsub(vflat(a.body.parts.pelvis.pos), at), v3(u.z, 0, -u.x)) - vdot(vsub(vflat(b.body.parts.pelvis.pos), at), v3(u.z, 0, -u.x)));
+  const crew = new MantletCrew(arena, o, bearers, byD.slice(nb, nb + Math.max(0, n - nb)));
+  (arena.crews ??= []).push(crew);
+  // (at the start the crew stand formed up behind it: everyone shifted to his spot, body, weapon, feet and all)
+  if (arena.time === 0) for (const f of [...crew.bearers, ...crew.followers]) {
+    const d = vsub(crew.slot(f), vflat(f.body.parts.pelvis.pos)), pp = f.puppet;
+    const mv = (b) => { b.pos = vadd(b.pos, d); b.updateDerived && b.updateDerived(); };
+    for (const b of Object.values(f.body.parts)) mv(b);
+    if (f.weapon) for (const b of f.weapon.bodies) mv(b);
+    if (f.shield) mv(f.shield.body);
+    if (pp) { pp.root.p = vadd(pp.root.p, d); pp.root.yaw = yaw; pp.wantYaw = yaw; for (const s of ['L', 'R']) if (pp.feet && pp.feet[s]) pp.feet[s].p = vadd(pp.feet[s].p, d); if (pp.rigPelvis) pp.rigPelvis = vadd(pp.rigPelvis, d); }
+  }
+  return crew;
+}
+
+__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround; __M.CARRY = CARRY; __M.CARRY_GUARD = CARRY_GUARD; __M.MantletCrew = MantletCrew; __M.makeCrew = makeCrew;
 }
 
 // ===== v6/moves.js =====
@@ -6686,10 +6983,11 @@ class Brain6 {
     this.decide();
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
     const f = this.f, pp = f.puppet;
-    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+    if (f.world.obstacles.length && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {}, f);
   }
   decide() {
     const f = this.f;
+    if (f.crew && f.crew.drive(f)) return; // v0.13 carrying a mantlet (or walking behind one): obstacles.js MantletCrew
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
@@ -6698,8 +6996,59 @@ class Brain6 {
     this.group();
     const v0 = f.puppet.wantV;
     if (this.shoot()) return;
+    if (this.lanceCharge()) return;
     this.fence();
     if (!f.down && !f.out && f.opponent) this.steer(v0);
+  }
+  // ---------------------------------------------------------------- v0.13 a mounted lance: the ride-past charge
+  // A centaur with a lance doesn't fence (men get inside the point). It rides away to room, wheels, lines up on a man,
+  // charges with the point down and thrusts as it arrives (its speed is in the blow), rides on past his side, and
+  // wheels round for the next pass. A man already down is left to the others.
+  lanceCharge() {
+    const f = this.f, pp = f.puppet, cr = f.creature, A = f.arena;
+    if (!cr || cr.beast || !f.weapon || f.weapon.dropped || f.weapon.kind !== 'lance' || f.down || f.out) { this.lc = null; return false; }
+    const now = A.time, me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out && !o.down);
+    if (!foes.length) { this.lc = null; return false; }
+    const L = (this.lc ??= { state: 'wheel', t0: now, target: null, passes: 0, hits: 0 });
+    const runV = G6.farV * cr.speed * cr.rush, hs = f.body.hs ?? 1;
+    const pos = (o) => vflat(o.body.parts.pelvis.pos);
+    const pick = () => foes.reduce((a, b) => { const sc = (o) => { const d = vsub(pos(o), me), D = vlen(d); return Math.abs(D - 8) + 4 * (1 - vdot(d, fwd) / Math.max(D, 1e-3)); }; return sc(a) < sc(b) ? a : b; });
+    if (!L.target || L.target.out || L.target.down) { L.target = pick(); if (L.state === 'charge') { L.state = 'past'; L.t0 = now; } }
+    const tg = L.target, tp = pos(tg), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd;
+    f.opponent = tg;
+    const go = (wantYaw, k, rush) => { pp.wantYaw = wantYaw; pp.wantV = vscale(fwd, k); if (rush) pp.rushT = Math.max(pp.rushT ?? 0, 0.1); };
+    if (L.state === 'wheel') {
+      // ride out to room (6.5-11 m), then turn in toward him; charge once lined up
+      if (D < 6.5 * hs) { const away = Math.atan2(-dir.x, -dir.z) + (L.side ?? 0.5); go(away, runV * 0.9, true); }
+      else go(Math.atan2(dir.x, dir.z), vdot(dir, fwd) > 0.7 ? runV * 0.55 : G6.farV * cr.speed * 0.8, false);
+      if (D > 5.5 * hs && D < 16 * hs && vdot(dir, fwd) > 0.9) {
+        // the ride line passes beside him (the lance side), not through him
+        L.state = 'charge'; L.t0 = now; L.thrust = false; L.passes++; L.side = (this.rng() < 0.5 ? 1 : -1) * 0.5;
+        f.events.push({ t: now, type: 'charge', who: f.name, text: `${f.name} lowers his lance and charges at ${tg.name}!`, cls: 'warn' });
+      }
+      if (now - L.t0 > 9) { L.target = pick(); L.t0 = now; }
+      return true;
+    }
+    if (L.state === 'charge') {
+      // aim at a point just to his right (the lance is couched on my right side: the point meets him, the body passes)
+      const side = v3(dir.z, 0, -dir.x), aimP = vsub(tp, vscale(side, 0.55 * hs));
+      const ta = vsub(aimP, me), along = vdot(to, fwd);
+      // (committed once the point is going in or he is close: ride straight on, don't home round him)
+      if (L.thrust || along < 1.6 * hs) L.lock ??= yaw; else L.lock = null;
+      go(L.lock ?? Math.atan2(ta.x, ta.z), runV, true);
+      const set = movesFor(f), th = set && set.thrust, v = Math.max(0.5, vdot(pp.root.v, fwd));
+      // thrust so the point arrives with me: the strike lands ~0.32 s in, I close at v
+      if (!L.thrust && th && along < th.reach + v * 0.32 && along > 0.6 && pp.canAct()) {
+        if (pp.startMove('thrust', this.rng() < 0.7 ? 'chest' : 'belly')) { L.thrust = true; pp.move.charge = true; this.attacks++; }
+      }
+      if (along < -0.5 || now - L.t0 > 5) { L.state = 'past'; L.t0 = now; L.lock = null; }
+      return true;
+    }
+    // past: ride straight on a few metres, then wheel round for another pass (maybe at another man)
+    go(yaw, runV * 0.8, true);
+    if (now - L.t0 > 0.9 || D > 5 * hs) { L.state = 'wheel'; L.t0 = now; L.side = (this.rng() < 0.5 ? 1 : -1) * 0.6; if (this.rng() < 0.4) L.target = null; }
+    return true;
   }
   // ---------------------------------------------------------------- v0.9c crossbows
   foes() { const f = this.f; return f.arena && f.team != null ? f.arena.foesOf(f) : [f.opponent].filter((o) => o && !o.out); }
@@ -6733,7 +7082,9 @@ class Brain6 {
   clearShot(o, d) {
     const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
     // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
-    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    // (v0.13 a shot at a carried mantlet: the man behind it can't be seen, the bolt goes into the board)
+    const board = this.atBoard === o && o.crew && o.crew.state === 'carry' ? o.crew.o : null;
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, board);
     if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
     const tp = vflat(o.body.parts.pelvis.pos);
     for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
@@ -6774,6 +7125,12 @@ class Brain6 {
     }
     if (best && pp.canAct() && pp.startAim(best.o)) { face(best); pp.wantV = v3(); x.lastTarget = best.o; this.shooting = true; return true; }
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
+    // v0.13 nothing in sight but a mantlet coming on: shoot into it (a bolt through the planks may still find a man;
+    // mostly it sticks, and the crew hear it)
+    if (!f.weapon.def.ranged.arc) {
+      const bi = info.filter((i) => i.o.crew && i.o.crew.state === 'carry' && i.d >= XB.minD && i.d <= maxD).sort((a, b) => a.d - b.d)[0];
+      if (bi) { this.atBoard = bi.o; if (this.clearShot(bi.o, bi.d) && pp.canAct() && pp.startAim(bi.o)) { face(bi); pp.wantV = v3(); x.lastTarget = bi.o; this.shooting = true; this.boardShots = (this.boardShots ?? 0) + 1; return true; } this.atBoard = null; }
+    }
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
     if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
@@ -7254,7 +7611,7 @@ class Puppet {
     if (G.on) Object.assign(st, { stagger: G.stagger[k], width: G.width[k], depth: G.depth[k], rearToe: G.rearToe, rearWeight: G.rearWeight });
     st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st;
   }
-  guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
+  guard() { if (this.carryGuard) return this.carryGuard; return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
   toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
@@ -7845,7 +8202,7 @@ class Puppet {
     const obs = f.world.obstacles;
     // (v0.12 a creature: its rear is kept out of boxes too)
     if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
-    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
+    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs, f); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
@@ -8344,7 +8701,7 @@ const { buildBody } = __M;
 const { Arena, ROSTER, FallDmg, Bind } = __M;
 const { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } = __M;
 const { makeHealth, MATERIALS } = __M;
-const { resolveHit } = __M;
+const { resolveHit, FEATURES } = __M;
 const { refreshInjury, updateInjury, legsCanStand, Injury } = __M;
 const { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } = __M;
 const { Puppet, P6 } = __M;
@@ -8354,8 +8711,8 @@ const { makeShield, wearShield, SH } = __M;
 const { Bolts, XB } = __M;
 const { RACES, raceStats, RACE_MIX } = __M;
 const { preHit, postHit, clashK, gearFor, giveGear } = __M;
-const { layTerrain } = __M;
-const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain } = __M;
+const { layTerrain, makeCrew } = __M;
+const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } = __M;
 const { TISSUE, ARMOR_SETS } = __M;
 
 const DT6 = 1 / 240;
@@ -8398,6 +8755,8 @@ const KITS = {
   'spider+greatsword': { ...K_SWORD, weapon: 'greatsword', creature: 'spider' },
   // v0.12b a charging rhinoceros (no rider, no weapon: its horn and its weight)
   rhino: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'rhino' },
+  triceratops: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'triceratops' },
+  raptor: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'raptor' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 const LINE_KITS = {
@@ -8472,7 +8831,7 @@ class Fighter6 {
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
-    if (opts.rng) this.brain = this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
+    if (opts.rng) this.brain = this.creature && this.creature.hunt ? new PackBrain(this, opts.rng) : this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
     this.cannotStand = this.mount ? () => this.mount.cannotStand() : () => !legsCanStand(this);
   }
 }
@@ -8648,7 +9007,11 @@ class Arena6 {
       move: act ? act.name : null, phase: act ? act.phase : null, moveId: act ? act.id : null,
       text: `${fa.name} hits ${fb.name} in the ${PART_NAMES[B.userData.part]}: ${speed.toFixed(1)} m/s.` });
     if (weaponHit && act && act.phase === 'active') act.landed = true;
-    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir });
+    // v0.13 a couched lance on a charging centaur: the body's weight is behind the point (braced arm, the horse's chest)
+    const couched = A.userData.weapon && fa.puppet.move && fa.puppet.move.charge && fa.creature ? LANCE_CHARGE.mass : 0;
+    const riding = A.userData.weapon && fa.brain && fa.brain.lc && fa.brain.lc.state !== 'wheel' && vlen(fa.puppet.root.v) > 2.2;
+    if (couched || riding) for (const b of fa.weapon.bodies) b.passT = this.time + 0.5;
+    this.pending.set(key, { t0: this.time, attacker: fa, victim: fb, striker: A, struck: B, feature, speed, slide: c.vt0, point: c.point, impulse, dir, couched });
   }
   // v0.9a a contact with a shield. Weapon on shield: a block (the blow stops and rebounds, the shield man's arm and
   // footing take what the board passes on, the board wears). Shield on body while bashing: a blow (a shove with the
@@ -8757,7 +9120,8 @@ class Arena6 {
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const sk = preHit(h); // v0.11 special gear
-      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {}), energyK: sk.eK });
+      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : h.couched ? { strikerMass: h.attacker.weapon.bodies.reduce((m, b) => m + b.mass, 0) + 1.5 + h.couched } : {}), energyK: sk.eK });
+      if (h.couched && r && h.attacker.brain && h.attacker.brain.lc) h.attacker.brain.lc.hits++;
       if (h.bolt) this.bolts.boltSettled(h, r);
       // v0.12 venom: a sting that got through the skin poisons (injury.js: weakness, then paralysis)
       if (h.feature === 'sting' && r && r.effects.some((e) => !e.layer.armor)) { const vd = h.attacker.creature?.tail?.strike?.venom ?? 0.4; h.victim.venom = Math.min(2, (h.victim.venom ?? 0) + vd); if (!h.victim.venomLogged) { h.victim.venomLogged = true; this.emit({ type: 'injury', who: h.victim.name, text: `Venom burns in ${h.victim.name}'s veins!`, cls: 'bad' }); } }
@@ -8800,7 +9164,7 @@ class Arena6 {
       // dazed past dazeJ, out past koJ
       if (r && CONCUSS.on && h.struck.userData.part === 'head' && !h.ground && r.energy > CONCUSS.minJ) {
         const v = h.victim, helm = (v.health.parts.head?.layers || []).some((l) => l.armor && MATERIALS[l.mat]?.rigid);
-        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1); // (v0.12b a rhino's 40 kg skull hardly rings)
+        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1) * (FEATURES[h.feature]?.concuss ?? 1); // (v0.13 jaws closing on a helmet don't ring it like a mace) (v0.12b a rhino's 40 kg skull hardly rings)
         if (!v.injury) refreshInjury(v);
         if (v.concussJ > CONCUSS.dazeJ && !v.injury.dazed) { v.injury.dazed = true; v.injury.daze = 1.5; }
         if (v.concussJ > CONCUSS.koJ && !v.injury.knockout) { v.injury.knockout = true; this.emit({ type: 'concussion', who: v.name, J: v.concussJ, hidden: true }); }
@@ -8843,6 +9207,7 @@ class Arena6 {
     if (this.onStep) this.onStep();
     this.reserves();
     this.lod();
+    if (this.crews) for (const c of this.crews) c.update(this.dt); // v0.13 carried mantlets
     this.separate();
     for (const f of this.fighters) {
       if (f.frozen) continue;
@@ -8967,6 +9332,7 @@ function tagBleeds(f) {
   for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
+const LANCE_CHARGE = { mass: 25 }; // kg behind a couched lance's point in a charge (v0.13)
 const LINE_MIXES = { beasts: 'mixed creatures', mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
 function customArena(seed, sides, ranks = null, terrain = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
@@ -9009,7 +9375,19 @@ const SCENARIOS6 = {
   // v0.12b a charging rhinoceros
   rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
   rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  // v0.13 a carried mantlet: 7 men (3 carry it, 4 behind) walk up on 4 crossbowmen with 2 swordsmen
+  pavise: (seed) => { const A = new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }); makeCrew(A, 0); return A; },
+  pavises: (seed) => customArena(seed, [{ n: 10, kit: 'mixedX' }, { n: 10, kit: 'mixedX' }], null, 'carried'),
+  paviseOpen: (seed) => new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }),
+  // v0.13 dinosaurs
+  triceratops: (seed) => new Arena6(seed, { teams: [1, 8], gap: 16, sideKits: [['triceratops'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  raptors: (seed) => new Arena6(seed, { teams: [5, 6], gap: 12, sideKits: [['raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+buckler', 'crossbow']] }),
+  raptor3: (seed) => new Arena6(seed, { teams: [3, 3], gap: 12, sideKits: [['raptor'], ['sword+round', 'mace', 'sword']] }),
+  dinos: (seed) => new Arena6(seed, { teams: [5, 10], gap: 15, sideKits: [['triceratops', 'raptor', 'raptor', 'raptor', 'raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow', 'bow', 'sword+buckler']] }),
+  raptorWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['raptor'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.5) : A.time > 4 && A.time < 6 ? v3(0, 0, 5) : v3(); }; return A; },
+  triWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['triceratops'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 6 ? v3(0, 0, 1.2) : v3(); }; return A; },
   rhinoWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['rhino'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.4) : A.time < 6 ? v3(0, 0, 5) : v3(); f.puppet.rushT = A.time > 4 && A.time < 6 ? 0.1 : 0; }; return A; },
+  lancers: (seed) => new Arena6(seed, { teams: [3, 6], gap: 14, sideKits: [['centaur'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round']] }),
   lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
   stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),
   creatureBlow: (seed, k = 0, mi = 0, dist = 1.4) => {
@@ -9049,7 +9427,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
@@ -9078,7 +9456,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || 'bestiary'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -9258,8 +9636,9 @@ function breakAt() {
 function sheet(times) {
   // render a grid of moments for automated visual checks
   const cols = Math.ceil(Math.sqrt(times.length)), rows = Math.ceil(times.length / cols);
-  canvas.style.width = (cols * 320) + 'px'; canvas.style.height = (rows * 240) + 'px';
-  canvas.width = cols * 320; canvas.height = rows * 240;
+  const [CW, CH] = (params.get('cell') || '320x240').split('x').map(Number); // (v0.13 bigger cells for creature checks)
+  canvas.style.width = (cols * CW) + 'px'; canvas.style.height = (rows * CH) + 'px';
+  canvas.width = cols * CW; canvas.height = rows * CH;
   start(seed);
   let i = 0;
   for (const t of times) {
@@ -9278,7 +9657,7 @@ function sheet(times) {
       const a = Math.atan2(h.x, h.z);
       renderer.cam.yaw = hc === 'side' ? a + Math.PI / 2 : a; renderer.cam.pitch = 0.15;
     }
-    renderer.draw(arena, { x: (i % cols) * 320, y: Math.floor(i / cols) * 240, w: 318, h: 238 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
+    renderer.draw(arena, { x: (i % cols) * CW, y: Math.floor(i / cols) * CH, w: CW - 2, h: CH - 2 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
     i++;
   }
   window.SHEET_DONE = true;
@@ -9378,7 +9757,7 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros' };
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros', triceratops: 'triceratops', raptor: 'raptor pack' };
 const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {

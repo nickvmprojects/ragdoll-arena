@@ -612,3 +612,29 @@ Half of the falls happen with no attack at all, during approach footwork.
   new organ names (an unknown organ name silently fell back to 0.005 and made a 1800 kg beast immortal).
 - Probe first with a log trace of one fight (/tmp-style script printing e.text) before tuning numbers: each of the three rhino
   problems (no horn contact, one-stab brain kill, concussion KO) was obvious in the first 3 s of the log.
+
+### 4z3. v0.13a dinosaur lessons (Dec 11)
+- A natural weapon's energy must be capped by what the weapon really is: a lunging head (5 kg x 2 at 12 m/s, kinematic) made
+  720 J "bites" that fractured skulls through steel. Cap per feature (`maxE`) and give jaws little concussion (`concuss`).
+- Any kinematic part that moves fast and isn't the weapon (the raptor's neck) becomes a club: let it meet only weapons.
+- An animation that only runs inside a guard (`if (def.charge) updateGore`) silently never ends for a new creature kind: the bite
+  state stayed set forever and the raptor never bit again. Trace the brain state over time first (/tmp/trace2-style).
+- Cap the contact force of EVERY animated part, legs included, not just the heavy body: 600 N on legs removed nearly all
+  weapon-vs-leg solver glitches for all creatures.
+
+### 4z4. v0.13b lance charge lessons (Dec 11)
+- A charge must commit: steering at a moving aim point every think made the centaur circle its man at full speed (it never
+  got "past"). Lock the heading once the thrust starts or he is close.
+- Anything rigidly carried by a fast heavy body (a lance on a centaur, the rider's own trunk) jams between it and a man and
+  explodes in the solver. Let the weapon pass on after its strike (`passT`) and cap the trunk's push (`contactF`).
+- Run old scenarios after any physics change, and check suspicious glitch counts against the previous commit
+  (`git checkout <old> -- src`): the 900-glitch fallen-shield case was older than this thread.
+
+### 4z5. v0.13c carried mantlet lessons (Dec 11)
+- Measure the thing the feature is for, against the same scenario without it: "bolt wounds on the advancing side in the first
+  10 s" (0 vs 16) said more than any whole-fight total, which the melee afterwards drowns.
+- A formation that has to assemble in the open loses its point: men facing forward sidestep at 0.35 m/s and took 5 s to form,
+  under fire. Face the spot while far from it, and at t=0 just place the crew in formation.
+- A shooter that holds fire on hidden men makes cover invisible to the viewer. Let it shoot into the board: the cover is seen
+  working (bolts stuck in the planks).
+- Anything pressed between a person and an infinite-mass box (a shield) explodes; let thin held things pass boxes.

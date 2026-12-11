@@ -22,7 +22,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || 'bestiary'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -202,8 +202,9 @@ function breakAt() {
 function sheet(times) {
   // render a grid of moments for automated visual checks
   const cols = Math.ceil(Math.sqrt(times.length)), rows = Math.ceil(times.length / cols);
-  canvas.style.width = (cols * 320) + 'px'; canvas.style.height = (rows * 240) + 'px';
-  canvas.width = cols * 320; canvas.height = rows * 240;
+  const [CW, CH] = (params.get('cell') || '320x240').split('x').map(Number); // (v0.13 bigger cells for creature checks)
+  canvas.style.width = (cols * CW) + 'px'; canvas.style.height = (rows * CH) + 'px';
+  canvas.width = cols * CW; canvas.height = rows * CH;
   start(seed);
   let i = 0;
   for (const t of times) {
@@ -222,7 +223,7 @@ function sheet(times) {
       const a = Math.atan2(h.x, h.z);
       renderer.cam.yaw = hc === 'side' ? a + Math.PI / 2 : a; renderer.cam.pitch = 0.15;
     }
-    renderer.draw(arena, { x: (i % cols) * 320, y: Math.floor(i / cols) * 240, w: 318, h: 238 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
+    renderer.draw(arena, { x: (i % cols) * CW, y: Math.floor(i / cols) * CH, w: CW - 2, h: CH - 2 }, { label: `t=${t.toFixed(2)}s`, debug: renderer.showDebug });
     i++;
   }
   window.SHEET_DONE = true;
@@ -322,7 +323,7 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros' };
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros', triceratops: 'triceratops', raptor: 'raptor pack' };
 const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
