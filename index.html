@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.12a</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.12b</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, charging rhinos that bowl men over, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -45,8 +45,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.12a</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.12b</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -639,7 +639,7 @@ class World {
         if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
         // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
-        if ((A.mountLeg && A.kinematic && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && B.kinematic && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;
@@ -702,6 +702,9 @@ class World {
     c.mn = effMass(n); c.mt1 = effMass(c.t1); c.mt2 = effMass(c.t2);
     const vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     c.vn0 = vdot(vrel, n);      // approach speed before solving (negative = closing)
+    // (v0.12b a body with contactF, a beast's animated head, horn and body, pushes with at most that force: an
+    // infinitely heavy animated part pinning a man's trunk spun it up and blew the solver up)
+    c.cap = Math.min(a.contactF ?? Infinity, b.contactF ?? Infinity) * h; if (c.ln > c.cap) c.ln = c.cap;
     c.vt0 = vlen(vsub(vrel, vscale(n, c.vn0)));
     // speculative: allow closing the gap exactly; if penetrating, push out gently
     const slop = 0.004;
@@ -723,7 +726,7 @@ class World {
     }
     const vn = vdot(vrel, n);
     let d = (c.bias - vn) * c.mn;
-    const old = c.ln; c.ln = Math.max(0, old + d); d = c.ln - old;
+    const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
     if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
   }
 
@@ -3952,7 +3955,7 @@ function makeHealth(armorSet, opts = {}) {
     layers.push({ name: 'muscle', mat: 'muscle', t: t.muscle, state: 'ok' });
     if (t.bone) layers.push({ name: t.bone.name, mat: 'bone', t: t.bone.t, breakJ: t.bone.breakJ, state: 'ok' });
     for (const o of t.organs || []) layers.push({ name: o, mat: 'organ', t: 2.0, state: 'ok', organ: true });
-    parts[part] = { layers, severed: false, limb: !!t.limb };
+    parts[part] = { layers, severed: false, limb: !!t.limb, organR: t.organR ?? null };
   }
   return { parts, wounds: [] };
 }
@@ -3987,7 +3990,7 @@ __M.MATERIALS = MATERIALS; __M.TISSUE = TISSUE; __M.ARMOR_SETS = ARMOR_SETS; __M
 //    Each layer soaks up part of the energy and widens the area for the ones below.
 const { MATERIALS, SEVERITY } = __M;
 const { PART_NAMES } = __M;
-const { v3, vsub, qrot, qconj, vdot } = __M;
+const { v3, vsub, qrot, qconj, vdot, vlen, vscale } = __M;
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
 // v0.7e (Nick: "sword cuts disable faster"): an edge or point counts more of its closing energy (edgeTransfer): a
@@ -4017,6 +4020,8 @@ const FEATURES = {
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
   // v0.12 a giant scorpion's sting (a curved spike of horn behind a heavy tail)
   sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
+  // v0.12b a rhinoceros horn: a blunt spike with two tonnes behind it
+  horn: { sharp: 0.5, area: 3, point: true, verb: 'gores', with: () => 'its horn' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 
@@ -4057,7 +4062,9 @@ function resolveHit(hit, opts = {}) {
   // the organ a strike reaches depends on where it lands (left / right of the part's centre)
   const side = hit.point ? vdot(qrot(qconj(struck.q), vsub(hit.point, struck.pos)), v3(1, 0, 0)) : 0;
   const organs = part.layers.filter((l) => l.organ);
-  const organ = organs.length ? organs[Math.min(organs.length - 1, Math.floor(((side > 0 ? 0.25 : 0.75) + (hit.organJitter ?? 0)) * organs.length))] : null;
+  // (v0.12b a small organ deep in a big part, a beast's brain in its skull: only blows near the part's centre line reach it)
+  const off = part.organR && hit.point ? (() => { const l = qrot(qconj(struck.q), vsub(hit.point, struck.pos)); const a = (struck.shape && struck.shape.axis) || v3(0, 1, 0); return vlen(vsub(l, vscale(a, vdot(l, a)))); })() : 0;
+  const organ = organs.length && !(part.organR && off > part.organR) ? organs[Math.min(organs.length - 1, Math.floor(((side > 0 ? 0.25 : 0.75) + (hit.organJitter ?? 0)) * organs.length))] : null;
 
   for (const layer of part.layers) {
     if (E < 0.05) break;
@@ -4302,7 +4309,7 @@ const Injury = {
     // bleeding, fraction of blood volume per second, by layer and state
     // v0.7e: deep cuts bleed faster (a cut through a thigh muscle: weak in ~15 s, out in ~40 s)
     bleed: { skin: { cut: 0.0006, torn: 0.0002 }, fat: { cut: 0.0006 }, muscle: { cut: 0.005, torn: 0.0018 } },
-    organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01 },
+    organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01, 'great heart': 0.15, 'great lungs': 0.035, 'heart tube': 0.04, 'book lungs': 0.012 }, // (v0.12b creature organs: per beast, scaled by its blood)
     severedBleed: 0.02,
     bigLimb: 2.0,       // thighs and upper arms bleed this much more (big vessels)
     clot: 1 / 90,       // small wounds' bleeding fades over ~1.5 minutes (organs don't clot)
@@ -5249,6 +5256,12 @@ const T = {
   scorpTail: { shell: 0.55, skin: 0.1, fat: 0.2, muscle: 2.0, bone: { name: 'inner shell', t: 0.5, breakJ: 60 }, limb: true, bleedK: 0.3 },
   spiderBody: { shell: 0.45, skin: 0.2, fat: 1.5, muscle: 2.5, organs: ['guts', 'book lungs', 'heart tube'] },
   spiderAbdomen: { shell: 0.25, skin: 0.3, fat: 3.0, muscle: 1.5, organs: ['silk glands', 'guts', 'heart tube'] },
+  // a rhinoceros: a hide 2-5 cm thick (it turns many cuts), heavy bone; the horn is keratin on a bony boss
+  rhinoBody: { skin: 2.5, fat: 3.0, muscle: 9.0, bone: { name: 'ribs', t: 3.0, breakJ: 420 }, organs: ['guts', 'great lungs', 'liver', 'great heart'] },
+  rhinoHead: { skin: 2.5, fat: 1.0, muscle: 6.0, bone: { name: 'skull', t: 5.5, breakJ: 800 }, organs: ['brain'], organR: 0.08 },
+  rhinoHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 6, breakJ: 600 }, limb: true, bleedK: 0.1 },
+  rhinoUpper: { skin: 2.0, fat: 1.0, muscle: 8.0, bone: { name: 'bone', t: 4.5, breakJ: 450 }, limb: true },
+  rhinoLower: { skin: 1.8, fat: 0.3, muscle: 2.0, bone: { name: 'bone', t: 4.0, breakJ: 380 }, limb: true },
   spiderLeg: { shell: 0.3, skin: 0.1, fat: 0.1, muscle: 1.2, bone: { name: 'inner shell', t: 0.3, breakJ: 30 }, limb: true, bleedK: 0.25 },
 };
 
@@ -5327,6 +5340,30 @@ const CREATURES = {
     drive: 0.32, fallLegs: 4,
   },
 };
+// v0.12b charging beasts: no man on them. The whole body is the animal's; the man's parts are hidden and stand in as aim
+// points (pelvis = the shoulders, chest = the front of the body, arms = the head). A beast is run by BeastBrain: it turns
+// slowly, charges in a straight line at a foe (horn down: the horn strikes; the body bowls men over: sim6 bumps), runs
+// on past, slows, turns round and charges again; up close it tosses its head (a gore).
+CREATURES.rhino = {
+  name: 'rhinoceros', beast: true, prefix: 'rhLeg', pelvisH: 1.3, mass: 1800, tough: 1, woundK: 5, concussK: 0.15, bloodK: 4, contactF: 3000, speed: 1.3, rush: 3.9, turn: 0.32, acc: 1.5, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, -0.28, -0.8], axis: 'z', r: 0.52, hl: 0.55, m: 150, tissue: 'rhinoBody', label: 'body' },
+    { name: 'head', c: [0, -0.5, 0.28], axis: 'z', r: 0.24, hl: 0.2, m: 40, tissue: 'rhinoHead', label: 'head', pitch: -0.35, neck: [0, -0.3, -0.12] },
+    { name: 'horn', c: [0, -0.42, 0.62], axis: 'y', r: 0.075, hl: 0.13, m: 6, tissue: 'rhinoHorn', label: 'horn', pitch: -0.55, neck: [0, -0.3, -0.12], natural: 'horn' },
+    { name: 'tail', c: [0, -0.2, -1.92], axis: 'z', r: 0.04, hl: 0.14, m: 2, tissue: 'horseTail', label: 'tail', pitch: -1.1, sway: 0.3 },
+  ],
+  legs: L2(
+    { hip: [0.27, -0.6, -0.32], segs: [0.38, 0.36], r: [0.14, 0.11], knee: [0, 0, 1], home: [0.3, 0, -0.28], tissue: ['rhinoUpper', 'rhinoLower'] },
+    { hip: [0.29, -0.55, -1.25], segs: [0.42, 0.38], r: [0.16, 0.11], knee: [0, 0, -1], home: [0.31, 0, -1.25], tissue: ['rhinoUpper', 'rhinoLower'] },
+  ),
+  legNames: { 1: 'fore', 2: 'hind' },
+  gait: { stepT: 0.38, stepTmin: 0.17, stepH: 0.12, thresh: 0.22, lead: 0.3, maxErr: 0.7, bob: 0.03 },
+  look: { coat: '#7e7a72', mix: 0.82 },
+  names: ['Stonehorn', 'Mudgrinder', 'Thunderhide', 'Ironbrow', 'Dustbellow', 'Grimtusk', 'Ashflank', 'Bramblesnout'],
+  drive: 0.6, fallLegs: 1,
+  // the charge: start beyond minD m with the foe within aimCos of straight ahead; run on overrun m past the aim point
+  charge: { minD: 4.5, maxD: 16, aimCos: 0.93, overrun: 3, maxT: 4.5, recoverT: 0.9, hornV: 2.2, gore: { d: 1.5, cool: 1.6, T: 0.45, lift: 0.9 } },
+};
 const CREATURE_KEYS = Object.keys(CREATURES);
 
 const HIDE = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
@@ -5334,7 +5371,7 @@ const HIDEJ = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'];
 
 // tissue table for makeHealth (the man's TISSUE plus the creature's parts, with the shell as a worn layer)
 function creatureTissue(def, TISSUE) {
-  const out = { ...TISSUE };
+  const out = def.beast ? {} : { ...TISSUE };
   for (const k of HIDE) delete out[k];
   const add = (name, tk) => { const t = T[tk]; out[name] = { ...t }; };
   for (const p of def.parts) add(p.name, p.tissue);
@@ -5355,8 +5392,9 @@ for (const [key, d] of Object.entries(CREATURES)) {
   for (const p of d.parts) PART_NAMES[p.name] = p.label;
   for (const l of d.legs) {
     const side = l.s === 'L' ? 'left' : 'right', nm = d.legNames[l.i];
-    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = key === 'centaur' ? `${side} ${nm}leg` : `${nm} ${side} leg`;
-    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = key === 'centaur' ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
+    const quad = d.legNames[1] === 'fore';
+    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
   }
 }
 // leg wounds weaken the man's leg joints (puppet.limbUse: walk speed, footing; legsCanStand)
@@ -5371,12 +5409,15 @@ class Mount {
     this.f = f; this.def = def; this.hs = f.body.hs ?? 1;
     const world = f.world, P = f.body.parts, J = f.body.joints, hs = this.hs, group = P.pelvis.group;
     // the man's legs leave the world (kept as hidden aim points)
-    for (const k of HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
-    for (const k of HIDEJ) world.removeJoint(J[k]);
+    // (a beast: the whole man goes; his parts stay as hidden aim points)
+    for (const k of def.beast ? Object.keys(P) : HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
+    for (const k of def.beast ? Object.keys(J) : HIDEJ) world.removeJoint(J[k]);
+    this.human = def.beast ? { ...P } : null;
     this.lift = def.pelvisH * hs - 0.85 * hs;
     this.parts = []; this.legs = [];
     const mk = (name, shape, mass, extra = {}) => {
       const b = new Body({ name, shape, mass, pos: v3(), group, friction: 0.7 });
+      if (P[name] && P[name].hidden) this.replaced = { ...(this.replaced || {}), [name]: P[name] }; // (a beast's own head)
       b.userData.part = name; b.mount = true; b.kinLeg = true; Object.assign(b, extra);
       world.addBody(b); P[name] = b; return b;
     };
@@ -5387,23 +5428,26 @@ class Mount {
         const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
         if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
         this.parts.push({ def: p, b, L });
-      } else this.parts.push({ def: p, b: mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m) });
+      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (def.contactF) b.contactF = def.contactF; this.parts.push({ def: p, b }); }
     }
     for (const l of def.legs) {
       const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);
       const b = mk(`${def.prefix}${l.s}${l.i}b`, { type: 'capsule', r: l.r[1] * hs, hl: Math.max(0.02, l.segs[1] * hs / 2 - l.r[1] * hs * 0.5), axis: Y }, 4 * hs);
-      a.mountLeg = b.mountLeg = true;
+      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
       this.legs.push({ def: l, a, b, foot: null, step: null, key: `${def.prefix}${l.s}${l.i}` });
     }
     // which hidden leg part stands for which creature leg (aim points: moves.js targets thighs and shins)
     const front = (s) => this.legs.find((g) => g.def.s === s && g.def.i === 1);
     this.proxy = { thighL: front('L').a, shinL: front('L').b, footL: front('L').b, thighR: front('R').a, shinR: front('R').b, footR: front('R').b };
+    if (def.beast) { const main = this.parts[0].b, head = P.head; Object.assign(this.proxy, { chest: main, abdomen: main, upperArmL: head, upperArmR: head, forearmL: head, forearmR: head, handL: head, handR: head }); }
     this.bob = 0; this.turn = 0; this.joints = []; this.rise = null; this.t = 0;
     if (def.tail) this.bend = def.tail.bend.slice();
     // the length of the body behind the pelvis (separation, obstacles): from the pelvis back to the rearmost part
-    let back = 0, r = 0.26;
-    for (const p of def.parts) if (p.c) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); r = Math.max(r, p.r); }
-    // (legs don't count: people step between them, and the animated legs don't touch people)
+    let back = 0, r = 0.26, frontE = 0;
+    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
+    this.front = frontE * hs;
+    // (legs don't count: people step between them, and the animated legs don't touch people; a beast's head and horn
+    // don't either: they meet a man physically, so the horn can reach him and the head shoves him)
     this.back = back * hs; this.radius = r * hs;
   }
   // the creature's frame: root position at the pelvis height, root heading (the body never twists like a man's hips)
@@ -5477,6 +5521,13 @@ class Mount {
       let q = fr.R;
       if (p.pitch) q = qmul(q, qaxis(X, -p.pitch));
       if (p.sway) q = qmul(qyaw(Math.sin(this.t * 2.1) * p.sway), q);
+      // (a head on its neck: the gore tosses it up about the neck)
+      if (p.neck && this.gorePitch) {
+        const g = qaxis(X, -this.gorePitch), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
+        const lp = vadd(nk, qrot(g, rel));
+        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0))))]);
+        continue;
+      }
       out.push([pt.b, this.toW(fr, p.c), q]);
     }
     // the tail: a chain bending up and forward in a vertical plane (turned by tailYaw about the base), swaying
@@ -5575,6 +5626,7 @@ class Mount {
   animate(dt) {
     this.t += dt;
     if (this.def.tail) this.updateSting(dt, this.frame());
+    if (this.def.charge) this.updateGore(dt);
     const fr = this.frame();
     for (const [b, tp, tq] of this.targets(fr)) {
       if (!b.kinematic) b.setKinematic(true);
@@ -5588,6 +5640,30 @@ class Mount {
   syncHidden() {
     const P = this.f.body.parts;
     for (const [k, b] of Object.entries(this.proxy)) { P[k].pos = { ...b.pos }; P[k].vel = { ...b.vel }; P[k].q = b.q; P[k].updateDerived(); }
+    if (this.def.beast) { // the hidden pelvis: the beast's shoulders (camera, distances, the root follows it when down)
+      const pel = P.pelvis, main = this.parts[0].b;
+      if (this.f.down && !this.rise) { const fwd = qrot(main.q, Z); pel.pos = vadd(main.pos, vscale(fwd, this.back * 0.45)); pel.vel = { ...main.vel }; }
+      else { const fr = this.frame(); pel.pos = { ...fr.O }; pel.vel = { ...this.parts[0].b.vel }; pel.q = fr.R; }
+      pel.updateDerived();
+    }
+  }
+  // is this natural weapon striking now? (a sting in its strike, a horn in a charge or a gore)
+  naturalActive(b) {
+    const n = b.userData.natural;
+    if (n === 'sting') return !!this.stingActive;
+    if (n === 'horn') { const br = this.f.brain, pp = this.f.puppet; return !!(this.goreActive || (br && br.state === 'charge' && vlen(pp.root.v) > (this.def.charge.hornV ?? 2))); }
+    return false;
+  }
+  // a beast's gore: a quick toss of the head (driven by BeastBrain)
+  updateGore(dt) {
+    const G = this.def.charge && this.def.charge.gore; if (!G) return;
+    const g = this.gore;
+    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.goreActive = false; return; }
+    g.t += dt; const u = g.t / G.T;
+    // dip (0-0.3), toss up (0.3-0.55: the strike), settle
+    this.gorePitch = u < 0.3 ? -0.35 * smooth(u / 0.3) : u < 0.55 ? -0.35 + (G.lift + 0.35) * smooth((u - 0.3) / 0.25) : G.lift * (1 - smooth((u - 0.55) / 0.45));
+    this.goreActive = u > 0.3 && u < 0.6;
+    if (u >= 1) { this.gore = null; this.goreActive = false; }
   }
   // ---------------------------------------------------------------- falls
   // the mount goes limp: dynamic bodies, soft joints between them (built now, so their rest is the pose they fell in)
@@ -5599,7 +5675,7 @@ class Mount {
     for (const g of this.legs) for (const b of [g.a, g.b]) if (live(b)) b.setKinematic(false);
     const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: { x: [-lim, lim], y: [-lim, lim], z: [-lim, lim] }, maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
     const main = this.parts[0].b;
-    J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
+    if (!P.pelvis.hidden) J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
     for (const pt of this.parts.slice(1)) {
       if (pt.def.tail != null) continue;
       J(main, pt.b, vadd(main.pos, vscale(vsub(pt.b.pos, main.pos), 0.6)), 0.4);
@@ -5692,8 +5768,8 @@ class Mount {
   }
   // separation from other fighters: the body as a segment from the pelvis to its rear, with a radius
   footprint() {
-    const pp = this.f.puppet, fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw)), a = vflat(pp.root.p);
-    return { a, b: vsub(a, vscale(fwd, this.back)), r: this.radius };
+    const pp = this.f.puppet, fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw)), p = vflat(pp.root.p);
+    return { a: vadd(p, vscale(fwd, this.front ?? 0)), b: vsub(p, vscale(fwd, this.back)), r: this.radius };
   }
 }
 function legsOk(f) {
@@ -5710,7 +5786,61 @@ function makeCreature(f, key) {
   return f.mount;
 }
 
-__M.CREATURES = CREATURES; __M.CREATURE_KEYS = CREATURE_KEYS; __M.creatureTissue = creatureTissue; __M.shellArmor = shellArmor; __M.Mount = Mount; __M.makeCreature = makeCreature;
+// v0.12b a charging beast's mind: seek (turn toward a foe, walking slowly), charge (straight at where he will be, at the
+// beast's full speed, horn down), overrun (keep going past him, slowing), and up close a gore (toss of the head).
+// Headings only change at the beast's turn rate, so it has a turning circle; it moves along its heading, never sideways.
+class BeastBrain {
+  constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'seek'; this.t = 0; this.goreCool = 1; this.target = null; this.charges = 0; this.hits = 0; }
+  think(dt) {
+    const f = this.f, pp = f.puppet, A = f.arena, C = f.creature.charge, hs = f.body.hs ?? 1;
+    this.t += dt; this.goreCool -= dt;
+    if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'seek'; return; }
+    const me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out);
+    const walk = 1.1 * f.creature.speed;
+    if (!foes.length) { pp.wantV = v3(); return; }
+    // the foe: nearest standing one, ahead counts nearer (a beast doesn't spin round for a man behind it)
+    const score = (o) => { const d = vsub(vflat(o.body.parts.pelvis.pos), me), D = vlen(d); return D * (1.6 - 0.6 * vdot(d, fwd) / Math.max(D, 1e-3)) + (o.down ? 3 : 0); };
+    if (this.state === 'seek' && (!this.target || this.target.out || this.t > 2.5)) { this.target = foes.reduce((a, b) => (score(a) < score(b) ? a : b)); this.t = 0; }
+    const tg = this.target; if (!tg) return;
+    const tp = vflat(tg.body.parts.pelvis.pos), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd, cos = vdot(dir, fwd);
+    // a gore: anyone standing right in front of the horn
+    if (this.goreCool <= 0 && !f.mount.gore) {
+      const near = foes.find((o) => { if (o.down) return false; const d = vsub(vflat(o.body.parts.pelvis.pos), me); const L = vlen(d); return L < C.gore.d * hs + (f.mount.front ?? 0) && vdot(d, fwd) > 0.7 * L; });
+      if (near) { f.mount.gore = { t: 0, foe: near }; this.goreCool = C.gore.cool; f.events.push({ t: f.world.time, type: 'attempt', who: f.name, text: `${f.name} tosses its horn at ${near.name}.`, cls: 'sys', attack: 'gore' }); }
+    }
+    if (this.state === 'seek') {
+      pp.wantYaw = Math.atan2(dir.x, dir.z);
+      // turning on the spot is slow and heavy: walk on a little while turning, faster once lined up
+      pp.wantV = vscale(fwd, walk * (cos > 0.9 ? 0.8 : cos > 0.5 ? 0.45 : 0.25));
+      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos) {
+        const lead = clamp(D / (walk * f.creature.rush), 0, 1.5);
+        this.aim = vadd(tp, vscale(vflat(tg.body.parts.pelvis.vel), lead * 0.6));
+        this.state = 'charge'; this.t = 0; this.charges++;
+        f.events.push({ t: f.world.time, type: 'charge', who: f.name, text: `${f.name} lowers its horn and charges at ${tg.name}!`, cls: 'warn' });
+      } else if (D <= C.minD * hs && cos > 0.6) {
+        // too close to build up a charge: shove in behind the horn
+        pp.wantV = vscale(fwd, walk * 0.7);
+      }
+      return;
+    }
+    if (this.state === 'charge') {
+      // steer a little toward where he is now (a charge commits: a few degrees per second)
+      const toA = vsub(this.aim, me), along = vdot(toA, fwd);
+      if (along > 1.5) { const d2 = vnorm(vsub(vadd(this.aim, vscale(vsub(tp, this.aim), 0.5)), me)); pp.wantYaw = yaw + clamp(wrapAngle(Math.atan2(d2.x, d2.z) - yaw), -0.25, 0.25); }
+      else pp.wantYaw = yaw;
+      pp.rushT = 0.2; pp.wantV = vscale(fwd, walk * f.creature.rush);
+      const blocked = this.t > 1 && vlen(pp.root.v) < 0.6;
+      if (along < -C.overrun * hs || this.t > C.maxT || blocked) { this.state = 'recover'; this.t = 0; }
+      return;
+    }
+    // recover: slow down, then turn back for the next run
+    pp.wantYaw = yaw; pp.wantV = vscale(fwd, walk * 0.5);
+    if (this.t > C.recoverT) { this.state = 'seek'; this.t = 0; this.target = null; }
+  }
+}
+
+__M.CREATURES = CREATURES; __M.CREATURE_KEYS = CREATURE_KEYS; __M.creatureTissue = creatureTissue; __M.shellArmor = shellArmor; __M.Mount = Mount; __M.makeCreature = makeCreature; __M.BeastBrain = BeastBrain;
 }
 
 // ===== v6/special.js =====
@@ -7705,7 +7835,7 @@ class Puppet {
     const bs = this.bash;
     if (bs && this.stagger <= 0 && bs.t < bs.def.active[1]) { const u = bs.t / bs.def.active[1]; want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), bs.def.adv / bs.def.active[1] * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     this.dodge = Math.max(0, (this.dodge ?? 0) - dt); this.rushT = Math.max(0, (this.rushT ?? 0) - dt);
-    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
+    const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc * (cr && cr.acc ? cr.acc : 1) + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
@@ -8225,7 +8355,7 @@ const { Bolts, XB } = __M;
 const { RACES, raceStats, RACE_MIX } = __M;
 const { preHit, postHit, clashK, gearFor, giveGear } = __M;
 const { layTerrain } = __M;
-const { makeCreature, creatureTissue, shellArmor, CREATURES } = __M;
+const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain } = __M;
 const { TISSUE, ARMOR_SETS } = __M;
 
 const DT6 = 1 / 240;
@@ -8266,6 +8396,8 @@ const KITS = {
   scorpion: { ...K_MACE, shield: 'round', creature: 'scorpion' },
   spider: { ...K_SWORD, shield: 'buckler', creature: 'spider' },
   'spider+greatsword': { ...K_SWORD, weapon: 'greatsword', creature: 'spider' },
+  // v0.12b a charging rhinoceros (no rider, no weapon: its horn and its weight)
+  rhino: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'rhino' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 const LINE_KITS = {
@@ -8280,7 +8412,7 @@ const LINE_KITS = {
   // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
   xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
   // v0.12 a mixed bestiary: centaur lancer and archer, scorpion-man, spider-men
-  beasts: [['centaur+sword', 'scorpion', 'spider', 'centaur+sword', 'spider+greatsword', 'centaur+bow'], ['scorpion', 'centaur+sword', 'spider', 'centaur+bow', 'scorpion', 'spider+greatsword'], ['spider', 'centaur+sword', 'scorpion', 'centaur+sword', 'spider', 'centaur+bow']].map((l) => l.map((k) => KITS[k])),
+  beasts: [['centaur+sword', 'scorpion', 'spider', 'centaur+sword', 'spider+greatsword', 'centaur+bow'], ['scorpion', 'centaur+sword', 'spider', 'centaur+bow', 'rhino', 'spider+greatsword'], ['spider', 'centaur+sword', 'scorpion', 'centaur+sword', 'spider', 'centaur+bow']].map((l) => l.map((k) => KITS[k])),
   swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
@@ -8314,7 +8446,7 @@ class Fighter6 {
       makeCreature(this, opts.creature);
       const arm = [...(Array.isArray(this.armor) ? this.armor : ARMOR_SETS[this.armor] || []), ...shellArmor(cre)];
       this.health = makeHealth(arm, { tough: this.race.tough, tissue: creatureTissue(cre, TISSUE) });
-      this.bloodK = Math.pow(cre.mass / 78, 0.75); this.woundK = cre.woundK;
+      this.bloodK = cre.bloodK ?? Math.pow(cre.mass / 78, 0.75); this.woundK = cre.woundK;
       for (const [k, t] of Object.entries(creatureTissue(cre, TISSUE))) if (t.bleedK && this.health.parts[k]) this.health.parts[k].bleedK = t.bleedK;
     } else {
       this.health = makeHealth(this.armor, { tough: this.race.tough });
@@ -8340,7 +8472,7 @@ class Fighter6 {
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
-    if (opts.rng) this.brain = new Brain6(this, opts.rng);
+    if (opts.rng) this.brain = this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
     this.cannotStand = this.mount ? () => this.mount.cannotStand() : () => !legsCanStand(this);
   }
 }
@@ -8406,8 +8538,9 @@ class Arena6 {
         else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nFr - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const rs = opts.sideRaces && opts.sideRaces[t], race = kit.race || (rs === 'mixed' ? RACE_MIX[i % RACE_MIX.length] : rs) || 'human';
+        const bn = kit.creature && CREATURES[kit.creature].names; // (v0.12b beasts have beast names)
         const f = new Fighter6(this.world, {
-          race, creature: kit.creature, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          race, creature: kit.creature, name: bn ? bn[(i + t * 3) % bn.length] : T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
@@ -8507,7 +8640,7 @@ class Arena6 {
     this.contacts++;
     const feature = weaponHit ? this.weaponFeature(A, c) : A.userData.natural ? A.userData.natural : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
     // v0.12 a creature's sting only strikes while it strikes (resting on a man it is a bump)
-    if (A.userData.natural && !(fa.mount && fa.mount.stingActive)) return;
+    if (A.userData.natural && !(fa.mount && fa.mount.naturalActive(A))) return;
     // direction the victim is pushed: the solver gives +n to c.a
     const dir = (swapped ? 1 : -1) === 1 ? c.n : vscale(c.n, -1);
     const act = fa.puppet.move;
@@ -8667,7 +8800,7 @@ class Arena6 {
       // dazed past dazeJ, out past koJ
       if (r && CONCUSS.on && h.struck.userData.part === 'head' && !h.ground && r.energy > CONCUSS.minJ) {
         const v = h.victim, helm = (v.health.parts.head?.layers || []).some((l) => l.armor && MATERIALS[l.mat]?.rigid);
-        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1);
+        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1); // (v0.12b a rhino's 40 kg skull hardly rings)
         if (!v.injury) refreshInjury(v);
         if (v.concussJ > CONCUSS.dazeJ && !v.injury.dazed) { v.injury.dazed = true; v.injury.daze = 1.5; }
         if (v.concussJ > CONCUSS.koJ && !v.injury.knockout) { v.injury.knockout = true; this.emit({ type: 'concussion', who: v.name, J: v.concussJ, hidden: true }); }
@@ -8873,6 +9006,10 @@ const SCENARIOS6 = {
   bestiary: (seed) => customArena(seed, [{ n: 6, kit: 'beasts' }, { n: 10, kit: 'mixedB' }]),
   creatureFall: (seed, k = 0) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [[['centaur+sword', 'scorpion', 'spider'][k]], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test', true); for (const b of Object.values(f.body.parts)) if (!b.hidden) b.vel = v3(b.vel.x + 2.5, b.vel.y, b.vel.z); } }; return A; },
   // a scripted blow from a creature at a standing man (args: creature index, move index, distance)
+  // v0.12b a charging rhinoceros
+  rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
+  rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  rhinoWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['rhino'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.4) : A.time < 6 ? v3(0, 0, 5) : v3(); f.puppet.rushT = A.time > 4 && A.time < 6 ? 0.1 : 0; }; return A; },
   lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
   stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),
   creatureBlow: (seed, k = 0, mi = 0, dist = 1.4) => {
@@ -9241,7 +9378,7 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club' };
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros' };
 const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {

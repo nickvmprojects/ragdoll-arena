@@ -14,7 +14,7 @@
 //    Each layer soaks up part of the energy and widens the area for the ones below.
 import { MATERIALS, SEVERITY } from './anatomy.js';
 import { PART_NAMES } from './combat.js';
-import { v3, vsub, qrot, qconj, vdot } from './math.js';
+import { v3, vsub, qrot, qconj, vdot, vlen, vscale } from './math.js';
 
 // striking features: how sharp (0 = blunt), contact area (cm²), verb and how the weapon is named
 // v0.7e (Nick: "sword cuts disable faster"): an edge or point counts more of its closing energy (edgeTransfer): a
@@ -44,6 +44,8 @@ export const FEATURES = {
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
   // v0.12 a giant scorpion's sting (a curved spike of horn behind a heavy tail)
   sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
+  // v0.12b a rhinoceros horn: a blunt spike with two tonnes behind it
+  horn: { sharp: 0.5, area: 3, point: true, verb: 'gores', with: () => 'its horn' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 
@@ -84,7 +86,9 @@ export function resolveHit(hit, opts = {}) {
   // the organ a strike reaches depends on where it lands (left / right of the part's centre)
   const side = hit.point ? vdot(qrot(qconj(struck.q), vsub(hit.point, struck.pos)), v3(1, 0, 0)) : 0;
   const organs = part.layers.filter((l) => l.organ);
-  const organ = organs.length ? organs[Math.min(organs.length - 1, Math.floor(((side > 0 ? 0.25 : 0.75) + (hit.organJitter ?? 0)) * organs.length))] : null;
+  // (v0.12b a small organ deep in a big part, a beast's brain in its skull: only blows near the part's centre line reach it)
+  const off = part.organR && hit.point ? (() => { const l = qrot(qconj(struck.q), vsub(hit.point, struck.pos)); const a = (struck.shape && struck.shape.axis) || v3(0, 1, 0); return vlen(vsub(l, vscale(a, vdot(l, a)))); })() : 0;
+  const organ = organs.length && !(part.organR && off > part.organR) ? organs[Math.min(organs.length - 1, Math.floor(((side > 0 ? 0.25 : 0.75) + (hit.organJitter ?? 0)) * organs.length))] : null;
 
   for (const layer of part.layers) {
     if (E < 0.05) break;

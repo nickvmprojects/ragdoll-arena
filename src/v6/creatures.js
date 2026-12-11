@@ -38,6 +38,12 @@ const T = {
   scorpTail: { shell: 0.55, skin: 0.1, fat: 0.2, muscle: 2.0, bone: { name: 'inner shell', t: 0.5, breakJ: 60 }, limb: true, bleedK: 0.3 },
   spiderBody: { shell: 0.45, skin: 0.2, fat: 1.5, muscle: 2.5, organs: ['guts', 'book lungs', 'heart tube'] },
   spiderAbdomen: { shell: 0.25, skin: 0.3, fat: 3.0, muscle: 1.5, organs: ['silk glands', 'guts', 'heart tube'] },
+  // a rhinoceros: a hide 2-5 cm thick (it turns many cuts), heavy bone; the horn is keratin on a bony boss
+  rhinoBody: { skin: 2.5, fat: 3.0, muscle: 9.0, bone: { name: 'ribs', t: 3.0, breakJ: 420 }, organs: ['guts', 'great lungs', 'liver', 'great heart'] },
+  rhinoHead: { skin: 2.5, fat: 1.0, muscle: 6.0, bone: { name: 'skull', t: 5.5, breakJ: 800 }, organs: ['brain'], organR: 0.08 },
+  rhinoHorn: { skin: 0.1, fat: 0.05, muscle: 0.05, bone: { name: 'horn', t: 6, breakJ: 600 }, limb: true, bleedK: 0.1 },
+  rhinoUpper: { skin: 2.0, fat: 1.0, muscle: 8.0, bone: { name: 'bone', t: 4.5, breakJ: 450 }, limb: true },
+  rhinoLower: { skin: 1.8, fat: 0.3, muscle: 2.0, bone: { name: 'bone', t: 4.0, breakJ: 380 }, limb: true },
   spiderLeg: { shell: 0.3, skin: 0.1, fat: 0.1, muscle: 1.2, bone: { name: 'inner shell', t: 0.3, breakJ: 30 }, limb: true, bleedK: 0.25 },
 };
 
@@ -116,6 +122,30 @@ export const CREATURES = {
     drive: 0.32, fallLegs: 4,
   },
 };
+// v0.12b charging beasts: no man on them. The whole body is the animal's; the man's parts are hidden and stand in as aim
+// points (pelvis = the shoulders, chest = the front of the body, arms = the head). A beast is run by BeastBrain: it turns
+// slowly, charges in a straight line at a foe (horn down: the horn strikes; the body bowls men over: sim6 bumps), runs
+// on past, slows, turns round and charges again; up close it tosses its head (a gore).
+CREATURES.rhino = {
+  name: 'rhinoceros', beast: true, prefix: 'rhLeg', pelvisH: 1.3, mass: 1800, tough: 1, woundK: 5, concussK: 0.15, bloodK: 4, contactF: 3000, speed: 1.3, rush: 3.9, turn: 0.32, acc: 1.5, aggro: 1,
+  parts: [
+    { name: 'body', c: [0, -0.28, -0.8], axis: 'z', r: 0.52, hl: 0.55, m: 150, tissue: 'rhinoBody', label: 'body' },
+    { name: 'head', c: [0, -0.5, 0.28], axis: 'z', r: 0.24, hl: 0.2, m: 40, tissue: 'rhinoHead', label: 'head', pitch: -0.35, neck: [0, -0.3, -0.12] },
+    { name: 'horn', c: [0, -0.42, 0.62], axis: 'y', r: 0.075, hl: 0.13, m: 6, tissue: 'rhinoHorn', label: 'horn', pitch: -0.55, neck: [0, -0.3, -0.12], natural: 'horn' },
+    { name: 'tail', c: [0, -0.2, -1.92], axis: 'z', r: 0.04, hl: 0.14, m: 2, tissue: 'horseTail', label: 'tail', pitch: -1.1, sway: 0.3 },
+  ],
+  legs: L2(
+    { hip: [0.27, -0.6, -0.32], segs: [0.38, 0.36], r: [0.14, 0.11], knee: [0, 0, 1], home: [0.3, 0, -0.28], tissue: ['rhinoUpper', 'rhinoLower'] },
+    { hip: [0.29, -0.55, -1.25], segs: [0.42, 0.38], r: [0.16, 0.11], knee: [0, 0, -1], home: [0.31, 0, -1.25], tissue: ['rhinoUpper', 'rhinoLower'] },
+  ),
+  legNames: { 1: 'fore', 2: 'hind' },
+  gait: { stepT: 0.38, stepTmin: 0.17, stepH: 0.12, thresh: 0.22, lead: 0.3, maxErr: 0.7, bob: 0.03 },
+  look: { coat: '#7e7a72', mix: 0.82 },
+  names: ['Stonehorn', 'Mudgrinder', 'Thunderhide', 'Ironbrow', 'Dustbellow', 'Grimtusk', 'Ashflank', 'Bramblesnout'],
+  drive: 0.6, fallLegs: 1,
+  // the charge: start beyond minD m with the foe within aimCos of straight ahead; run on overrun m past the aim point
+  charge: { minD: 4.5, maxD: 16, aimCos: 0.93, overrun: 3, maxT: 4.5, recoverT: 0.9, hornV: 2.2, gore: { d: 1.5, cool: 1.6, T: 0.45, lift: 0.9 } },
+};
 export const CREATURE_KEYS = Object.keys(CREATURES);
 
 const HIDE = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
@@ -123,7 +153,7 @@ const HIDEJ = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'];
 
 // tissue table for makeHealth (the man's TISSUE plus the creature's parts, with the shell as a worn layer)
 export function creatureTissue(def, TISSUE) {
-  const out = { ...TISSUE };
+  const out = def.beast ? {} : { ...TISSUE };
   for (const k of HIDE) delete out[k];
   const add = (name, tk) => { const t = T[tk]; out[name] = { ...t }; };
   for (const p of def.parts) add(p.name, p.tissue);
@@ -144,8 +174,9 @@ for (const [key, d] of Object.entries(CREATURES)) {
   for (const p of d.parts) PART_NAMES[p.name] = p.label;
   for (const l of d.legs) {
     const side = l.s === 'L' ? 'left' : 'right', nm = d.legNames[l.i];
-    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = key === 'centaur' ? `${side} ${nm}leg` : `${nm} ${side} leg`;
-    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = key === 'centaur' ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
+    const quad = d.legNames[1] === 'fore';
+    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = quad ? `${side} ${nm}leg` : `${nm} ${side} leg`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = quad ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
   }
 }
 // leg wounds weaken the man's leg joints (puppet.limbUse: walk speed, footing; legsCanStand)
@@ -160,12 +191,15 @@ export class Mount {
     this.f = f; this.def = def; this.hs = f.body.hs ?? 1;
     const world = f.world, P = f.body.parts, J = f.body.joints, hs = this.hs, group = P.pelvis.group;
     // the man's legs leave the world (kept as hidden aim points)
-    for (const k of HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
-    for (const k of HIDEJ) world.removeJoint(J[k]);
+    // (a beast: the whole man goes; his parts stay as hidden aim points)
+    for (const k of def.beast ? Object.keys(P) : HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
+    for (const k of def.beast ? Object.keys(J) : HIDEJ) world.removeJoint(J[k]);
+    this.human = def.beast ? { ...P } : null;
     this.lift = def.pelvisH * hs - 0.85 * hs;
     this.parts = []; this.legs = [];
     const mk = (name, shape, mass, extra = {}) => {
       const b = new Body({ name, shape, mass, pos: v3(), group, friction: 0.7 });
+      if (P[name] && P[name].hidden) this.replaced = { ...(this.replaced || {}), [name]: P[name] }; // (a beast's own head)
       b.userData.part = name; b.mount = true; b.kinLeg = true; Object.assign(b, extra);
       world.addBody(b); P[name] = b; return b;
     };
@@ -176,23 +210,26 @@ export class Mount {
         const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
         if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
         this.parts.push({ def: p, b, L });
-      } else this.parts.push({ def: p, b: mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m) });
+      } else { const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m); if (p.natural) b.userData.natural = p.natural; if (def.contactF) b.contactF = def.contactF; this.parts.push({ def: p, b }); }
     }
     for (const l of def.legs) {
       const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);
       const b = mk(`${def.prefix}${l.s}${l.i}b`, { type: 'capsule', r: l.r[1] * hs, hl: Math.max(0.02, l.segs[1] * hs / 2 - l.r[1] * hs * 0.5), axis: Y }, 4 * hs);
-      a.mountLeg = b.mountLeg = true;
+      a.mountLeg = b.mountLeg = true; if (def.beast) a.ghostLimb = b.ghostLimb = true; // (v0.12b a fallen beast's 100 kg legs lying on a man crushed him into a jitter: they pass through people)
       this.legs.push({ def: l, a, b, foot: null, step: null, key: `${def.prefix}${l.s}${l.i}` });
     }
     // which hidden leg part stands for which creature leg (aim points: moves.js targets thighs and shins)
     const front = (s) => this.legs.find((g) => g.def.s === s && g.def.i === 1);
     this.proxy = { thighL: front('L').a, shinL: front('L').b, footL: front('L').b, thighR: front('R').a, shinR: front('R').b, footR: front('R').b };
+    if (def.beast) { const main = this.parts[0].b, head = P.head; Object.assign(this.proxy, { chest: main, abdomen: main, upperArmL: head, upperArmR: head, forearmL: head, forearmR: head, handL: head, handR: head }); }
     this.bob = 0; this.turn = 0; this.joints = []; this.rise = null; this.t = 0;
     if (def.tail) this.bend = def.tail.bend.slice();
     // the length of the body behind the pelvis (separation, obstacles): from the pelvis back to the rearmost part
-    let back = 0, r = 0.26;
-    for (const p of def.parts) if (p.c) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); r = Math.max(r, p.r); }
-    // (legs don't count: people step between them, and the animated legs don't touch people)
+    let back = 0, r = 0.26, frontE = 0;
+    for (const p of def.parts) if (p.c && !p.sway) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); if (!def.beast || (p.name !== 'head' && !p.natural)) frontE = Math.max(frontE, p.c[2] + (p.axis === 'z' ? p.hl : 0)); if (!p.natural) r = Math.max(r, p.r * (p.name === 'head' ? 0 : 1)); }
+    this.front = frontE * hs;
+    // (legs don't count: people step between them, and the animated legs don't touch people; a beast's head and horn
+    // don't either: they meet a man physically, so the horn can reach him and the head shoves him)
     this.back = back * hs; this.radius = r * hs;
   }
   // the creature's frame: root position at the pelvis height, root heading (the body never twists like a man's hips)
@@ -266,6 +303,13 @@ export class Mount {
       let q = fr.R;
       if (p.pitch) q = qmul(q, qaxis(X, -p.pitch));
       if (p.sway) q = qmul(qyaw(Math.sin(this.t * 2.1) * p.sway), q);
+      // (a head on its neck: the gore tosses it up about the neck)
+      if (p.neck && this.gorePitch) {
+        const g = qaxis(X, -this.gorePitch), nk = arr(p.neck), rel = vsub(arr(p.c), nk);
+        const lp = vadd(nk, qrot(g, rel));
+        out.push([pt.b, this.toW(fr, [lp.x, lp.y, lp.z]), qmul(fr.R, qmul(g, qaxis(X, -(p.pitch || 0))))]);
+        continue;
+      }
       out.push([pt.b, this.toW(fr, p.c), q]);
     }
     // the tail: a chain bending up and forward in a vertical plane (turned by tailYaw about the base), swaying
@@ -364,6 +408,7 @@ export class Mount {
   animate(dt) {
     this.t += dt;
     if (this.def.tail) this.updateSting(dt, this.frame());
+    if (this.def.charge) this.updateGore(dt);
     const fr = this.frame();
     for (const [b, tp, tq] of this.targets(fr)) {
       if (!b.kinematic) b.setKinematic(true);
@@ -377,6 +422,30 @@ export class Mount {
   syncHidden() {
     const P = this.f.body.parts;
     for (const [k, b] of Object.entries(this.proxy)) { P[k].pos = { ...b.pos }; P[k].vel = { ...b.vel }; P[k].q = b.q; P[k].updateDerived(); }
+    if (this.def.beast) { // the hidden pelvis: the beast's shoulders (camera, distances, the root follows it when down)
+      const pel = P.pelvis, main = this.parts[0].b;
+      if (this.f.down && !this.rise) { const fwd = qrot(main.q, Z); pel.pos = vadd(main.pos, vscale(fwd, this.back * 0.45)); pel.vel = { ...main.vel }; }
+      else { const fr = this.frame(); pel.pos = { ...fr.O }; pel.vel = { ...this.parts[0].b.vel }; pel.q = fr.R; }
+      pel.updateDerived();
+    }
+  }
+  // is this natural weapon striking now? (a sting in its strike, a horn in a charge or a gore)
+  naturalActive(b) {
+    const n = b.userData.natural;
+    if (n === 'sting') return !!this.stingActive;
+    if (n === 'horn') { const br = this.f.brain, pp = this.f.puppet; return !!(this.goreActive || (br && br.state === 'charge' && vlen(pp.root.v) > (this.def.charge.hornV ?? 2))); }
+    return false;
+  }
+  // a beast's gore: a quick toss of the head (driven by BeastBrain)
+  updateGore(dt) {
+    const G = this.def.charge && this.def.charge.gore; if (!G) return;
+    const g = this.gore;
+    if (!g) { this.gorePitch = (this.gorePitch ?? 0) * Math.max(0, 1 - dt * 4); this.goreActive = false; return; }
+    g.t += dt; const u = g.t / G.T;
+    // dip (0-0.3), toss up (0.3-0.55: the strike), settle
+    this.gorePitch = u < 0.3 ? -0.35 * smooth(u / 0.3) : u < 0.55 ? -0.35 + (G.lift + 0.35) * smooth((u - 0.3) / 0.25) : G.lift * (1 - smooth((u - 0.55) / 0.45));
+    this.goreActive = u > 0.3 && u < 0.6;
+    if (u >= 1) { this.gore = null; this.goreActive = false; }
   }
   // ---------------------------------------------------------------- falls
   // the mount goes limp: dynamic bodies, soft joints between them (built now, so their rest is the pose they fell in)
@@ -388,7 +457,7 @@ export class Mount {
     for (const g of this.legs) for (const b of [g.a, g.b]) if (live(b)) b.setKinematic(false);
     const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: { x: [-lim, lim], y: [-lim, lim], z: [-lim, lim] }, maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
     const main = this.parts[0].b;
-    J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
+    if (!P.pelvis.hidden) J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
     for (const pt of this.parts.slice(1)) {
       if (pt.def.tail != null) continue;
       J(main, pt.b, vadd(main.pos, vscale(vsub(pt.b.pos, main.pos), 0.6)), 0.4);
@@ -481,8 +550,8 @@ export class Mount {
   }
   // separation from other fighters: the body as a segment from the pelvis to its rear, with a radius
   footprint() {
-    const pp = this.f.puppet, fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw)), a = vflat(pp.root.p);
-    return { a, b: vsub(a, vscale(fwd, this.back)), r: this.radius };
+    const pp = this.f.puppet, fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw)), p = vflat(pp.root.p);
+    return { a: vadd(p, vscale(fwd, this.front ?? 0)), b: vsub(p, vscale(fwd, this.back)), r: this.radius };
   }
 }
 function legsOk(f) {
@@ -497,4 +566,58 @@ export function makeCreature(f, key) {
   f.creature = def;
   f.mount = new Mount(f, def);
   return f.mount;
+}
+
+// v0.12b a charging beast's mind: seek (turn toward a foe, walking slowly), charge (straight at where he will be, at the
+// beast's full speed, horn down), overrun (keep going past him, slowing), and up close a gore (toss of the head).
+// Headings only change at the beast's turn rate, so it has a turning circle; it moves along its heading, never sideways.
+export class BeastBrain {
+  constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'seek'; this.t = 0; this.goreCool = 1; this.target = null; this.charges = 0; this.hits = 0; }
+  think(dt) {
+    const f = this.f, pp = f.puppet, A = f.arena, C = f.creature.charge, hs = f.body.hs ?? 1;
+    this.t += dt; this.goreCool -= dt;
+    if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'seek'; return; }
+    const me = vflat(f.body.parts.pelvis.pos), yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    const foes = A.foesOf(f).filter((o) => !o.out);
+    const walk = 1.1 * f.creature.speed;
+    if (!foes.length) { pp.wantV = v3(); return; }
+    // the foe: nearest standing one, ahead counts nearer (a beast doesn't spin round for a man behind it)
+    const score = (o) => { const d = vsub(vflat(o.body.parts.pelvis.pos), me), D = vlen(d); return D * (1.6 - 0.6 * vdot(d, fwd) / Math.max(D, 1e-3)) + (o.down ? 3 : 0); };
+    if (this.state === 'seek' && (!this.target || this.target.out || this.t > 2.5)) { this.target = foes.reduce((a, b) => (score(a) < score(b) ? a : b)); this.t = 0; }
+    const tg = this.target; if (!tg) return;
+    const tp = vflat(tg.body.parts.pelvis.pos), to = vsub(tp, me), D = vlen(to), dir = D > 1e-3 ? vscale(to, 1 / D) : fwd, cos = vdot(dir, fwd);
+    // a gore: anyone standing right in front of the horn
+    if (this.goreCool <= 0 && !f.mount.gore) {
+      const near = foes.find((o) => { if (o.down) return false; const d = vsub(vflat(o.body.parts.pelvis.pos), me); const L = vlen(d); return L < C.gore.d * hs + (f.mount.front ?? 0) && vdot(d, fwd) > 0.7 * L; });
+      if (near) { f.mount.gore = { t: 0, foe: near }; this.goreCool = C.gore.cool; f.events.push({ t: f.world.time, type: 'attempt', who: f.name, text: `${f.name} tosses its horn at ${near.name}.`, cls: 'sys', attack: 'gore' }); }
+    }
+    if (this.state === 'seek') {
+      pp.wantYaw = Math.atan2(dir.x, dir.z);
+      // turning on the spot is slow and heavy: walk on a little while turning, faster once lined up
+      pp.wantV = vscale(fwd, walk * (cos > 0.9 ? 0.8 : cos > 0.5 ? 0.45 : 0.25));
+      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos) {
+        const lead = clamp(D / (walk * f.creature.rush), 0, 1.5);
+        this.aim = vadd(tp, vscale(vflat(tg.body.parts.pelvis.vel), lead * 0.6));
+        this.state = 'charge'; this.t = 0; this.charges++;
+        f.events.push({ t: f.world.time, type: 'charge', who: f.name, text: `${f.name} lowers its horn and charges at ${tg.name}!`, cls: 'warn' });
+      } else if (D <= C.minD * hs && cos > 0.6) {
+        // too close to build up a charge: shove in behind the horn
+        pp.wantV = vscale(fwd, walk * 0.7);
+      }
+      return;
+    }
+    if (this.state === 'charge') {
+      // steer a little toward where he is now (a charge commits: a few degrees per second)
+      const toA = vsub(this.aim, me), along = vdot(toA, fwd);
+      if (along > 1.5) { const d2 = vnorm(vsub(vadd(this.aim, vscale(vsub(tp, this.aim), 0.5)), me)); pp.wantYaw = yaw + clamp(wrapAngle(Math.atan2(d2.x, d2.z) - yaw), -0.25, 0.25); }
+      else pp.wantYaw = yaw;
+      pp.rushT = 0.2; pp.wantV = vscale(fwd, walk * f.creature.rush);
+      const blocked = this.t > 1 && vlen(pp.root.v) < 0.6;
+      if (along < -C.overrun * hs || this.t > C.maxT || blocked) { this.state = 'recover'; this.t = 0; }
+      return;
+    }
+    // recover: slow down, then turn back for the next run
+    pp.wantYaw = yaw; pp.wantV = vscale(fwd, walk * 0.5);
+    if (this.t > C.recoverT) { this.state = 'seek'; this.t = 0; this.target = null; }
+  }
 }

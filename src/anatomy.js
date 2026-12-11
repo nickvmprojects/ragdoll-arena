@@ -90,7 +90,7 @@ export function makeHealth(armorSet, opts = {}) {
     layers.push({ name: 'muscle', mat: 'muscle', t: t.muscle, state: 'ok' });
     if (t.bone) layers.push({ name: t.bone.name, mat: 'bone', t: t.bone.t, breakJ: t.bone.breakJ, state: 'ok' });
     for (const o of t.organs || []) layers.push({ name: o, mat: 'organ', t: 2.0, state: 'ok', organ: true });
-    parts[part] = { layers, severed: false, limb: !!t.limb };
+    parts[part] = { layers, severed: false, limb: !!t.limb, organR: t.organR ?? null };
   }
   return { parts, wounds: [] };
 }

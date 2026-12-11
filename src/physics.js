@@ -371,7 +371,7 @@ export class World {
         if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
         // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
-        if ((A.mountLeg && A.kinematic && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && B.kinematic && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;
@@ -434,6 +434,9 @@ export class World {
     c.mn = effMass(n); c.mt1 = effMass(c.t1); c.mt2 = effMass(c.t2);
     const vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     c.vn0 = vdot(vrel, n);      // approach speed before solving (negative = closing)
+    // (v0.12b a body with contactF, a beast's animated head, horn and body, pushes with at most that force: an
+    // infinitely heavy animated part pinning a man's trunk spun it up and blew the solver up)
+    c.cap = Math.min(a.contactF ?? Infinity, b.contactF ?? Infinity) * h; if (c.ln > c.cap) c.ln = c.cap;
     c.vt0 = vlen(vsub(vrel, vscale(n, c.vn0)));
     // speculative: allow closing the gap exactly; if penetrating, push out gently
     const slop = 0.004;
@@ -455,7 +458,7 @@ export class World {
     }
     const vn = vdot(vrel, n);
     let d = (c.bias - vn) * c.mn;
-    const old = c.ln; c.ln = Math.max(0, old + d); d = c.ln - old;
+    const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
     if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
   }
 

@@ -16,7 +16,7 @@ import { Bolts, XB } from './ranged.js';
 import { RACES, raceStats, RACE_MIX } from './races.js';
 import { preHit, postHit, clashK, gearFor, giveGear } from './special.js';
 import { layTerrain } from './obstacles.js';
-import { makeCreature, creatureTissue, shellArmor, CREATURES } from './creatures.js';
+import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain } from './creatures.js';
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
 export const DT6 = 1 / 240;
@@ -57,6 +57,8 @@ export const KITS = {
   scorpion: { ...K_MACE, shield: 'round', creature: 'scorpion' },
   spider: { ...K_SWORD, shield: 'buckler', creature: 'spider' },
   'spider+greatsword': { ...K_SWORD, weapon: 'greatsword', creature: 'spider' },
+  // v0.12b a charging rhinoceros (no rider, no weapon: its horn and its weight)
+  rhino: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'rhino' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
@@ -71,7 +73,7 @@ export const LINE_KITS = {
   // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
   xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
   // v0.12 a mixed bestiary: centaur lancer and archer, scorpion-man, spider-men
-  beasts: [['centaur+sword', 'scorpion', 'spider', 'centaur+sword', 'spider+greatsword', 'centaur+bow'], ['scorpion', 'centaur+sword', 'spider', 'centaur+bow', 'scorpion', 'spider+greatsword'], ['spider', 'centaur+sword', 'scorpion', 'centaur+sword', 'spider', 'centaur+bow']].map((l) => l.map((k) => KITS[k])),
+  beasts: [['centaur+sword', 'scorpion', 'spider', 'centaur+sword', 'spider+greatsword', 'centaur+bow'], ['scorpion', 'centaur+sword', 'spider', 'centaur+bow', 'rhino', 'spider+greatsword'], ['spider', 'centaur+sword', 'scorpion', 'centaur+sword', 'spider', 'centaur+bow']].map((l) => l.map((k) => KITS[k])),
   swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
@@ -105,7 +107,7 @@ export class Fighter6 {
       makeCreature(this, opts.creature);
       const arm = [...(Array.isArray(this.armor) ? this.armor : ARMOR_SETS[this.armor] || []), ...shellArmor(cre)];
       this.health = makeHealth(arm, { tough: this.race.tough, tissue: creatureTissue(cre, TISSUE) });
-      this.bloodK = Math.pow(cre.mass / 78, 0.75); this.woundK = cre.woundK;
+      this.bloodK = cre.bloodK ?? Math.pow(cre.mass / 78, 0.75); this.woundK = cre.woundK;
       for (const [k, t] of Object.entries(creatureTissue(cre, TISSUE))) if (t.bleedK && this.health.parts[k]) this.health.parts[k].bleedK = t.bleedK;
     } else {
       this.health = makeHealth(this.armor, { tough: this.race.tough });
@@ -131,7 +133,7 @@ export class Fighter6 {
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
-    if (opts.rng) this.brain = new Brain6(this, opts.rng);
+    if (opts.rng) this.brain = this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
     this.cannotStand = this.mount ? () => this.mount.cannotStand() : () => !legsCanStand(this);
   }
 }
@@ -197,8 +199,9 @@ export class Arena6 {
         else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nFr - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const rs = opts.sideRaces && opts.sideRaces[t], race = kit.race || (rs === 'mixed' ? RACE_MIX[i % RACE_MIX.length] : rs) || 'human';
+        const bn = kit.creature && CREATURES[kit.creature].names; // (v0.12b beasts have beast names)
         const f = new Fighter6(this.world, {
-          race, creature: kit.creature, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          race, creature: kit.creature, name: bn ? bn[(i + t * 3) % bn.length] : T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
@@ -298,7 +301,7 @@ export class Arena6 {
     this.contacts++;
     const feature = weaponHit ? this.weaponFeature(A, c) : A.userData.natural ? A.userData.natural : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
     // v0.12 a creature's sting only strikes while it strikes (resting on a man it is a bump)
-    if (A.userData.natural && !(fa.mount && fa.mount.stingActive)) return;
+    if (A.userData.natural && !(fa.mount && fa.mount.naturalActive(A))) return;
     // direction the victim is pushed: the solver gives +n to c.a
     const dir = (swapped ? 1 : -1) === 1 ? c.n : vscale(c.n, -1);
     const act = fa.puppet.move;
@@ -458,7 +461,7 @@ export class Arena6 {
       // dazed past dazeJ, out past koJ
       if (r && CONCUSS.on && h.struck.userData.part === 'head' && !h.ground && r.energy > CONCUSS.minJ) {
         const v = h.victim, helm = (v.health.parts.head?.layers || []).some((l) => l.armor && MATERIALS[l.mat]?.rigid);
-        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1);
+        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1); // (v0.12b a rhino's 40 kg skull hardly rings)
         if (!v.injury) refreshInjury(v);
         if (v.concussJ > CONCUSS.dazeJ && !v.injury.dazed) { v.injury.dazed = true; v.injury.daze = 1.5; }
         if (v.concussJ > CONCUSS.koJ && !v.injury.knockout) { v.injury.knockout = true; this.emit({ type: 'concussion', who: v.name, J: v.concussJ, hidden: true }); }
@@ -664,6 +667,10 @@ export const SCENARIOS6 = {
   bestiary: (seed) => customArena(seed, [{ n: 6, kit: 'beasts' }, { n: 10, kit: 'mixedB' }]),
   creatureFall: (seed, k = 0) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [[['centaur+sword', 'scorpion', 'spider'][k]], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test', true); for (const b of Object.values(f.body.parts)) if (!b.hidden) b.vel = v3(b.vel.x + 2.5, b.vel.y, b.vel.z); } }; return A; },
   // a scripted blow from a creature at a standing man (args: creature index, move index, distance)
+  // v0.12b a charging rhinoceros
+  rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
+  rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  rhinoWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['rhino'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.4) : A.time < 6 ? v3(0, 0, 5) : v3(); f.puppet.rushT = A.time > 4 && A.time < 6 ? 0.1 : 0; }; return A; },
   lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
   stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),
   creatureBlow: (seed, k = 0, mi = 0, dist = 1.4) => {

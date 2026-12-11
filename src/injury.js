@@ -27,7 +27,7 @@ export const Injury = {
     // bleeding, fraction of blood volume per second, by layer and state
     // v0.7e: deep cuts bleed faster (a cut through a thigh muscle: weak in ~15 s, out in ~40 s)
     bleed: { skin: { cut: 0.0006, torn: 0.0002 }, fat: { cut: 0.0006 }, muscle: { cut: 0.005, torn: 0.0018 } },
-    organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01 },
+    organBleed: { heart: 0.06, 'left lung': 0.012, 'right lung': 0.012, liver: 0.012, guts: 0.004, stomach: 0.004, brain: 0.01, 'great heart': 0.15, 'great lungs': 0.035, 'heart tube': 0.04, 'book lungs': 0.012 }, // (v0.12b creature organs: per beast, scaled by its blood)
     severedBleed: 0.02,
     bigLimb: 2.0,       // thighs and upper arms bleed this much more (big vessels)
     clot: 1 / 90,       // small wounds' bleeding fades over ~1.5 minutes (organs don't clot)
