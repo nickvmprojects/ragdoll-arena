@@ -6,11 +6,12 @@
 //   5. watches for falls, and runs the ragdoll and get-up states.
 // Hits, clashes, poise and stamina come in through onHit / onClash (called by the arena).
 import { Rig, jointTarget, angVel } from './rig.js';
-import { MOVES, GUARDS, PARRY, TARGETS } from './moves.js';
+import { MOVES, GUARDS, PARRY, TARGETS, movesFor } from './moves.js';
 import { stanceFor } from '../stances.js';
 import { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHAND } from '../combat.js';
 import { SHIELDS, SH, dropShield, shieldQ } from './shields.js';
 import { XB, xbowNut } from './ranged.js';
+import { pushOut, OB } from './obstacles.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -63,7 +64,7 @@ export const P6 = {
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
   block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
-  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6, bow: 0.55 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32, bow: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88, bow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
   // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
@@ -121,6 +122,8 @@ export class Puppet {
     this.f = f;
     const P = f.body.parts;
     this.hs = f.body.hs;
+    // v0.11 body types: agility (walk, turn, blow tempo) and endurance (stamina) from the race
+    this.agi = f.race ? f.race.agi : 1; this.endu = f.race ? f.race.endu : 1;
     this.rig = new Rig(this.hs);
     this.mass = Object.values(P).reduce((s, b) => s + b.mass, 0) + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0) + (f.shield ? f.shield.def.mass : 0);
     const fwd = qrot(P.pelvis.q, Za);
@@ -414,6 +417,24 @@ export class Puppet {
     let tof = vlen(vsub(T0, p)) / R.speed;
     for (let k = 0; k < 2; k++) { const D = vlen(vsub(vadd(T0, vscale(tv, tof)), p)); tof = D / (R.speed * (1 - XB.drag * D / 2)); }
     const T = vadd(vadd(T0, vscale(tv, tof)), v3(0, 0.5 * G * tof * tof, 0));
+    x.shotV = null;
+    // v0.11 a bow lobs past arc.minD: launch angle from the distance, speed that carries the arrow there under gravity
+    // (two passes for the lead over the longer flight)
+    const A = R.arc;
+    if (A) {
+      let Tg = vadd(T0, vscale(tv, tof));
+      for (let k = 0; k < 3; k++) {
+        const dh = vsub(Tg, p), D = Math.hypot(dh.x, dh.z), dy = dh.y;
+        if (D < A.minD) break;
+        const th = Math.min(A.max, A.a0 + A.k * D), c = Math.cos(th), den = 2 * c * c * (D * Math.tan(th) - dy);
+        if (den <= 0.05) break;
+        const v = Math.min(R.speed, Math.sqrt(G * D * D / den)), fl = D / (v * c);
+        x.shotV = v; x.arcTh = th;
+        Tg = vadd(T0, vscale(tv, fl));
+        const h = vnorm(v3(Tg.x - p.x, 0, Tg.z - p.z)); x.arcDir = vnorm(v3(h.x * c, Math.sin(th), h.z * c));
+      }
+      if (x.shotV) return x.arcDir;
+    }
     return vnorm(vsub(T, p));
   }
   updateXbow(dt) {
@@ -437,7 +458,9 @@ export class Puppet {
     if (x.t > XB.raiseT * 0.6) { x.corr = vadd(x.corr ?? v3(), vscale(vsub(x.dir, ax), XB.corrK * dt)); const cl = vlen(x.corr); if (cl > XB.corrMax) x.corr = vscale(x.corr, XB.corrMax / cl); }
     if (x.t < XB.raiseT) return;
     const err = Math.acos(clamp(vdot(ax, x.dir), -1, 1));
-    x.err = err; x.on = err < XB.tol && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    x.err = err; x.on = err < (w.def.ranged.tol ?? XB.tol) && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    // (v0.11 a shot that is still way off the line when time runs out is not loosed: lower and aim again)
+    if (x.t > XB.maxT && err > XB.maxErr) { this.lowerAim(); return; }
     if (x.on >= XB.holdT || x.t > XB.maxT) {
       x.fire = true; x.state = 'reload'; x.prog = 0; x.t = 0; x.shots++; x.lastErr = err; x.firedAt = tg;
       f.events.push({ t: f.world.time, type: 'loose', who: f.name, at: tg.name, err, aimT: x.t, hurried: x.on < XB.holdT, hidden: true });
@@ -448,7 +471,7 @@ export class Puppet {
   driveXbow() {
     const x = this.xbow, w = this.f.weapon; if (!x || !w || w.dropped || !w.grip) return;
     if (x.state === 'aim' && x.dir && x.t > XB.raiseT * 0.5 && !this.f.down) {
-      const z = x.dir, y0 = qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters)
+      const z = x.dir, y0 = w.def.ranged.arrow ? Y : qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters; v0.11 a bow is held with its stave upright)
       w.grip.targetWorld = qfromBasis(vcross(y, z), y, z);
       w.grip.maxTorque = w.gripOpts.maxTorque * XB.gripK; w.grip.kp = XB.gripKp;
       if (w.grip2) w.grip2.maxForce = XB.grip2F;
@@ -466,8 +489,8 @@ export class Puppet {
     const x = this.xbow, f = this.f; if (!f.weapon || f.weapon.dropped || this.wh !== 'R') return;
     if (x.state === 'aim' && x.dir) {
       const u = smooth(x.t / XB.raiseT), bL = qrot(qconj(R), vnorm(vadd(x.dir, x.corr ?? v3())));
-      k.h = vlerp(k.h, arr(XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
-    } else if (x.state === 'reload') {
+      k.h = vlerp(k.h, arr(f.weapon.def.ranged.aimH ?? XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
+    } else if (x.state === 'reload' && !f.weapon.def.ranged.arrow) { // (a bow is nocked and drawn from the carry: no spanning pose)
       const T = f.weapon.def.ranged.reload, u = smooth(Math.min(x.t / 0.4, (T - x.prog) / 0.4, 1));
       const bob = 0.03 * Math.sin(x.prog * 2.2) * u; // hauling the string back: the body rocks over the bow
       k.h = vlerp(k.h, vadd(arr(XB.reloadH), v3(0, bob, 0)), u); k.b = vnorm(vlerp(k.b, arr(XB.reloadB), u)); k.ln += XB.reloadLn * u; k.dp = (k.dp ?? 0) + (XB.reloadDp + bob) * u;
@@ -478,11 +501,11 @@ export class Puppet {
   canAct() { return !this.xbowBusy() && !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
   ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
   startMove(name, target = null) {
-    const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'];
+    const f = this.f, set = movesFor(f);
     let def = set && set[name];
     if (def && target && target !== def.target) def = { ...def, target };
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5 || (this.unsteady() && !def.down && !this.ripostable())) return null;
-    this.stamina -= def.cost;
+    this.stamina -= def.cost / this.endu;
     this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
     this.move.foe = f.opponent; // v0.8: the blow stays on the man it was started at, whoever the brain looks at next
     return this.move;
@@ -619,7 +642,7 @@ export class Puppet {
     // stamina and poise
     const busy = this.move || this.stagger > 0;
     const shR = this.hasShield() ? this.f.shield.def.regen : 1;
-    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen) * shR, 0, 1);
+    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen) * shR * this.endu, 0, 1);
     this.poiseT += dt; if (this.poiseT > P6.react.poiseWait) this.poise = Math.min(1, this.poise + P6.react.poiseRegen * dt);
     f.fatigueScale = 0.75 + 0.25 * Math.sqrt(this.stamina);
     f.stamina = this.stamina;
@@ -633,7 +656,7 @@ export class Puppet {
     if (this.move) {
       const mv = this.move, Wd = P6.wound;
       // a hurt weapon arm (or the off hand) is slower through the whole blow
-      if (mv.rate == null) mv.rate = (Wd.rateMin + (1 - Wd.rateMin) * this.limbUse('arm' + this.wh)) * (this.wh === 'L' ? Wd.offHand : 1);
+      if (mv.rate == null) mv.rate = (Wd.rateMin + (1 - Wd.rateMin) * this.limbUse('arm' + this.wh)) * (this.wh === 'L' ? Wd.offHand : 1) * Math.sqrt(this.agi);
       mv.t += dt * mv.rate;
       const a = mv.def.active;
       mv.phase = mv.t < a[0] ? 'windup' : mv.t < a[1] ? 'active' : 'recover';
@@ -698,13 +721,13 @@ export class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
-      const vS = this.dodge > 0 ? W.vDodge : W.vSide; // a sidestep is quick (Nick: feet move faster than weapons)
-      want = vadd(vscale(fw, a < 0 ? Math.max(a, -(this.dodge > 0 ? W.vDodgeBack : W.vBack)) : a), vscale(sd, clamp(b, -vS, vS)));
+      const vS = (this.dodge > 0 ? W.vDodge : W.vSide) * this.agi; // a sidestep is quick (Nick: feet move faster than weapons)
+      want = vadd(vscale(fw, a < 0 ? Math.max(a, -(this.dodge > 0 ? W.vDodgeBack : W.vBack) * this.agi) : a), vscale(sd, clamp(b, -vS, vS)));
     }
     // the entry step taken with a blow
     const mv = this.move;
@@ -720,8 +743,11 @@ export class Puppet {
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
-    const yr = W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
+    const yr = this.agi * W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
+    // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
+    const obs = f.world.obstacles;
+    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }

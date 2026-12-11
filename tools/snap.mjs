@@ -13,7 +13,7 @@ const page = await browser.newPage({ viewport: { width: 1300, height: 1000 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await page.goto(pathToFileURL(resolve('index.html')).href + '?' + query);
+await page.goto(pathToFileURL(resolve('index.html')).href + '?' + query, { timeout: 180000 });
 await page.waitForFunction(() => window.SHEET_DONE === true, null, { timeout: 120000 }).catch(() => errors.push('sheet timeout'));
 await page.locator('#view').screenshot({ path: out });
 await browser.close();

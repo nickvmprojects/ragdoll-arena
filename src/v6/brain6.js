@@ -4,8 +4,9 @@
 //  - punishes a recovery; backs off after its own blow now and then; circles a little;
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
-import { MOVES, TARGETS } from './moves.js';
+import { MOVES, TARGETS, movesFor } from './moves.js';
 import { XB } from './ranged.js';
+import { steerAround, canSee, shotClear, lobClear } from './obstacles.js';
 import { ARMOR_SETS } from '../anatomy.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } from '../math.js';
 
@@ -60,6 +61,8 @@ export const G6 = {
   freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
   // v0.9c closing speed under crossbows (m/s)
   xbowV: 1.8,
+  // v0.11 a foe hidden behind a sight-blocking obstacle counts as this many m further
+  hiddenW: 5,
 };
 if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
@@ -68,10 +71,16 @@ export class Brain6 {
     this.f = f; this.rng = rng; this.t = rng.range(0, B6.think); this.seen = new Map(); this.retreat = 0; this.circle = rng.range(-1, 1);
     this.cool = rng.range(0.5, 1.5); this.attacks = 0;
   }
-  moveSet() { return MOVES[this.f.weapon ? this.f.weapon.kind : 'none'] || {}; }
+  moveSet() { return movesFor(this.f) || {}; }
   think(dt) {
     this.cool -= dt; this.retreat -= dt;
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
+    this.decide();
+    // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
+    const f = this.f, pp = f.puppet;
+    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+  }
+  decide() {
     const f = this.f;
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
@@ -111,11 +120,22 @@ export class Brain6 {
     }
     return true;
   }
+  // v0.11 a lobbed arrow goes over my own men: what matters is nobody of mine standing near where it comes down
+  // (it lands long or short by a metre or two). Within arc.minD a bow shoots flat like a crossbow.
+  clearShot(o, d) {
+    const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
+    // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
+    const tp = vflat(o.body.parts.pelvis.pos);
+    for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
+    return true;
+  }
   // the crossbowman: shoot from range, back off while spanning, club in close. Returns true when it set the move.
   shoot() {
     const f = this.f, pp = f.puppet, x = pp.xbow;
     if (!x || !f.weapon || f.weapon.dropped || !f.weapon.def.ranged || f.down || f.out || x.state === 'empty') return false;
-    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes();
+    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes(), maxD = f.weapon.def.ranged.maxD ?? XB.maxD;
     if (!foes.length) { pp.lowerAim(); pp.wantV = v3(); return true; }
     const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : v3(0, 0, 1) }; });
     const standing = info.filter((i) => !i.o.down);
@@ -132,14 +152,14 @@ export class Brain6 {
     }
     if (x.state === 'aim') {
       const tg = info.find((i) => i.o === x.target);
-      if (!tg || tg.d > XB.maxD + 2 || tg.d < XB.minD * 0.8 || !this.lineClear(tg.o)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
+      if (!tg || tg.d > maxD + 2 || tg.d < XB.minD * 0.8 || !this.clearShot(tg.o, tg.d)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
       else { face(tg); pp.wantV = v3(); return true; }
     }
     // loaded: pick a mark (near, standing, with a clear line, not behind a shield facing me)
     let best = null, bs = 1e9;
     for (const i of info) {
-      if (i.d < XB.minD || i.d > XB.maxD) continue;
-      if (!this.lineClear(i.o)) continue;
+      if (i.d < XB.minD || i.d > maxD) continue;
+      if (!this.clearShot(i.o, i.d)) continue;
       const sh = i.o.shield && !i.o.shield.dropped && !i.o.down, facing = vdot(i.dir, v3(Math.sin(i.o.puppet.root.yaw), 0, Math.cos(i.o.puppet.root.yaw))) < -0.3;
       const sc = i.d + (i.o.down ? 6 : 0) + (sh && facing ? 4 * (i.o.shield.def.blockP ?? 1) : 0) + (i.o === x.lastTarget ? -1 : 0);
       if (sc < bs) { bs = sc; best = i; }
@@ -148,7 +168,7 @@ export class Brain6 {
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
-    if (near.d > XB.maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
+    if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
@@ -198,7 +218,8 @@ export class Brain6 {
       for (const x of info) {
         const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
         const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
-          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0);
+          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0)
+          + (A.world.obstacles.length && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
         if (sc < bs) { bs = sc; best = x.o; }
       }
       if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
@@ -255,7 +276,7 @@ export class Brain6 {
     if (opp.out) { pp.wantV = v3(); return; }
     // disarmed: keep out of his reach and circle (no pick-up yet)
     if (!f.weapon || f.weapon.dropped) {
-      const oR = Math.max(...Object.values(MOVES[opp.weapon ? opp.weapon.kind : 'none'] || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+      const oR = Math.max(...Object.values(movesFor(opp) || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
       const keep = oR + 0.6;
       pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
       return;
@@ -280,7 +301,7 @@ export class Brain6 {
     const pointFwd = tip ? vdot(vflat(vsub(tip, opp.body.parts.pelvis.pos)), vscale(dir, -1)) : 0;
     const pointD = tip ? vlen(vsub(tip, f.body.parts.head.pos)) : 9;
     const myReach = Math.max(...Object.values(set).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
-    const oppSet = MOVES[opp.weapon ? opp.weapon.kind : 'none'] || {};
+    const oppSet = movesFor(opp) || {};
     const oppReach = Math.max(...Object.values(oppSet).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
     // the opponent is down: walk up and strike down at him
     if (opp.down) {

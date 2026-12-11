@@ -35,6 +35,8 @@ export const FEATURES = {
   shield: { sharp: 0, area: 60, verb: 'bashes', with: (w) => `his ${w}` },
   // v0.9c a crossbow bolt (a square-headed point)
   bolt: { sharp: 1, area: 0.12, point: true, verb: 'shoots', with: () => 'a crossbow bolt' },
+  // v0.11 a war arrow (a needle bodkin: a little wider than a bolt's head, lighter behind it)
+  arrow: { sharp: 1, area: 0.14, point: true, verb: 'shoots', with: () => 'an arrow' },
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
@@ -69,6 +71,7 @@ export function resolveHit(hit, opts = {}) {
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
   let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
+  E *= opts.energyK ?? 1; // v0.11 special gear: an empowered weapon's power x what glowing armour lets through
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = opts.area ? opts.area : F.area; // (v0.9a: a blow through a shield gives its own area)

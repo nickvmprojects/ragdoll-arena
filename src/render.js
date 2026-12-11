@@ -94,16 +94,25 @@ export class Renderer {
       for (const [k, b] of Object.entries(fighter.body.parts)) {
         let color = fighter.color;
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
+        // v0.11 body types: the head in the race's skin (half way to the team colour, so sides stay readable)
+        if (k === 'head' && fighter.race && fighter.race.look.skin && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.race.look.skin, 0.6);
         if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
         items.push({ b, color, f: fighter, k });
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
     // v0.9c crossbow bolts in flight, stuck in bodies and boards, and lying on the ground
-    if (arena.bolts) for (const [p, q] of arena.bolts.drawList()) { const seg = [p, q, 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: '#d8ccaa' }); }
+    if (arena.bolts) for (const [p, q, ar] of arena.bolts.drawList()) { const seg = [p, q, ar ? 0.005 : 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: ar ? '#e0d2a8' : '#d8ccaa' }); }
+    // v0.11 obstacles: boxes drawn face by face (only the faces turned to the camera), sorted with everything else
+    for (const o of arena.world.obstacles || []) items.push({ b: { pos: o.pos, userData: {}, segment: () => [o.pos, o.pos, 0] }, obstacle: o });
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (const o of arena.world.obstacles || []) {
+      const h = o.he, pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => proj(o.world(v3(x * h.x + 0.12, -h.y + 0.005, z * h.z + 0.08))));
+      if (pts.every(Boolean)) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
+    }
     for (const it of items) {
+      if (it.obstacle) continue;
       const [p, q, r] = it.b.segment();
       for (let k = 0; k <= 2; k++) {
         const pt = vadd(p, vscale(vsub(q, p), k / 2));
@@ -119,6 +128,7 @@ export class Renderer {
     items.sort((a, b) => b.depth - a.depth);
     const light = vnorm(v3(0.4, 1, 0.3));
     for (const it of items) {
+      if (it.obstacle) { this.drawBox(it.obstacle, proj, eye, light); continue; }
       // v0.9a a shield: its outline as a filled board with a rim (and a boss), lit by how its face meets the light
       if (it.b.userData.outline) {
         const b = it.b, pts = b.userData.outline.map((l) => proj(b.worldPoint(l)));
@@ -145,6 +155,16 @@ export class Renderer {
       const rad = Math.max(1, r * (a.s + bq.s) / 2);
       const injured = it.b.userData.wound || 0;
       ctx.lineCap = 'round';
+      // v0.11 special gear: glowing armour (blue-white) and empowered weapons (amber), brighter the more charge is left
+      const gl = it.f ? (it.f.aura && it.f.aura.charge > 0 ? it.f.aura.charge : 0) : it.b.userData.weapon && it.b.userData.owner && it.b.userData.owner.weapon && it.b.userData.owner.weapon.charge > 0 ? it.b.userData.owner.weapon.charge : 0;
+      if (gl > 0) {
+        const pulse = 0.85 + 0.15 * Math.sin((arena.time ?? 0) * 6 + (it.depth || 0));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = it.f ? `rgba(110,200,255,${(0.12 + 0.3 * gl) * pulse})` : `rgba(255,170,60,${(0.15 + 0.4 * gl) * pulse})`;
+        ctx.lineWidth = rad * 2 + Math.max(3, rad * (it.f ? 0.8 : 2.4)) * (0.5 + gl);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = rad * 2 + 2;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
       ctx.strokeStyle = shade(it.color, k * (1 - injured * 0.4)); ctx.lineWidth = rad * 2;
@@ -152,6 +172,7 @@ export class Renderer {
       // highlight
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
+      if (it.f && it.k === 'head' && it.f.race && it.f.race.name !== 'human') this.raceLook(it, proj, rad);
       if (it.f) {
         // armour band (v0.10) and the screen spot of each part for picking a fighter by click
         if (this.picks) this.picks.push({ f: it.f, x: (a.x + bq.x) / 2, y: (a.y + bq.y) / 2, r: rad + Math.hypot(a.x - bq.x, a.y - bq.y) / 2, z: it.depth });
@@ -227,6 +248,49 @@ export class Renderer {
       ctx.fillText(opts.label, rx + 6, ry + Math.max(12, h * 0.06));
     }
     ctx.restore();
+  }
+  // v0.11 an obstacle box: each face turned to the camera, lit by how it meets the light; wood shows planks, stone courses
+  drawBox(o, proj, eye, light) {
+    const ctx = this.ctx, h = o.he, base = o.def && o.def.color || '#777';
+    const C = (x, y, z) => o.world(v3(x * h.x, y * h.y, z * h.z));
+    const faces = [[v3(1, 0, 0), [[1, -1, -1], [1, -1, 1], [1, 1, 1], [1, 1, -1]]], [v3(-1, 0, 0), [[-1, -1, 1], [-1, -1, -1], [-1, 1, -1], [-1, 1, 1]]],
+      [v3(0, 1, 0), [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]], [v3(0, 0, 1), [[1, -1, 1], [-1, -1, 1], [-1, 1, 1], [1, 1, 1]]], [v3(0, 0, -1), [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]]]];
+    for (const [nl, cs] of faces) {
+      const n = qrot(o.q, nl), c = o.world(v3(nl.x * h.x, nl.y * h.y, nl.z * h.z));
+      if (vdot(n, vsub(eye, c)) <= 0) continue;
+      const pts = cs.map(([x, y, z]) => proj(C(x, y, z))); if (pts.some((p) => !p)) continue;
+      const lit = 0.55 + 0.45 * Math.max(0, vdot(n, light));
+      ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+      ctx.fillStyle = shade(base, lit); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+      if (nl.y === 0) { // planks (wood, vertical) or stone courses (horizontal)
+        ctx.strokeStyle = o.mat === 'wood' ? 'rgba(40,24,10,0.35)' : 'rgba(30,28,26,0.3)'; ctx.beginPath();
+        const N = o.mat === 'wood' ? Math.max(2, Math.round((Math.abs(nl.x) ? h.z : h.x) * 2 / 0.22)) : Math.max(2, Math.round(h.y * 2 / 0.3));
+        for (let k = 1; k < N; k++) {
+          const u = -1 + (2 * k) / N, [a0, a1, a2, a3] = cs;
+          const L = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t);
+          const P = o.mat === 'wood' ? [L(a0, a1, (u + 1) / 2), L(a3, a2, (u + 1) / 2)] : [L(a0, a3, (u + 1) / 2), L(a1, a2, (u + 1) / 2)];
+          const p0 = proj(C(...P[0])), p1 = proj(C(...P[1])); if (p0 && p1) { ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); }
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  // v0.11 race marks on the head: a dwarf's beard, an elf's or goblin's pointed ears, an orc's tusks
+  raceLook(it, proj, rad) {
+    const ctx = this.ctx, b = it.b, L = it.f.race.look, hs = it.f.body.hs ?? 1, r = b.shape.r;
+    const W = (x, y, z) => proj(b.worldPoint(v3(x, y, z)));
+    if (L.beard) {
+      const pts = [W(0.075 * hs, -0.03, 0.06), W(0, -r * 1.9, r * 0.75), W(-0.075 * hs, -0.03, 0.06), W(0, -0.02, r * 0.95)];
+      if (pts.every(Boolean)) { ctx.fillStyle = L.beard; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
+    }
+    if (L.ears) for (const sx of [1, -1]) {
+      const a = W(sx * r * 0.85, 0.01, -0.01), t = W(sx * r * 2.1, r * 0.9, -0.05);
+      if (a && t) { ctx.strokeStyle = shade(L.skin || '#e0c8a8', 0.9); ctx.lineWidth = Math.max(1.2, rad * 0.35); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(t.x, t.y); ctx.stroke(); }
+    }
+    if (L.tusks) for (const sx of [1, -1]) {
+      const a = W(sx * r * 0.45, -r * 0.55, r * 0.85), t = W(sx * r * 0.5, -r * 0.05, r * 1.15);
+      if (a && t) { ctx.strokeStyle = '#efe6c8'; ctx.lineWidth = Math.max(1, rad * 0.22); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(t.x, t.y); ctx.stroke(); }
+    }
   }
   // keep the camera on the action
   follow(arena, dt) {

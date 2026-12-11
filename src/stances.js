@@ -53,6 +53,7 @@ export const STANCES = {
 };
 
 // bending down to pick a weapon up off the floor: wide, low, leaning over (any weapon set)
+STANCES.bow = STANCES.crossbow; // v0.11
 export const PICKUP = { width: 0.36, stagger: 0.30, depth: 0.40, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.6 };
 export function stanceFor(fighter, variant = 'guard') {
   const set = STANCES[fighter.weapon && !fighter.weapon.dropped ? fighter.weapon.kind : 'none'];

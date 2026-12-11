@@ -45,7 +45,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
   <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.10b</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
@@ -58,7 +58,8 @@
 </div>
 <div id="setup"><div class="box">
   <b>Set up a battle</b>
-  <div class="row">sides <select id="sN"><option>2</option><option>3</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
+  <div class="row">sides <select id="sN"><option>2</option><option>3</option><option>4</option></select> ranks <select id="sR"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select> <span class="note">deeper ranks: reserves wait behind the line (faster for big battles)</span></div>
+  <div class="row">ground <select id="sT"><option value="open">open field</option><option value="walls">walls</option><option value="ruins">ruins</option><option value="rocks">rocks and crates</option><option value="mantlets">mantlets</option></select></div>
   <div id="sSides"></div>
   <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
 </div></div>
@@ -379,6 +380,55 @@ const GROUND = (() => {
   return g;
 })();
 
+// v0.11 obstacles: static (or later carried, i.e. kinematic) boxes that bodies collide with. Not solver bodies: an
+// infinite-mass pseudo-body like the ground, with its own pose and velocity. Capsules and planks meet them by the
+// closest point of the segment to the box (the box's signed distance along the segment is convex: ternary search).
+class Obstacle {
+  constructor({ pos, yaw = 0, he, friction = 0.7, kind = 'wall', mat = 'stone', ...rest }) {
+    this.id = NEXT_ID++; this.pos = pos; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; this.yaw = yaw;
+    this.he = he; this.friction = friction; this.kind = kind; this.mat = mat; Object.assign(this, rest);
+    this.invMass = 0; this.mass = 0; this.invIw = ZERO_M; this.vel = v3(); this.angVel = v3(); this.group = -2; this.isObstacle = true;
+    this.userData = { obstacle: this }; this.extent = vlen(he);
+  }
+  applyImpulse() {} applyAngImpulse() {}
+  pointVel(r) { return vadd(this.vel, vcross(this.angVel, r)); }
+  setPose(pos, yaw) { this.pos = pos; this.yaw = yaw; this.q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }; }
+  local(p) { return qrot(qconj(this.q), vsub(p, this.pos)); }
+  world(l) { return vadd(this.pos, qrot(this.q, l)); }
+  // signed distance of a local point to the box, with the closest surface point and outward normal (local)
+  sd(l) {
+    const h = this.he, dx = Math.abs(l.x) - h.x, dy = Math.abs(l.y) - h.y, dz = Math.abs(l.z) - h.z;
+    if (dx <= 0 && dy <= 0 && dz <= 0) { // inside: out through the nearest face
+      if (dx >= dy && dx >= dz) return { d: dx, c: v3(Math.sign(l.x || 1) * h.x, l.y, l.z), n: v3(Math.sign(l.x || 1), 0, 0) };
+      if (dy >= dz) return { d: dy, c: v3(l.x, Math.sign(l.y || 1) * h.y, l.z), n: v3(0, Math.sign(l.y || 1), 0) };
+      return { d: dz, c: v3(l.x, l.y, Math.sign(l.z || 1) * h.z), n: v3(0, 0, Math.sign(l.z || 1)) };
+    }
+    const c = v3(clamp(l.x, -h.x, h.x), clamp(l.y, -h.y, h.y), clamp(l.z, -h.z, h.z)), dv = vsub(l, c), d = vlen(dv);
+    return { d, c, n: d > 1e-9 ? vscale(dv, 1 / d) : v3(0, 1, 0) };
+  }
+  // closest approach of a world segment (radius r): { sep, point (world, on the box), n (world, out of the box), t }
+  segContact(p, q, r) {
+    const a = this.local(p), b = this.local(q), ab = vsub(b, a);
+    const f = (t) => this.sd(vadds(a, ab, t)).d;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 18; k++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (f(m1) < f(m2)) hi = m2; else lo = m1; }
+    const t = (lo + hi) / 2, s = this.sd(vadds(a, ab, t));
+    return { sep: s.d - r, point: this.world(s.c), n: qrot(this.q, s.n), t };
+  }
+  // a ray (world segment p0 -> p1) against the box: the entry fraction in [0, 1] or null (slab test)
+  ray(p0, p1, pad = 0) {
+    const a = this.local(p0), b = this.local(p1), d = vsub(b, a);
+    let t0 = 0, t1 = 1;
+    for (const k of ['x', 'y', 'z']) {
+      const h = this.he[k] + pad;
+      if (Math.abs(d[k]) < 1e-12) { if (a[k] < -h || a[k] > h) return null; continue; }
+      let u = (-h - a[k]) / d[k], v = (h - a[k]) / d[k]; if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return null;
+    }
+    return t0;
+  }
+}
+
 // Ball joint. Anchor given in world space at creation. Optional per-axis limits on the
 // relative rotation vector (parent frame), and a muscle motor driving toward a target.
 class Joint {
@@ -427,6 +477,7 @@ class World {
     this.time = 0;
     this.impactListeners = [];
     this.stats = { maxPen: 0, maxSpeed: 0 };
+    this.obstacles = []; // v0.11
   }
   addBody(b) { this.bodies.push(b); return b; }
   addJoint(j) { this.joints.push(j); return j; }
@@ -468,7 +519,7 @@ class World {
     }
     // 5. report impacts (contacts between different groups), with the impulse that was needed
     for (const c of this.contacts) {
-      if (c.b === GROUND || c.a.group === c.b.group) continue;
+      if (c.b === GROUND || c.b.isObstacle || c.a.group === c.b.group) continue;
       if (c.ln > 0.05) for (const fn of this.impactListeners) fn(c, h);
     }
     // 6. integrate
@@ -530,6 +581,22 @@ class World {
           const sep = e.y - r;
           if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
         });
+      }
+    }
+    // v0.11 obstacles: every dynamic body (and multi plank) near a box
+    if (this.obstacles.length) for (const b of bodies) {
+      if (b.invMass === 0) continue;
+      for (const o of this.obstacles) {
+        const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, lim = o.extent + b.extent + 0.1;
+        if (dx * dx + dz * dz > lim * lim) continue;
+        const margin = 0.005 + h * (vlen(vsub(b.vel, o.vel)) + vlen(b.angVel) * b.extent) * 1.2;
+        // (the body's bounding sphere against the box first: most pairs end here)
+        const lc = o.local(b.pos), he = o.he, ox = Math.max(0, Math.abs(lc.x) - he.x), oy = Math.max(0, Math.abs(lc.y) - he.y), oz = Math.max(0, Math.abs(lc.z) - he.z), lr = b.extent + margin;
+        if (ox * ox + oy * oy + oz * oz > lr * lr) continue;
+        const segL = b.shape.type === 'multi' ? b.segments() : [b.segment()];
+        let best = null;
+        for (const [p, q, r] of segL) { const c = o.segContact(p, q, r); if (c.sep < margin && (!best || c.sep < best.sep)) best = c; }
+        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, `${b.id}_o_${o.id}`));
       }
     }
     // body-body (different groups only), capsule core segments
@@ -755,7 +822,7 @@ class World {
   }
 }
 
-__M.Body = Body; __M.GROUND = GROUND; __M.Joint = Joint; __M.World = World;
+__M.Body = Body; __M.GROUND = GROUND; __M.Obstacle = Obstacle; __M.Joint = Joint; __M.World = World;
 }
 
 // ===== body.js =====
@@ -897,6 +964,7 @@ const STANCES = {
 };
 
 // bending down to pick a weapon up off the floor: wide, low, leaning over (any weapon set)
+STANCES.bow = STANCES.crossbow; // v0.11
 const PICKUP = { width: 0.36, stagger: 0.30, depth: 0.40, rearWeight: 0.5, leadToe: 0.25, rearToe: 0.4, lean: 0.6 };
 function stanceFor(fighter, variant = 'guard') {
   const set = STANCES[fighter.weapon && !fighter.weapon.dropped ? fighter.weapon.kind : 'none'];
@@ -2685,6 +2753,24 @@ const WEAPONS = {
     ],
     weld: 0.4, length: 0.45, sweet: 0.4,
   },
+  // v0.11 a war bow (Nick, Dec 11: "like crossbows, but they shoot upward at an angle, less accurate, a chaotic
+  // element"): held in the right hand (the stave upright, the arrow along the hand's +Z), the left hand draws the string
+  // to the cheek (two.at: behind the bow hand). Quick to nock and draw (~2 s), much less accurate than a crossbow.
+  // ranged.arc: past minD m the archer lobs: launch angle a0 + k x distance (rad, at most max), the arrow flies at the
+  // speed that carries it there under real gravity (a slow, high, visible arc that lets men walk out from under it and
+  // into it), and strikes with hitV m/s: the speed of a war arrow coming down at the end of a long-range shot (the
+  // arena is a compressed battlefield). vJit: launch speed scatter (1 sigma, share), so arrows land long and short.
+  bow: {
+    name: 'yew war bow', short: 'bow', two: { at: -0.55 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head', 'abdomen'], tip: 0,
+    ranged: { boltMass: 0.07, speed: 46, reload: 2.2, maxD: 32, nut: 0.04, spread: 0.03, tol: 0.045, arrow: true, aimH: [-0.12, 1.42, 0.55],
+      arc: { minD: 7, a0: 0.38, k: 0.012, max: 0.75, hitV: 40, vJit: 0.025 } },
+    gripLim: 1.0,
+    parts: [
+      { part: 'stock', c: 0.0, hl: 0.06, r: 0.016, mass: 0.3, color: '#5b3c22' },
+      { part: 'prod', c: 0.02, hl: 0.78, r: 0.012, mass: 0.45, color: '#8a5a2e', axis: [0, 1, 0] },
+    ],
+    weld: 0.02, length: 0.1, sweet: 0.05,
+  },
 };
 // v0.9b the off hand on a two-handed weapon: a point joint on the haft (the hand turns freely about it; its pull is
 // limited, so a hard blow or a fall tears it off and the hand takes the haft again when it can)
@@ -3835,11 +3921,12 @@ const ARMOR_SETS = {
 // Builds a fighter's health record: per part, the layer stack (outermost first) with its state.
 // Layer states: 'ok' | 'bruised' | 'dented' | 'torn' (partly cut) | 'cut' (cut through) |
 // 'broken' (bone) | 'ruptured' (organ) — plus part.severed.
-function makeHealth(armorSet) {
-  const parts = {};
-  for (const [part, t] of Object.entries(TISSUE)) {
+function makeHealth(armorSet, opts = {}) {
+  const parts = {}, k = opts.tough ?? 1; // v0.11 toughness (races): thicker soft tissue, stronger bones
+  for (const [part, t0] of Object.entries(opts.tissue || TISSUE)) {
+    const t = k === 1 ? t0 : { ...t0, skin: t0.skin * k, fat: t0.fat * k, muscle: t0.muscle * k, bone: t0.bone && { ...t0.bone, breakJ: t0.bone.breakJ * k } };
     const layers = [];
-    const worn = (ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
+    const worn = (Array.isArray(armorSet) ? armorSet : ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
     for (const a of worn.slice().reverse()) layers.push({ name: a.name, mat: a.mat, t: a.t, state: 'ok', armor: true });
     layers.push({ name: 'skin', mat: 'skin', t: t.skin, state: 'ok' });
     layers.push({ name: 'fat', mat: 'fat', t: t.fat, state: 'ok' });
@@ -3902,6 +3989,8 @@ const FEATURES = {
   shield: { sharp: 0, area: 60, verb: 'bashes', with: (w) => `his ${w}` },
   // v0.9c a crossbow bolt (a square-headed point)
   bolt: { sharp: 1, area: 0.12, point: true, verb: 'shoots', with: () => 'a crossbow bolt' },
+  // v0.11 a war arrow (a needle bodkin: a little wider than a bolt's head, lighter behind it)
+  arrow: { sharp: 1, area: 0.14, point: true, verb: 'shoots', with: () => 'an arrow' },
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
@@ -3936,6 +4025,7 @@ function resolveHit(hit, opts = {}) {
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
   let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
+  E *= opts.energyK ?? 1; // v0.11 special gear: an empowered weapon's power x what glowing armour lets through
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
   let sharp = F.sharp, area = opts.area ? opts.area : F.area; // (v0.9a: a blow through a shield gives its own area)
@@ -4654,16 +4744,25 @@ class Renderer {
       for (const [k, b] of Object.entries(fighter.body.parts)) {
         let color = fighter.color;
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
+        // v0.11 body types: the head in the race's skin (half way to the team colour, so sides stay readable)
+        if (k === 'head' && fighter.race && fighter.race.look.skin && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.race.look.skin, 0.6);
         if (hp && /^#[0-9a-f]{6}$/i.test(color)) { const t = SEV_TINT[partSeverity(hp)]; if (t) color = mix(color, t[0], t[1]); }
         items.push({ b, color, f: fighter, k });
       }
     }
     for (const b of arena.world.bodies) if (b.userData.weapon || b.userData.shield) items.push({ b, color: b.userData.color || '#aaa' });
     // v0.9c crossbow bolts in flight, stuck in bodies and boards, and lying on the ground
-    if (arena.bolts) for (const [p, q] of arena.bolts.drawList()) { const seg = [p, q, 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: '#d8ccaa' }); }
+    if (arena.bolts) for (const [p, q, ar] of arena.bolts.drawList()) { const seg = [p, q, ar ? 0.005 : 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: ar ? '#e0d2a8' : '#d8ccaa' }); }
+    // v0.11 obstacles: boxes drawn face by face (only the faces turned to the camera), sorted with everything else
+    for (const o of arena.world.obstacles || []) items.push({ b: { pos: o.pos, userData: {}, segment: () => [o.pos, o.pos, 0] }, obstacle: o });
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (const o of arena.world.obstacles || []) {
+      const h = o.he, pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => proj(o.world(v3(x * h.x + 0.12, -h.y + 0.005, z * h.z + 0.08))));
+      if (pts.every(Boolean)) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
+    }
     for (const it of items) {
+      if (it.obstacle) continue;
       const [p, q, r] = it.b.segment();
       for (let k = 0; k <= 2; k++) {
         const pt = vadd(p, vscale(vsub(q, p), k / 2));
@@ -4679,6 +4778,7 @@ class Renderer {
     items.sort((a, b) => b.depth - a.depth);
     const light = vnorm(v3(0.4, 1, 0.3));
     for (const it of items) {
+      if (it.obstacle) { this.drawBox(it.obstacle, proj, eye, light); continue; }
       // v0.9a a shield: its outline as a filled board with a rim (and a boss), lit by how its face meets the light
       if (it.b.userData.outline) {
         const b = it.b, pts = b.userData.outline.map((l) => proj(b.worldPoint(l)));
@@ -4705,6 +4805,16 @@ class Renderer {
       const rad = Math.max(1, r * (a.s + bq.s) / 2);
       const injured = it.b.userData.wound || 0;
       ctx.lineCap = 'round';
+      // v0.11 special gear: glowing armour (blue-white) and empowered weapons (amber), brighter the more charge is left
+      const gl = it.f ? (it.f.aura && it.f.aura.charge > 0 ? it.f.aura.charge : 0) : it.b.userData.weapon && it.b.userData.owner && it.b.userData.owner.weapon && it.b.userData.owner.weapon.charge > 0 ? it.b.userData.owner.weapon.charge : 0;
+      if (gl > 0) {
+        const pulse = 0.85 + 0.15 * Math.sin((arena.time ?? 0) * 6 + (it.depth || 0));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = it.f ? `rgba(110,200,255,${(0.12 + 0.3 * gl) * pulse})` : `rgba(255,170,60,${(0.15 + 0.4 * gl) * pulse})`;
+        ctx.lineWidth = rad * 2 + Math.max(3, rad * (it.f ? 0.8 : 2.4)) * (0.5 + gl);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over';
+      }
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = rad * 2 + 2;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bq.x + 0.01, bq.y); ctx.stroke();
       ctx.strokeStyle = shade(it.color, k * (1 - injured * 0.4)); ctx.lineWidth = rad * 2;
@@ -4712,6 +4822,7 @@ class Renderer {
       // highlight
       ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = rad * 0.7;
       ctx.beginPath(); ctx.moveTo(a.x - rad * 0.3, a.y - rad * 0.3); ctx.lineTo(bq.x - rad * 0.3 + 0.01, bq.y - rad * 0.3); ctx.stroke();
+      if (it.f && it.k === 'head' && it.f.race && it.f.race.name !== 'human') this.raceLook(it, proj, rad);
       if (it.f) {
         // armour band (v0.10) and the screen spot of each part for picking a fighter by click
         if (this.picks) this.picks.push({ f: it.f, x: (a.x + bq.x) / 2, y: (a.y + bq.y) / 2, r: rad + Math.hypot(a.x - bq.x, a.y - bq.y) / 2, z: it.depth });
@@ -4787,6 +4898,49 @@ class Renderer {
       ctx.fillText(opts.label, rx + 6, ry + Math.max(12, h * 0.06));
     }
     ctx.restore();
+  }
+  // v0.11 an obstacle box: each face turned to the camera, lit by how it meets the light; wood shows planks, stone courses
+  drawBox(o, proj, eye, light) {
+    const ctx = this.ctx, h = o.he, base = o.def && o.def.color || '#777';
+    const C = (x, y, z) => o.world(v3(x * h.x, y * h.y, z * h.z));
+    const faces = [[v3(1, 0, 0), [[1, -1, -1], [1, -1, 1], [1, 1, 1], [1, 1, -1]]], [v3(-1, 0, 0), [[-1, -1, 1], [-1, -1, -1], [-1, 1, -1], [-1, 1, 1]]],
+      [v3(0, 1, 0), [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]]], [v3(0, 0, 1), [[1, -1, 1], [-1, -1, 1], [-1, 1, 1], [1, 1, 1]]], [v3(0, 0, -1), [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1]]]];
+    for (const [nl, cs] of faces) {
+      const n = qrot(o.q, nl), c = o.world(v3(nl.x * h.x, nl.y * h.y, nl.z * h.z));
+      if (vdot(n, vsub(eye, c)) <= 0) continue;
+      const pts = cs.map(([x, y, z]) => proj(C(x, y, z))); if (pts.some((p) => !p)) continue;
+      const lit = 0.55 + 0.45 * Math.max(0, vdot(n, light));
+      ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+      ctx.fillStyle = shade(base, lit); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+      if (nl.y === 0) { // planks (wood, vertical) or stone courses (horizontal)
+        ctx.strokeStyle = o.mat === 'wood' ? 'rgba(40,24,10,0.35)' : 'rgba(30,28,26,0.3)'; ctx.beginPath();
+        const N = o.mat === 'wood' ? Math.max(2, Math.round((Math.abs(nl.x) ? h.z : h.x) * 2 / 0.22)) : Math.max(2, Math.round(h.y * 2 / 0.3));
+        for (let k = 1; k < N; k++) {
+          const u = -1 + (2 * k) / N, [a0, a1, a2, a3] = cs;
+          const L = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t);
+          const P = o.mat === 'wood' ? [L(a0, a1, (u + 1) / 2), L(a3, a2, (u + 1) / 2)] : [L(a0, a3, (u + 1) / 2), L(a1, a2, (u + 1) / 2)];
+          const p0 = proj(C(...P[0])), p1 = proj(C(...P[1])); if (p0 && p1) { ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); }
+        }
+        ctx.stroke();
+      }
+    }
+  }
+  // v0.11 race marks on the head: a dwarf's beard, an elf's or goblin's pointed ears, an orc's tusks
+  raceLook(it, proj, rad) {
+    const ctx = this.ctx, b = it.b, L = it.f.race.look, hs = it.f.body.hs ?? 1, r = b.shape.r;
+    const W = (x, y, z) => proj(b.worldPoint(v3(x, y, z)));
+    if (L.beard) {
+      const pts = [W(0.075 * hs, -0.03, 0.06), W(0, -r * 1.9, r * 0.75), W(-0.075 * hs, -0.03, 0.06), W(0, -0.02, r * 0.95)];
+      if (pts.every(Boolean)) { ctx.fillStyle = L.beard; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
+    }
+    if (L.ears) for (const sx of [1, -1]) {
+      const a = W(sx * r * 0.85, 0.01, -0.01), t = W(sx * r * 2.1, r * 0.9, -0.05);
+      if (a && t) { ctx.strokeStyle = shade(L.skin || '#e0c8a8', 0.9); ctx.lineWidth = Math.max(1.2, rad * 0.35); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(t.x, t.y); ctx.stroke(); }
+    }
+    if (L.tusks) for (const sx of [1, -1]) {
+      const a = W(sx * r * 0.45, -r * 0.55, r * 0.85), t = W(sx * r * 0.5, -r * 0.05, r * 1.15);
+      if (a && t) { ctx.strokeStyle = '#efe6c8'; ctx.lineWidth = Math.max(1, rad * 0.22); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(t.x, t.y); ctx.stroke(); }
+    }
   }
   // keep the camera on the action
   follow(arena, dt) {
@@ -4988,6 +5142,261 @@ const angVel = (q1, q0, dt) => vscale(qtoRotVec(qmul(q1, qconj(q0))), 1 / dt);
 __M.RIG = RIG; __M.RIG_JOINTS = RIG_JOINTS; __M.twoBone = twoBone; __M.Rig = Rig; __M.jointTarget = jointTarget; __M.angVel = angVel;
 }
 
+// ===== v6/races.js =====
+{
+// v0.11 body types (Nick, Dec 11: "shorter and broad for dwarves, taller and swole for orcs, taller and thin for agile
+// elves and so on"). A race only changes the body: height (every part and pose scales with it, so does the reach of
+// each blow: moves.js movesFor), mass (heavier for the height = thicker limbs, body.js), relative strength (muscle
+// torque per kg-metre, so a big orc is not weaker for his size), agility (walk and turn speed, blow tempo), endurance
+// (stamina regen, blow cost) and toughness (skin, fat and muscle thickness, bone strength). Kits (weapon, armour)
+// stay separate: any race can carry any kit.
+//   height: x a 1.75 m man; mass: kg at that height; str: relative strength; agi, endu, tough: x the human.
+//   look: skin (head colour), beard / ears / tusks drawn by render.js.
+const RACES = {
+  human: { name: 'human', height: 1.0, mass: 78, str: 1.0, agi: 1.0, endu: 1.0, tough: 1.0, look: {} },
+  dwarf: { name: 'dwarf', height: 0.78, mass: 76, str: 1.2, agi: 0.88, endu: 1.4, tough: 1.2, look: { beard: '#7a4a26', skin: '#d8a888' } },
+  orc: { name: 'orc', height: 1.12, mass: 118, str: 1.25, agi: 0.95, endu: 1.1, tough: 1.25, look: { skin: '#6f8a4a', tusks: true } },
+  elf: { name: 'elf', height: 1.1, mass: 66, str: 0.95, agi: 1.3, endu: 1.1, tough: 0.9, look: { skin: '#f0dcc4', ears: true } },
+  goblin: { name: 'goblin', height: 0.7, mass: 36, str: 0.95, agi: 1.35, endu: 0.9, tough: 0.85, look: { skin: '#8aa04e', ears: true } },
+};
+const RACE_KEYS = Object.keys(RACES);
+// a mixed line draws races in this order (so every side gets the same mix)
+const RACE_MIX = ['human', 'dwarf', 'orc', 'elf', 'goblin'];
+
+// a kit's stats on this race's body: height and mass replace the kit's (the kit's small spread around the average man
+// stays as a factor), absolute strength = relative strength x mass ratio x height (torque for the same motion grows
+// with mass x lever)
+function raceStats(kitStats, race) {
+  const R = typeof race === 'string' ? RACES[race] : race;
+  if (!R || R.name === 'human') return kitStats;
+  const ks = kitStats || { mass: 78, height: 1, strength: 1 };
+  const height = (ks.height ?? 1) * R.height, mass = Math.round((ks.mass ?? 78) / 78 * R.mass);
+  return { ...ks, height, mass, strength: +((ks.strength ?? 1) * R.str * (mass / (ks.mass ?? 78)) * (height / (ks.height ?? 1))).toFixed(2), agility: R.agi, endurance: R.endu };
+}
+
+__M.RACES = RACES; __M.RACE_KEYS = RACE_KEYS; __M.RACE_MIX = RACE_MIX; __M.raceStats = raceStats;
+}
+
+// ===== v6/special.js =====
+{
+// v0.11 special gear (Nick, Dec 11: "special armor that glows and protects characters against damage, but grows
+// dimmer by each hit (think shardplates and Gantz suits); special versions of weapons with a much stronger impact,
+// that lose power each hit until they are just regular weapons").
+//
+// Glowing armour (f.aura): a field over the whole body, outside every worn layer. At full charge it takes ~95% of a
+// blow's energy and most of its push; each blow it takes costs charge (a fixed part per hit plus the energy it soaked
+// up), so it dims hit by hit and finally goes dark (then only the armour underneath is left). Falls cost it a little.
+// Empowered weapon (w.charge): its blows carry up to (1 + weaponK) x the energy and (1 + pushK) x the push, and it
+// wins clashes; each landed blow costs charge until it is an ordinary weapon. Both are drawn glowing by render.js.
+// All of it is applied where a hit settles (sim6 settleHits) through resolveHit's energyK, so the layer model and
+// the reactions stay the same code.
+const SPEC = {
+  // armour: absorb share = absMin + absK x charge; drain per blow = hitDrain + absorbed J / capJ; push x (1 - pushAbs x charge)
+  absMin: 0.3, absK: 0.65, hitDrain: 0.035, capJ: 2400, fallDrain: 0.01, pushAbs: 0.7,
+  // weapon: energy x (1 + weaponK x charge), reaction push x (1 + pushK x charge), clash share x (1 + clashK x charge),
+  // drain per landed blow = blowDrain + delivered J / wCapJ
+  weaponK: 2.2, pushK: 1.6, clashK: 2.0, blowDrain: 0.06, wCapJ: 4000, clashDrain: 0.01,
+  colors: { aura: '#7fd8ff', weapon: '#ffb040' },
+};
+if (typeof process !== 'undefined' && process.env && process.env.SPEC) Object.assign(SPEC, JSON.parse(process.env.SPEC));
+
+// gear options for a side (the page's setup): who gets what
+const GEAR = { none: 'no special gear', armour: 'glowing armour', weapon: 'empowered weapons', both: 'glowing armour + weapons', champ: 'one champion (both)' };
+function gearFor(gear, i) {
+  if (!gear || gear === 'none') return {};
+  if (gear === 'champ') return i === 0 ? { aura: true, power: true } : {};
+  return { aura: gear === 'armour' || gear === 'both', power: gear === 'weapon' || gear === 'both' };
+}
+function giveGear(f, g) {
+  if (g.aura) f.aura = { charge: 1, name: 'glowing armour', said: 1 };
+  if (g.power && f.weapon) { f.weapon.charge = 1; f.weapon.said = 1; }
+}
+const STEPS = [0.75, 0.5, 0.25];
+const word = (c) => (c > 0.5 ? 'dims' : c > 0.25 ? 'flickers' : 'gutters');
+// before a hit resolves: the energy factor (weapon power x what the armour lets through) and the push factor
+function preHit(h) {
+  let eK = 1, jK = 1, wc = 0, ac = 0;
+  const w = h.attacker && h.striker && h.striker.userData && h.striker.userData.weapon ? h.attacker.weapon : null;
+  if (w && w.charge > 0) { wc = w.charge; eK *= 1 + SPEC.weaponK * wc; jK *= 1 + SPEC.pushK * wc; }
+  const a = h.victim.aura;
+  if (a && a.charge > 0) { ac = a.charge; const ab = SPEC.absMin + SPEC.absK * ac; eK *= 1 - ab; jK *= 1 - SPEC.pushAbs * ac; }
+  return { eK, jK, wc, ac };
+}
+// after it resolved (r = resolveHit's result, its energy already scaled by eK): take the charge; return log lines
+function postHit(h, r, k) {
+  const out = [];
+  const E = r ? r.energy : 0;
+  if (k.ac > 0) {
+    const a = h.victim.aura, ab = SPEC.absMin + SPEC.absK * k.ac, soaked = E / Math.max(0.05, 1 - ab) * ab;
+    a.charge = Math.max(0, a.charge - (h.ground ? SPEC.fallDrain : SPEC.hitDrain + soaked / SPEC.capJ));
+    out.push(...announce(a, `${h.victim.name}'s ${a.name}`, 'goes dark'));
+  }
+  if (k.wc > 0) {
+    const w = h.attacker.weapon;
+    w.charge = Math.max(0, w.charge - SPEC.blowDrain - E / SPEC.wCapJ);
+    out.push(...announce(w, `${h.attacker.name}'s blazing ${w.def.short}`, `fades: it is an ordinary ${w.def.short} now`));
+  }
+  return out;
+}
+function announce(o, who, end) {
+  if (o.charge <= 0 && o.said > 0) { o.said = 0; return [{ text: `${who} ${end}!`, cls: 'bad' }]; }
+  for (const s of STEPS) if (o.charge < s && o.said > s) { o.said = s; return [{ text: `${who} ${word(o.charge)} (${Math.round(o.charge * 100)}%).`, cls: 'sys' }]; }
+  return [];
+}
+// a clash: the empowered weapon wins it (its share of the push goes up), and it costs a little charge
+function clashK(f) {
+  const w = f.weapon; if (!w || !(w.charge > 0)) return 1;
+  const k = 1 + SPEC.clashK * w.charge; w.charge = Math.max(0, w.charge - SPEC.clashDrain);
+  return k;
+}
+
+__M.SPEC = SPEC; __M.GEAR = GEAR; __M.gearFor = gearFor; __M.giveGear = giveGear; __M.preHit = preHit; __M.postHit = postHit; __M.clashK = clashK;
+}
+
+// ===== v6/obstacles.js =====
+{
+// v0.11 obstacles (Nick, Dec 11: "start with obstacles, first static, but be prepared for the scenario where a group
+// of characters carry a big obstacle and use it as protection against crossbow fire").
+//
+// An obstacle is a box (physics.js Obstacle): bodies, weapons and fallen men collide with it; it stops bolts and arrows
+// (they stick in wood, glance off stone); it blocks sight (a man behind a wall is not picked as a target and can't be
+// shot at directly; an arrow can still be lobbed over a low one); the animated feet and the root are kept out of it
+// (a circle of the body's radius against the box, here), and the brain walks round it (wall following, brain6).
+//
+// Carry-ready: every type has a mass, and the carriable ones (mantlet) list handle points along their back edge and
+// how many bearers they need. A carried obstacle will be the same box moved kinematically (Obstacle.vel / setPose)
+// by its bearers' hands, so collision, bolts and sight work unchanged. Not built yet (Nick: after static ones are solid).
+const { Obstacle } = __M;
+const { v3, vadd, vsub, vscale, vdot, vlen, vflat, qrot, clamp } = __M;
+
+// he: half extents (m); mat: stone (bolts glance off) or wood (they stick, it wears); sight: blocks sight; tall: an
+// arrow can't be lobbed over it; carry: { bearers, handles (local points, the back face) }; color for render.js
+const OBST = {
+  wall: { name: 'stone wall', he: [1.5, 0.95, 0.28], mat: 'stone', mass: 4000, sight: true, tall: true, color: '#77716a' },
+  lowwall: { name: 'low wall', he: [1.3, 0.45, 0.3], mat: 'stone', mass: 1800, sight: false, color: '#7d766c' },
+  pillar: { name: 'pillar', he: [0.35, 1.6, 0.35], mat: 'stone', mass: 2500, sight: true, tall: true, color: '#857e74' },
+  rock: { name: 'boulder', he: [0.8, 0.6, 0.7], mat: 'stone', mass: 3000, sight: false, color: '#6b675f' },
+  crate: { name: 'crate', he: [0.5, 0.5, 0.5], mat: 'wood', mass: 120, sight: false, color: '#8a6a40' },
+  // a mantlet: a big wooden board on a frame, propped up (1.9 m wide, 1.75 m tall). Carried by three men behind it
+  mantlet: { name: 'mantlet', he: [0.95, 0.875, 0.07], mat: 'wood', mass: 70, sight: true, color: '#9a7646',
+    carry: { bearers: 3, handles: [[-0.6, 0.0, -0.15], [0.0, 0.0, -0.15], [0.6, 0.0, -0.15]] } },
+};
+const OB = { bodyR: 0.32, pad: 0.45, look: 2.6, sightH: 1.45 };
+if (typeof process !== 'undefined' && process.env && process.env.OB) Object.assign(OB, JSON.parse(process.env.OB));
+
+function addObstacle(arena, kind, x, z, yaw = 0) {
+  const T = OBST[kind], he = v3(...T.he);
+  const o = new Obstacle({ pos: v3(x, he.y, z), yaw, he, kind, mat: T.mat, def: T, hp: T.mat === 'wood' ? 1 : null });
+  arena.world.obstacles.push(o);
+  return o;
+}
+
+// battlefield layouts. Placed in the gap between the lines (two sides face each other along z) or round the middle
+// (3-4 sides): rows of cover in no man's land, so each side has to come round or over them
+const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', rocks: 'rocks and crates' };
+function layTerrain(arena, kind, opts = {}) {
+  if (!kind || kind === 'open') return;
+  const K = opts.sides ?? 2, gap = opts.gap ?? 8, wide = Math.max(4, (opts.width ?? 8) / 2), rng = arena.rng;
+  const add = (k, x, z, yaw = 0) => addObstacle(arena, k, x, z, yaw);
+  if (K <= 2) {
+    if (kind === 'walls') { for (let x = -wide; x <= wide + 0.1; x += 4.4) add(rng() < 0.5 ? 'wall' : 'lowwall', x + rng.range(-0.4, 0.4), rng.range(-0.6, 0.6), rng.range(-0.15, 0.15)); }
+    else if (kind === 'mantlets') { // a mantlet a little in front of each line, facing the enemy (cover for the crossbows behind)
+      for (const s of [-1, 1]) for (let x = -wide + 1.5; x <= wide - 1.4; x += 3.6) add('mantlet', x + rng.range(-0.3, 0.3), s * (gap / 2 - 1.6), s < 0 ? 0 : Math.PI);
+    } else if (kind === 'ruins') {
+      for (let i = 0; i < Math.round(wide * 0.9) + 2; i++) add(['pillar', 'lowwall', 'crate', 'pillar', 'wall'][i % 5], rng.range(-wide, wide), rng.range(-gap * 0.28, gap * 0.28), rng.range(0, Math.PI));
+    } else if (kind === 'rocks') {
+      for (let i = 0; i < Math.round(wide * 0.8) + 2; i++) add(i % 2 ? 'rock' : 'crate', rng.range(-wide, wide), rng.range(-gap * 0.3, gap * 0.3), rng.range(0, Math.PI));
+    }
+  } else { // round the middle: a ring of cover between the sides, a pillar in the centre
+    const R = Math.max(2.2, (opts.radius ?? 6) * 0.45);
+    add('pillar', 0, 0);
+    const n = kind === 'ruins' ? 2 * K : K;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * (i + 0.5)) / n, k = kind === 'walls' ? (i % 2 ? 'lowwall' : 'wall') : kind === 'mantlets' ? 'mantlet' : kind === 'rocks' ? (i % 2 ? 'rock' : 'crate') : ['pillar', 'lowwall', 'crate'][i % 3];
+      add(k, -R * Math.sin(a), -R * Math.cos(a), a + Math.PI / 2);
+    }
+  }
+}
+
+// keep a ground point (the root) out of every box, the body's radius away; returns the push (to cancel velocity into it)
+function pushOut(p, r, obstacles) {
+  let q = p, pushed = null;
+  for (const o of obstacles) {
+    if (o.carried) continue;
+    const l = o.local(q), h = o.he, ex = Math.abs(l.x) - h.x - r, ez = Math.abs(l.z) - h.z - r;
+    if (ex >= 0 || ez >= 0) continue;
+    // corners: round them (a circle against the box's footprint)
+    const cx = clamp(l.x, -h.x, h.x), cz = clamp(l.z, -h.z, h.z), dx = l.x - cx, dz = l.z - cz, d = Math.hypot(dx, dz);
+    let nl;
+    if (d > 1e-6 && (Math.abs(l.x) > h.x || Math.abs(l.z) > h.z)) { if (d >= r) continue; nl = v3((dx / d) * (r - d), 0, (dz / d) * (r - d)); }
+    else nl = ex > ez ? v3(Math.sign(l.x || 1) * -ex, 0, 0) : v3(0, 0, Math.sign(l.z || 1) * -ez);
+    const nw = qrot(o.q, nl);
+    q = vadd(q, nw); pushed = pushed ? vadd(pushed, nw) : nw;
+  }
+  return { p: q, pushed };
+}
+
+// is the sight line between two points clear of sight-blocking boxes?
+function seeLine(arena, a, b) {
+  const obs = arena.world.obstacles; if (!obs.length) return true;
+  for (const o of obs) { if (!o.def.sight) continue; const t = o.ray(a, b); if (t != null && t > 0.02 && t < 0.98) return false; }
+  return true;
+}
+function canSee(arena, f, o) {
+  if (!arena.world.obstacles.length) return true;
+  const a = vadd(vflat(f.body.parts.pelvis.pos), v3(0, OB.sightH * f.body.hs, 0)), b = o.body.parts.chest.pos;
+  return seeLine(arena, a, b);
+}
+// can an arrow be lobbed from a to b at elevation th? (two straight legs through the arc's top; tall boxes only)
+function lobClear(arena, a, b, th) {
+  const obs = arena.world.obstacles; if (!obs.length) return true;
+  const mid = vscale(vadd(a, b), 0.5), D = vlen(vflat(vsub(b, a))), top = vadd(mid, v3(0, D * Math.tan(th) / 4, 0));
+  for (const o of obs) { if (!o.def.tall) continue; for (const [p, q] of [[a, top], [top, b]]) { const t = o.ray(p, q); if (t != null && t > 0.02 && t < 0.98) return false; } }
+  return true;
+}
+// a flat shot (crossbow, close bow shot): is the line clear of every box? (cover of any height stops a bolt)
+function shotClear(arena, a, b) {
+  const obs = arena.world.obstacles; if (!obs.length) return true;
+  for (const o of obs) { const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
+  return true;
+}
+
+// wall following: if walking `want` (m/s, ground) from p runs into a box within OB.look m, slide along its face
+// toward the side that keeps closest to the wanted direction
+function steerAround(arena, p, want, mem = null) {
+  const obs = arena.world.obstacles, sp = vlen(want); if (!obs.length || sp < 0.05) return want;
+  const dir = vscale(want, 1 / sp), end = vadd(p, vscale(dir, OB.look));
+  let best = null, bt = 2;
+  for (const o of obs) {
+    if (o.carried) continue;
+    const t = o.ray(v3(p.x, 0.3, p.z), v3(end.x, 0.3, end.z), OB.pad + OB.bodyR - 0.1);
+    if (t != null && t < bt) { bt = t; best = o; }
+  }
+  if (!best) return want;
+  // the face we would meet: from the box's centre toward me, in its frame
+  const l = best.local(p), h = best.he, ux = Math.abs(l.x) / (h.x + 0.01), uz = Math.abs(l.z) / (h.z + 0.01);
+  const nL = ux > uz ? v3(Math.sign(l.x || 1), 0, 0) : v3(0, 0, Math.sign(l.z || 1)), n = qrot(best.q, nL);
+  let t = v3(-n.z, 0, n.x);
+  // which way round: kept per box once chosen (else it dithers when walking straight at a face); first choice: the way
+  // the wanted direction leans, or (head on) toward the nearer end of the face
+  let sgn = mem && mem.o === best ? mem.s : 0;
+  if (!sgn) {
+    const dd = vdot(t, dir);
+    if (Math.abs(dd) > 0.25) sgn = Math.sign(dd);
+    else { const along = ux > uz ? l.z : l.x, tl = ux > uz ? v3(0, 0, 1) : v3(1, 0, 0); sgn = Math.sign(vdot(qrot(best.q, tl), t) * (along || 1)); }
+    if (mem) { mem.o = best; mem.s = sgn; }
+  }
+  t = vscale(t, sgn);
+  // (keep a little of the wanted direction once clear of the corner, and lean off the face as it gets close)
+  const close = clamp(1 - bt, 0, 1);
+  const out = vadd(vscale(t, 0.85 + 0.15 * close), vscale(n, 0.25 * close));
+  const L = vlen(out);
+  return vscale(out, sp / L);
+}
+
+__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround;
+}
+
 // ===== v6/moves.js =====
 {
 // v0.6 moves: authored key poses with timing windows (Dark Souls style), followed by the muscles.
@@ -5011,6 +5420,8 @@ const GUARDS = {
   // the aim and spanning poses are built at runtime (src/v6/ranged.js XB)
   crossbow: { h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], l: [0.05, 1.2, 0.5], tw: -0.2, ln: 0.06, pole: [-0.7, -1, -0.3] },
   none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
+  // v0.11 a bow carried low in front, arrow pointing at the ground ahead (the string hand on it at runtime)
+  bow: { h: [-0.12, 1.08, 0.36], b: [0.1, -0.25, 0.96], l: [0.05, 1.12, 0.1], tw: -0.25, ln: 0.05, pole: [-0.7, -1, -0.3] },
 };
 
 const MOVES = {
@@ -5157,6 +5568,7 @@ const MOVES = {
 };
 // v0.9c a crossbow in close is a club: an overhead smash with the bow end (both hands on it) and a ram with the nose
 moveCrossbow();
+MOVES.bow = MOVES.crossbow; // (an archer caught in close swings the bow: v0.11)
 function moveCrossbow() {
   MOVES.crossbow = {
     smash: { reach: 0.85, cost: 0.24, poise: 0.35, active: [0.36, 0.56], adv: [0.18, 0.5, 0.28], end: 1.25, target: 'head', alt: ['chest'],
@@ -5187,8 +5599,24 @@ function moveCrossbow() {
 const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
 const TARGETS = { head: ['head', 0], chest: ['chest', 0], belly: ['pelvis', 0], arm: ['forearm', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
+// v0.11 body types: a move set with each blow's reach scaled for the fighter's size (arm and entry step scale with
+// height, the weapon doesn't). The entry step itself is scaled where it is walked (puppet locomote), so adv stays.
+const SCALED = new Map();
+function movesFor(f) {
+  const kind = f && f.weapon ? f.weapon.kind : 'none', base = MOVES[kind];
+  const hs = (f && f.body && f.body.hs) || 1;
+  if (!base || Math.abs(hs - 1) < 0.02) return base;
+  const key = kind + ':' + hs.toFixed(2);
+  let s = SCALED.get(key);
+  if (!s) {
+    s = {};
+    for (const [n, m] of Object.entries(base)) s[n] = { ...m, reach: Math.max(0.5, m.reach + (0.7 + (m.adv ? m.adv[2] : 0)) * (hs - 1)) };
+    SCALED.set(key, s);
+  }
+  return s;
+}
 
-__M.GUARDS = GUARDS; __M.MOVES = MOVES; __M.PARRY = PARRY; __M.TARGETS = TARGETS;
+__M.GUARDS = GUARDS; __M.MOVES = MOVES; __M.PARRY = PARRY; __M.TARGETS = TARGETS; __M.movesFor = movesFor;
 }
 
 // ===== v6/shields.js =====
@@ -5344,7 +5772,7 @@ const { wearShield } = __M;
 // kicks the stock), reload pose and walking speed while spanning (slow), bolt life on the ground / in a body (s)
 const XB = {
   raiseT: 0.45, tol: 0.035, steadyW: 1.0, holdT: 0.18, maxT: 2.2, minD: 2.5, maxD: 25, lineW: 0.6, leadK: 0.8, drag: 0.004, recoil: 0.3,
-  corrK: 2, corrMax: 0.6, gripK: 2, gripKp: 50, grip2F: 400, offTone: 0.6, slow: 0.5, groundLife: 20, stuckLife: 1e9, hitR: 0.004, closeD: 1.9, backOff: 6, backV: 0.7, rearGap: 4.5,
+  corrK: 2, corrMax: 0.6, gripK: 2, gripKp: 50, grip2F: 400, offTone: 0.6, slow: 0.5, groundLife: 20, stuckLife: 1e9, hitR: 0.004, closeD: 1.9, backOff: 6, backV: 0.7, rearGap: 4.5, arcSafe: 1.4, maxErr: 0.2,
   // root-frame keys (1.0-height rig): the guard carry, the aim (butt in the shoulder, cheek on the stock) and the
   // spanning pose (nose down at the feet, bent over it)
   aimH: [-0.15, 1.4, 0.36], aimPole: [-1, -0.2, 0], reloadH: [-0.05, 0.98, 0.34], reloadB: [0.0, -0.82, 0.57], reloadLn: 0.32, reloadDp: 0.07,
@@ -5369,11 +5797,13 @@ class Bolts {
     // scatter: two perpendicular deviations of spread (1 sigma)
     const u = vnorm(Math.abs(ax.y) < 0.9 ? v3(-ax.z, 0, ax.x) : v3(1, 0, 0)), vv = vnorm(v3(ax.y * u.z - ax.z * u.y, ax.z * u.x - ax.x * u.z, ax.x * u.y - ax.y * u.x));
     const dir = vnorm(vadd(ax, vadd(vscale(u, gauss(rng) * R.spread), vscale(vv, gauss(rng) * R.spread))));
-    const vel = vadd(vscale(dir, R.speed), vscale(w.bodies[0].vel, 0.5)); // (half the stock's own motion: the prod pushes against it)
-    const b = { id: ++BOLT_ID, p, v: vel, owner: f, team: f.team, age: 0, m: R.boltMass, live: true, target: f.puppet.xbow && f.puppet.xbow.target, from: p };
+    // v0.11 a lobbed arrow leaves at the speed the archer chose for the distance (x.shotV), give or take vJit
+    const x = f.puppet.xbow, sp0 = x && x.shotV ? x.shotV * (1 + (R.arc ? R.arc.vJit : 0) * gauss(rng)) : R.speed;
+    const vel = vadd(vscale(dir, sp0), vscale(w.bodies[0].vel, 0.5)); // (half the stock's own motion: the prod pushes against it)
+    const b = { id: ++BOLT_ID, p, v: vel, owner: f, team: f.team, age: 0, m: R.boltMass, live: true, target: x && x.target, from: p, arrow: !!R.arrow, hitV: x && x.shotV && R.arc ? R.arc.hitV : null };
     this.fly.push(b); this.stats.shot++;
     // the stock kicks back a little
-    w.bodies[0].applyImpulse(vscale(dir, -R.boltMass * R.speed * XB.recoil), v3());
+    w.bodies[0].applyImpulse(vscale(dir, -R.boltMass * sp0 * XB.recoil * (R.arrow ? 0.3 : 1)), v3());
     return b;
   }
   step(dt) {
@@ -5396,11 +5826,14 @@ class Bolts {
         for (const pb of Object.values(f.body.parts)) { if (f.lost && f.lost.has(pb.userData.part)) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
         if (f.shield) for (const [q0, q1, r] of f.shield.body.segments()) test(q0, q1, r, { f, body: f.shield.body, shield: true });
       }
+      // v0.11 obstacles: a box in the way (nearest hit wins, like a body)
+      for (const o of A.world.obstacles) { const t = o.ray(p0, p1); if (t != null && (!best || t < best.s)) best = { s: t, obstacle: o }; }
       // the ground
       if (p1.y <= 0 && (!best || (p0.y > 0 && p0.y / (p0.y - p1.y) < best.s))) best = { s: p0.y > 0 ? p0.y / (p0.y - p1.y) : 0, ground: true };
       if (!best) { b.p = p1; if (b.age < 6) keep.push(b); continue; }
       const at = vadd(p0, vscale(vsub(p1, p0), best.s));
       if (best.ground) { this.stick(b, null, v3(at.x, 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
+      if (best.obstacle) { this.onObstacle(b, best.obstacle, at); continue; }
       if (!b.live) { this.stick(b, null, v3(at.x, 0.01, at.z)); continue; } // a spent bolt just drops
       const { f: victim, body, shield } = best.what;
       if (shield) { this.onShield(b, victim, body, at); continue; }
@@ -5413,8 +5846,15 @@ class Bolts {
   // a bolt that comes to rest: in a body or board (local frame), or lying on the ground
   stick(b, body, at, dir = null) {
     const d = vnorm(dir ?? b.v);
-    if (body) this.stuck.push({ body, lp: body.localPoint(at), ld: qrot(qconj(body.q), d), t: this.A.time });
-    else this.stuck.push({ body: null, p: at, d: vnorm(v3(d.x, 0, d.z)), t: this.A.time });
+    if (body) this.stuck.push({ body, lp: body.localPoint(at), ld: qrot(qconj(body.q), d), t: this.A.time, arrow: b.arrow });
+    // (v0.11 an arrow that came down steeply stands in the ground at its angle)
+    else this.stuck.push({ body: null, p: at, d: b.arrow ? vnorm(v3(d.x, Math.max(d.y, -0.9), d.z)) : vnorm(v3(d.x, 0, d.z)), t: this.A.time, arrow: b.arrow });
+  }
+  // v0.11 a bolt or arrow on an obstacle: it sticks in wood (drawn there), glances off stone and drops
+  onObstacle(b, o, at) {
+    if (b.live) this.stats.hitCover = (this.stats.hitCover ?? 0) + 1;
+    if (o.mat === 'wood') { this.stuck.push({ body: null, obstacle: o, lp: o.local(vadd(at, vscale(vnorm(b.v), 0.05))), ld: qrot(qconj(o.q), vnorm(b.v)), t: this.A.time, arrow: b.arrow }); return; }
+    b.live = false; b.v = vadd(vscale(b.v, -0.12), v3(0, 1.2, 0)); b.p = vsub(at, vscale(vnorm(b.v), 0.02)); this.fly.push(b);
   }
   onShield(b, victim, board, at) {
     const A = this.A, S = victim.shield.def, sp = vlen(vsub(b.v, board.pointVel(vsub(at, board.pos)))), E = 0.5 * b.m * sp * sp;
@@ -5425,7 +5865,7 @@ class Bolts {
     if (steel) { b.live = false; b.v = vscale(b.v, -0.15); b.p = at; this.fly.push(b); }
     else this.stick(b, board, vadd(at, vscale(vnorm(b.v), 0.03)));
     pp.boltsOnShield = (pp.boltsOnShield ?? 0) + 1;
-    A.emit({ type: 'boltShield', attacker: b.owner, victim, E, covered: !!pp.cover, dist: vlen(vflat(vsub(at, b.from))), text: `${b.owner.name}'s bolt ${steel ? 'rings off' : 'thuds into'} ${victim.name}'s ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
+    A.emit({ type: 'boltShield', attacker: b.owner, victim, E, covered: !!pp.cover, dist: vlen(vflat(vsub(at, b.from))), text: `${b.owner.name}'s ${b.arrow ? 'arrow' : 'bolt'} ${steel ? 'rings off' : 'thuds into'} ${victim.name}'s ${S.short}${wear ? ', ' + wear : ''}.`, cls: 'sys' });
   }
   onBody(b, victim, body, at, best) {
     const A = this.A;
@@ -5441,9 +5881,10 @@ class Bolts {
     at = entry;
     const vn = Math.max(0, -vdot(rv, n)), vt = vlen(vsub(rv, vscale(n, -vn))), cos = clamp(vn / Math.max(spd, 1e-3), 0, 1);
     // a glancing bolt carries less into the body (the effective speed falls with the angle; the tangential part slides)
-    const speed = spd * Math.sqrt(Math.max(cos, 0.3));
+    // (v0.11 a lobbed arrow strikes like a war arrow at the end of a long shot: b.hitV, see combat.js bow)
+    const speed = Math.max(spd, b.hitV ?? 0) * Math.sqrt(Math.max(cos, 0.3));
     this.stats.hitBody++;
-    A.pending.set('bolt:' + b.id, { t0: A.time, attacker: b.owner, victim, striker: { userData: { bolt: true }, mass: b.m }, struck: body, feature: 'bolt', speed, slide: vt, point: at,
+    A.pending.set('bolt:' + b.id, { t0: A.time, attacker: b.owner, victim, striker: { userData: { bolt: true }, mass: b.m }, struck: body, feature: b.arrow ? 'arrow' : 'bolt', speed, slide: vt, point: at,
       impulse: null, dir: vnorm(rv), bolt: b, boltMass: b.m, dist: vlen(vflat(vsub(at, b.from))) });
     // it stays in if it got through the armour (decided when the hit settles), else it falls away: stick it now and
     // let settleHits drop it (see boltSettled)
@@ -5461,11 +5902,14 @@ class Bolts {
   }
   // world segments to draw: [tail, head] of every bolt in flight or stuck (0.38 m bolt; a stuck one shows its back part)
   drawList() {
-    const out = [], L = 0.38;
-    for (const b of this.fly) { const d = vnorm(b.v); out.push([vsub(b.p, vscale(d, L)), b.p]); }
+    const out = [];
+    for (const b of this.fly) { const d = vnorm(b.v), L = b.arrow ? 0.75 : 0.38; out.push([vsub(b.p, vscale(d, L)), b.p, b.arrow]); }
     for (const s of this.stuck) {
-      if (s.body) { const p = s.body.worldPoint(s.lp), d = qrot(s.body.q, s.ld); out.push([vsub(p, vscale(d, L * 0.7)), p]); }
-      else out.push([vsub(s.p, vscale(s.d, L * 0.5)), vadd(s.p, vscale(s.d, L * 0.5))]);
+      const L = s.arrow ? 0.75 : 0.38;
+      if (s.body) { const p = s.body.worldPoint(s.lp), d = qrot(s.body.q, s.ld); out.push([vsub(p, vscale(d, L * 0.7)), p, s.arrow]); }
+      else if (s.obstacle) { const p = s.obstacle.world(s.lp), d = qrot(s.obstacle.q, s.ld); out.push([vsub(p, vscale(d, L * 0.7)), p, s.arrow]); }
+      else if (s.arrow) out.push([vsub(s.p, vscale(s.d, L * 0.75)), s.p, true]);
+      else out.push([vsub(s.p, vscale(s.d, L * 0.5)), vadd(s.p, vscale(s.d, L * 0.5)), s.arrow]);
     }
     return out;
   }
@@ -5482,8 +5926,9 @@ __M.XB = XB; __M.xbowNut = xbowNut; __M.Bolts = Bolts;
 //  - punishes a recovery; backs off after its own blow now and then; circles a little;
 //  - attacks a fallen opponent with a downward blow;
 //  - stamina gates everything (low stamina: hang back, no parries).
-const { MOVES, TARGETS } = __M;
+const { MOVES, TARGETS, movesFor } = __M;
 const { XB } = __M;
+const { steerAround, canSee, shotClear, lobClear } = __M;
 const { ARMOR_SETS } = __M;
 const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } = __M;
 
@@ -5538,6 +5983,8 @@ const G6 = {
   freeK: 2.5, freeCool: 0.6, freeIn: 0.15,
   // v0.9c closing speed under crossbows (m/s)
   xbowV: 1.8,
+  // v0.11 a foe hidden behind a sight-blocking obstacle counts as this many m further
+  hiddenW: 5,
 };
 if (typeof process !== 'undefined' && process.env && process.env.G6) Object.assign(G6, JSON.parse(process.env.G6));
 
@@ -5546,10 +5993,16 @@ class Brain6 {
     this.f = f; this.rng = rng; this.t = rng.range(0, B6.think); this.seen = new Map(); this.retreat = 0; this.circle = rng.range(-1, 1);
     this.cool = rng.range(0.5, 1.5); this.attacks = 0;
   }
-  moveSet() { return MOVES[this.f.weapon ? this.f.weapon.kind : 'none'] || {}; }
+  moveSet() { return movesFor(this.f) || {}; }
   think(dt) {
     this.cool -= dt; this.retreat -= dt;
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
+    this.decide();
+    // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
+    const f = this.f, pp = f.puppet;
+    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+  }
+  decide() {
     const f = this.f;
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
@@ -5589,11 +6042,22 @@ class Brain6 {
     }
     return true;
   }
+  // v0.11 a lobbed arrow goes over my own men: what matters is nobody of mine standing near where it comes down
+  // (it lands long or short by a metre or two). Within arc.minD a bow shoots flat like a crossbow.
+  clearShot(o, d) {
+    const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
+    // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
+    const tp = vflat(o.body.parts.pelvis.pos);
+    for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
+    return true;
+  }
   // the crossbowman: shoot from range, back off while spanning, club in close. Returns true when it set the move.
   shoot() {
     const f = this.f, pp = f.puppet, x = pp.xbow;
     if (!x || !f.weapon || f.weapon.dropped || !f.weapon.def.ranged || f.down || f.out || x.state === 'empty') return false;
-    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes();
+    const me = vflat(f.body.parts.pelvis.pos), foes = this.foes(), maxD = f.weapon.def.ranged.maxD ?? XB.maxD;
     if (!foes.length) { pp.lowerAim(); pp.wantV = v3(); return true; }
     const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : v3(0, 0, 1) }; });
     const standing = info.filter((i) => !i.o.down);
@@ -5610,14 +6074,14 @@ class Brain6 {
     }
     if (x.state === 'aim') {
       const tg = info.find((i) => i.o === x.target);
-      if (!tg || tg.d > XB.maxD + 2 || tg.d < XB.minD * 0.8 || !this.lineClear(tg.o)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
+      if (!tg || tg.d > maxD + 2 || tg.d < XB.minD * 0.8 || !this.clearShot(tg.o, tg.d)) { pp.lowerAim(); this.lowered = (this.lowered ?? 0) + 1; }
       else { face(tg); pp.wantV = v3(); return true; }
     }
     // loaded: pick a mark (near, standing, with a clear line, not behind a shield facing me)
     let best = null, bs = 1e9;
     for (const i of info) {
-      if (i.d < XB.minD || i.d > XB.maxD) continue;
-      if (!this.lineClear(i.o)) continue;
+      if (i.d < XB.minD || i.d > maxD) continue;
+      if (!this.clearShot(i.o, i.d)) continue;
       const sh = i.o.shield && !i.o.shield.dropped && !i.o.down, facing = vdot(i.dir, v3(Math.sin(i.o.puppet.root.yaw), 0, Math.cos(i.o.puppet.root.yaw))) < -0.3;
       const sc = i.d + (i.o.down ? 6 : 0) + (sh && facing ? 4 * (i.o.shield.def.blockP ?? 1) : 0) + (i.o === x.lastTarget ? -1 : 0);
       if (sc < bs) { bs = sc; best = i; }
@@ -5626,7 +6090,7 @@ class Brain6 {
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
-    if (near.d > XB.maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
+    if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
     if (near.d >= XB.minD) { const side = v3(near.dir.z, 0, -near.dir.x); pp.wantV = vscale(side, (this.circle >= 0 ? 1 : -1) * 0.6); return true; }
     // closer than minD but not yet in club range: back off to shooting range
     pp.wantV = vscale(near.dir, -B6.walkV); return true;
@@ -5676,7 +6140,8 @@ class Brain6 {
       for (const x of info) {
         const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
         const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
-          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0);
+          - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0)
+          + (A.world.obstacles.length && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
         if (sc < bs) { bs = sc; best = x.o; }
       }
       if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
@@ -5733,7 +6198,7 @@ class Brain6 {
     if (opp.out) { pp.wantV = v3(); return; }
     // disarmed: keep out of his reach and circle (no pick-up yet)
     if (!f.weapon || f.weapon.dropped) {
-      const oR = Math.max(...Object.values(MOVES[opp.weapon ? opp.weapon.kind : 'none'] || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
+      const oR = Math.max(...Object.values(movesFor(opp) || { x: { reach: 0.8 } }).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
       const keep = oR + 0.6;
       pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
       return;
@@ -5758,7 +6223,7 @@ class Brain6 {
     const pointFwd = tip ? vdot(vflat(vsub(tip, opp.body.parts.pelvis.pos)), vscale(dir, -1)) : 0;
     const pointD = tip ? vlen(vsub(tip, f.body.parts.head.pos)) : 9;
     const myReach = Math.max(...Object.values(set).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
-    const oppSet = MOVES[opp.weapon ? opp.weapon.kind : 'none'] || {};
+    const oppSet = movesFor(opp) || {};
     const oppReach = Math.max(...Object.values(oppSet).filter((m) => !m.down).map((m) => m.reach + (m.adv ? m.adv[2] : 0)));
     // the opponent is down: walk up and strike down at him
     if (opp.down) {
@@ -5940,11 +6405,12 @@ __M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.p
 //   5. watches for falls, and runs the ragdoll and get-up states.
 // Hits, clashes, poise and stamina come in through onHit / onClash (called by the arena).
 const { Rig, jointTarget, angVel } = __M;
-const { MOVES, GUARDS, PARRY, TARGETS } = __M;
+const { MOVES, GUARDS, PARRY, TARGETS, movesFor } = __M;
 const { stanceFor } = __M;
 const { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHAND } = __M;
 const { SHIELDS, SH, dropShield, shieldQ } = __M;
 const { XB, xbowNut } = __M;
+const { pushOut, OB } = __M;
 const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } = __M;
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -5997,7 +6463,7 @@ const P6 = {
   // the line of his blow (the target it is aimed at and the blade's angle at contact), sets the blade across it once
   // (no chasing the weapon around), and a parry that met his blade can turn straight into a riposte
   block: { on: 1, out: 0.28, reach: 0.62, ripDelay: 0.06, fromRecover: 0.12 },
-  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
+  guard: { on: 1, stagger: { sword: 0.72, mace: 0.62, none: 0.6, greatsword: 0.7, lance: 0.78, crossbow: 0.6, bow: 0.55 }, width: { sword: 0.32, mace: 0.34, none: 0.3, greatsword: 0.34, lance: 0.3, crossbow: 0.32, bow: 0.3 }, depth: { sword: 0.845, mace: 0.86, none: 0.87, greatsword: 0.85, lance: 0.85, crossbow: 0.88, bow: 0.88 }, rearToe: 1.0, rearWeight: 0.5, hipOff: 0.55, baseK: 0.3 },
   // the guard is never still (reference: something every 0.3-0.5 s, a real adjusting step every 0.5-1 s)
   // (sink/adjust in H; an adjusting step moves one foot to a new spot in the guard, 0.03-0.08 H off its ideal, so
   // the step itself is 0.05-0.15 H; offsets fade while walking or attacking)
@@ -6055,6 +6521,8 @@ class Puppet {
     this.f = f;
     const P = f.body.parts;
     this.hs = f.body.hs;
+    // v0.11 body types: agility (walk, turn, blow tempo) and endurance (stamina) from the race
+    this.agi = f.race ? f.race.agi : 1; this.endu = f.race ? f.race.endu : 1;
     this.rig = new Rig(this.hs);
     this.mass = Object.values(P).reduce((s, b) => s + b.mass, 0) + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0) + (f.shield ? f.shield.def.mass : 0);
     const fwd = qrot(P.pelvis.q, Za);
@@ -6348,6 +6816,24 @@ class Puppet {
     let tof = vlen(vsub(T0, p)) / R.speed;
     for (let k = 0; k < 2; k++) { const D = vlen(vsub(vadd(T0, vscale(tv, tof)), p)); tof = D / (R.speed * (1 - XB.drag * D / 2)); }
     const T = vadd(vadd(T0, vscale(tv, tof)), v3(0, 0.5 * G * tof * tof, 0));
+    x.shotV = null;
+    // v0.11 a bow lobs past arc.minD: launch angle from the distance, speed that carries the arrow there under gravity
+    // (two passes for the lead over the longer flight)
+    const A = R.arc;
+    if (A) {
+      let Tg = vadd(T0, vscale(tv, tof));
+      for (let k = 0; k < 3; k++) {
+        const dh = vsub(Tg, p), D = Math.hypot(dh.x, dh.z), dy = dh.y;
+        if (D < A.minD) break;
+        const th = Math.min(A.max, A.a0 + A.k * D), c = Math.cos(th), den = 2 * c * c * (D * Math.tan(th) - dy);
+        if (den <= 0.05) break;
+        const v = Math.min(R.speed, Math.sqrt(G * D * D / den)), fl = D / (v * c);
+        x.shotV = v; x.arcTh = th;
+        Tg = vadd(T0, vscale(tv, fl));
+        const h = vnorm(v3(Tg.x - p.x, 0, Tg.z - p.z)); x.arcDir = vnorm(v3(h.x * c, Math.sin(th), h.z * c));
+      }
+      if (x.shotV) return x.arcDir;
+    }
     return vnorm(vsub(T, p));
   }
   updateXbow(dt) {
@@ -6371,7 +6857,9 @@ class Puppet {
     if (x.t > XB.raiseT * 0.6) { x.corr = vadd(x.corr ?? v3(), vscale(vsub(x.dir, ax), XB.corrK * dt)); const cl = vlen(x.corr); if (cl > XB.corrMax) x.corr = vscale(x.corr, XB.corrMax / cl); }
     if (x.t < XB.raiseT) return;
     const err = Math.acos(clamp(vdot(ax, x.dir), -1, 1));
-    x.err = err; x.on = err < XB.tol && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    x.err = err; x.on = err < (w.def.ranged.tol ?? XB.tol) && vlen(w.bodies[0].angVel) < XB.steadyW ? (x.on ?? 0) + dt : Math.max(0, (x.on ?? 0) - 2 * dt);
+    // (v0.11 a shot that is still way off the line when time runs out is not loosed: lower and aim again)
+    if (x.t > XB.maxT && err > XB.maxErr) { this.lowerAim(); return; }
     if (x.on >= XB.holdT || x.t > XB.maxT) {
       x.fire = true; x.state = 'reload'; x.prog = 0; x.t = 0; x.shots++; x.lastErr = err; x.firedAt = tg;
       f.events.push({ t: f.world.time, type: 'loose', who: f.name, at: tg.name, err, aimT: x.t, hurried: x.on < XB.holdT, hidden: true });
@@ -6382,7 +6870,7 @@ class Puppet {
   driveXbow() {
     const x = this.xbow, w = this.f.weapon; if (!x || !w || w.dropped || !w.grip) return;
     if (x.state === 'aim' && x.dir && x.t > XB.raiseT * 0.5 && !this.f.down) {
-      const z = x.dir, y0 = qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters)
+      const z = x.dir, y0 = w.def.ranged.arrow ? Y : qrot(w.bodies[0].q, Y), yv = vsub(y0, vscale(z, vdot(y0, z))), y = vlen(yv) > 1e-3 ? vnorm(yv) : Xa; // (keep its roll: only the pointing matters; v0.11 a bow is held with its stave upright)
       w.grip.targetWorld = qfromBasis(vcross(y, z), y, z);
       w.grip.maxTorque = w.gripOpts.maxTorque * XB.gripK; w.grip.kp = XB.gripKp;
       if (w.grip2) w.grip2.maxForce = XB.grip2F;
@@ -6400,8 +6888,8 @@ class Puppet {
     const x = this.xbow, f = this.f; if (!f.weapon || f.weapon.dropped || this.wh !== 'R') return;
     if (x.state === 'aim' && x.dir) {
       const u = smooth(x.t / XB.raiseT), bL = qrot(qconj(R), vnorm(vadd(x.dir, x.corr ?? v3())));
-      k.h = vlerp(k.h, arr(XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
-    } else if (x.state === 'reload') {
+      k.h = vlerp(k.h, arr(f.weapon.def.ranged.aimH ?? XB.aimH), u); k.b = vnorm(vlerp(k.b, bL, u)); k.pole = vnorm(vlerp(arr(this.guard().pole), arr(XB.aimPole), u)); k.tw += (-0.25 - k.tw) * u; k.ln += (0.02 - k.ln) * u;
+    } else if (x.state === 'reload' && !f.weapon.def.ranged.arrow) { // (a bow is nocked and drawn from the carry: no spanning pose)
       const T = f.weapon.def.ranged.reload, u = smooth(Math.min(x.t / 0.4, (T - x.prog) / 0.4, 1));
       const bob = 0.03 * Math.sin(x.prog * 2.2) * u; // hauling the string back: the body rocks over the bow
       k.h = vlerp(k.h, vadd(arr(XB.reloadH), v3(0, bob, 0)), u); k.b = vnorm(vlerp(k.b, arr(XB.reloadB), u)); k.ln += XB.reloadLn * u; k.dp = (k.dp ?? 0) + (XB.reloadDp + bob) * u;
@@ -6412,11 +6900,11 @@ class Puppet {
   canAct() { return !this.xbowBusy() && !this.switching && !(this.displaced > 0) && this.state === 'stand' && this.stagger <= 0 && !(this.settle > 0) && (!this.move || this.move.phase === 'recover' && this.move.t > this.move.def.end - 0.2 || this.ripostable()); }
   ripostable() { const m = this.move; return !!(P6.block.on && m && m.parry && m.met && m.t > m.metT + P6.block.ripDelay && !(this.displaced > 0)); }
   startMove(name, target = null) {
-    const f = this.f, set = MOVES[f.weapon ? f.weapon.kind : 'none'];
+    const f = this.f, set = movesFor(f);
     let def = set && set[name];
     if (def && target && target !== def.target) def = { ...def, target };
     if (!def || !this.canAct() || this.stamina < def.cost * 0.5 || (this.unsteady() && !def.down && !this.ripostable())) return null;
-    this.stamina -= def.cost;
+    this.stamina -= def.cost / this.endu;
     this.move = new MoveRun(name, def, this.currentKey(), { guardKey: this.guardKey() });
     this.move.foe = f.opponent; // v0.8: the blow stays on the man it was started at, whoever the brain looks at next
     return this.move;
@@ -6553,7 +7041,7 @@ class Puppet {
     // stamina and poise
     const busy = this.move || this.stagger > 0;
     const shR = this.hasShield() ? this.f.shield.def.regen : 1;
-    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen) * shR, 0, 1);
+    this.stamina = clamp(this.stamina + dt * (busy ? P6.stamina.regenBusy : P6.stamina.regen) * shR * this.endu, 0, 1);
     this.poiseT += dt; if (this.poiseT > P6.react.poiseWait) this.poise = Math.min(1, this.poise + P6.react.poiseRegen * dt);
     f.fatigueScale = 0.75 + 0.25 * Math.sqrt(this.stamina);
     f.stamina = this.stamina;
@@ -6567,7 +7055,7 @@ class Puppet {
     if (this.move) {
       const mv = this.move, Wd = P6.wound;
       // a hurt weapon arm (or the off hand) is slower through the whole blow
-      if (mv.rate == null) mv.rate = (Wd.rateMin + (1 - Wd.rateMin) * this.limbUse('arm' + this.wh)) * (this.wh === 'L' ? Wd.offHand : 1);
+      if (mv.rate == null) mv.rate = (Wd.rateMin + (1 - Wd.rateMin) * this.limbUse('arm' + this.wh)) * (this.wh === 'L' ? Wd.offHand : 1) * Math.sqrt(this.agi);
       mv.t += dt * mv.rate;
       const a = mv.def.active;
       mv.phase = mv.t < a[0] ? 'windup' : mv.t < a[1] ? 'active' : 'recover';
@@ -6632,13 +7120,13 @@ class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
       const a = vdot(want, fw), b = vdot(want, sd);
-      const vS = this.dodge > 0 ? W.vDodge : W.vSide; // a sidestep is quick (Nick: feet move faster than weapons)
-      want = vadd(vscale(fw, a < 0 ? Math.max(a, -(this.dodge > 0 ? W.vDodgeBack : W.vBack)) : a), vscale(sd, clamp(b, -vS, vS)));
+      const vS = (this.dodge > 0 ? W.vDodge : W.vSide) * this.agi; // a sidestep is quick (Nick: feet move faster than weapons)
+      want = vadd(vscale(fw, a < 0 ? Math.max(a, -(this.dodge > 0 ? W.vDodgeBack : W.vBack) * this.agi) : a), vscale(sd, clamp(b, -vS, vS)));
     }
     // the entry step taken with a blow
     const mv = this.move;
@@ -6654,8 +7142,11 @@ class Puppet {
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
-    const yr = W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
+    const yr = this.agi * W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
+    // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
+    const obs = f.world.obstacles;
+    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
@@ -7160,8 +7651,12 @@ const { RIG } = __M;
 const { Brain6, RANKS } = __M;
 const { makeShield, wearShield, SH } = __M;
 const { Bolts, XB } = __M;
+const { RACES, raceStats, RACE_MIX } = __M;
+const { preHit, postHit, clashK, gearFor, giveGear } = __M;
+const { layTerrain } = __M;
 
 const DT6 = 1 / 240;
+const ARM_MIN = 0.8;
 let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
 const YIELD = { on: 1, T: 3 };
@@ -7186,6 +7681,8 @@ const KITS = {
   greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
   // v0.9c a crossbowman in a padded jacket and steel cap (stands behind his line: rear)
   crossbow: { ...K_SWORD, weapon: 'crossbow', armor: 'padded', rear: true },
+  // v0.11 an archer (padded jacket and cap, behind his line like the crossbowmen)
+  bow: { ...K_SWORD, weapon: 'bow', armor: 'padded', rear: true },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 const LINE_KITS = {
@@ -7194,6 +7691,9 @@ const LINE_KITS = {
   mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
   // v0.9c the same with two crossbowmen behind each line (6 in front + 2 behind)
   mixedX: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'crossbow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'crossbow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'crossbow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
+  // v0.11 the same with two archers behind each line; and a line of everything with an archer and a crossbowman
+  mixedB: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'bow', 'bow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'bow', 'bow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'bow', 'bow']].map((l) => l.map((k) => KITS[k])),
+  mixedXB: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'bow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'bow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'bow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
   // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
   xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
   swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
@@ -7206,28 +7706,37 @@ const TEAMS = [
     colors: ['#8fa3b8', '#7f98ad', '#98b0c4', '#7290a8', '#8aa8b0', '#9aa0c0', '#7c9cb8', '#a0b4c8'], force: ['#4aa3ff', '#e060e0', '#40e0e0', '#9080ff', '#60c0ff', '#c080ff', '#80ffd0', '#a0c8ff'] },
   { name: 'the Moss Clan', kits: [K_SWORD, K_MACE], names: ['Ingish', 'Nil', 'Udib', 'Thob', 'Rovod', 'Sarvesh', 'Kogan', 'Avuz', 'Meng', 'Tun'],
     colors: ['#8fae78', '#7fa06a', '#9ab884', '#769a62', '#a0b87c', '#88a870', '#94b080', '#7a9c66'], force: ['#9cff5a', '#5aff9c', '#d0ff40', '#40ffb0', '#b8ff80', '#70e070', '#e0ff90', '#60d090'] },
+  { name: 'the Ember Host', kits: [K_MACE, K_SWORD], names: ['Rakust', 'Ngom', 'Stodir', 'Atir', 'Ushat', 'Mebzuth', 'Kel', 'Zasit', 'Ilral', 'Tobul'],
+    colors: ['#b86a6a', '#a85c5c', '#c47878', '#9c5050', '#c06a60', '#b07070', '#c88080', '#a46060'], force: ['#ff5050', '#ff8080', '#ff4090', '#ffa060', '#ff6070', '#e05050', '#ff90a0', '#ff7040'] },
 ];
 
 class Fighter6 {
   constructor(world, opts) {
+    // v0.11 body types (races.js): the kit's stats on the race's body
+    this.race = RACES[opts.race] || RACES.human;
+    if (this.race !== RACES.human) opts = { ...opts, stats: raceStats(opts.stats, this.race) };
     this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
     this.forceColor = opts.forceColor || opts.color;
     this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
     this.opponent = null; this.down = false; this.out = false; this.events = [];
     this.stamina = 1; this.fatigueScale = 1;
     this.armor = opts.armor || null;
-    this.health = makeHealth(this.armor);
-    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    this.health = makeHealth(this.armor, { tough: this.race.tough });
+    // v0.11 small bodies (goblins, dwarves): the weapon weighs the same, so the arm and grip keep at least ARM_MIN of a
+    // man's strength (a 0.3x goblin grip let a lance spin up into >40 m/s solver glitches)
+    const armS = Math.max(ARM_MIN, opts.stats.strength ?? 1);
+    if (armS !== (opts.stats.strength ?? 1)) for (const sd of ['L', 'R']) for (const jn of ['shoulder', 'elbow']) this.body.joints[jn + sd].maxTorque *= armS / (opts.stats.strength ?? 1);
+    if (opts.weapon) { this.stats = { ...opts.stats, strength: armS }; this.weapon = makeWeapon(world, this, opts.weapon); this.stats = opts.stats; }
     for (const s of ['L', 'R']) this.body.parts['foot' + s].noWeapon = true; // v0.9b (see physics collide)
     // v0.9a a shield on the off hand (never collides with its own wielder or his weapon)
     if (opts.shield) {
-      this.shield = makeShield(world, this, opts.shield);
+      this.stats = { ...opts.stats, strength: armS }; this.shield = makeShield(world, this, opts.shield); this.stats = opts.stats;
       if (this.weapon) for (const b of this.weapon.bodies) { b.noCollide.add(this.shield.body); this.shield.body.noCollide.add(b); }
     }
     // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
-    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * (opts.stats.strength ?? 1);
+    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
     for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
     this.puppet = new Puppet(this);
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
@@ -7254,12 +7763,13 @@ class Arena6 {
       const kk = opts.kits && opts.kits[i] && KITS[opts.kits[i]], r = kk ? { ...ROSTER[i], weapon: kk.weapon, armor: kk.armor, shield: kk.shield } : ROSTER[i], s = spots[i];
       const jit = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       this.fighters.push(new Fighter6(this.world, {
-        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        race: opts.races && opts.races[i], name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, shield: opts.unarmed ? null : r.shield, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
     this.listen();
+    if (opts.terrain) layTerrain(this, opts.terrain, { sides: 2, gap: 2.8, width: 4 });
     for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
   listen() {
@@ -7285,25 +7795,30 @@ class Arena6 {
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
       let iF = 0, iR = 0;
-      const RK = Math.max(1, Math.min(opts.ranks ?? 1, nF)), perR = Math.ceil(nF / RK);
+      // (a side of only rear kits, e.g. all crossbows, stands as a front line: v0.11 fix, perR was 0 -> NaN positions)
+      const nFr = nF > 0 ? nF : n, RK = Math.max(1, Math.min(opts.ranks ?? 1, nFr)), perR = Math.ceil(nFr / RK);
       this.front[t] = perR;
       for (let i = 0; i < n; i++) {
         // v0.10 ranks: the front men fill rank 0 first, then rank 1 RANKS.gap m behind, ...; the rear (crossbows) behind all
         const kit = kitsN[i], rear = !!kit.rear && nF > 0;
         let o, back, rank = 0;
         if (rear) { o = (iR++ - (nR - 1) / 2) * space * Math.max(1, perR / Math.max(1, nR)) * 0.7; back = -(opts.rearGap ?? XB.rearGap) - (RK - 1) * RANKS.gap; }
-        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nF - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
+        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nFr - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
+        const rs = opts.sideRaces && opts.sideRaces[t], race = kit.race || (rs === 'mixed' ? RACE_MIX[i % RACE_MIX.length] : rs) || 'human';
         const f = new Fighter6(this.world, {
-          name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          race, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
+        giveGear(f, gearFor(opts.sideGear && opts.sideGear[t], i));
         f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
         for (const b of [...Object.values(f.body.parts), ...(f.weapon ? f.weapon.bodies : []), ...(f.shield ? [f.shield.body] : [])]) b.team = t;
       }
     }
     this.listen();
+    // v0.11 obstacles in no man's land (or round the middle for 3-4 sides)
+    if (opts.terrain) layTerrain(this, opts.terrain, { sides: K, gap, width: (Math.ceil(maxN / Math.max(1, opts.ranks ?? 1)) - 1) * space + 3, radius: R });
   }
   // v0.10 kill counts: the man who put a fighter out of the fight gets the kill (friendly fire counts, and is marked).
   // Out from blood loss: whoever opened the most bleeding; knocked out, killed outright or yielded: the last man to
@@ -7494,7 +8009,7 @@ class Arena6 {
       // blow is the one knocked aside; contact along the blades (oblique) slides off and passes less of the beat
       // than square contact (reference §15)
       const braced = (f) => { const m = f.puppet.move; return m && m.parry && m.phase !== 'recover' ? REACT.parryBrace : 1; };
-      const pA = c.pA * braced(c.fa), pB = c.pB * braced(c.fb);
+      const pA = c.pA * braced(c.fa) * clashK(c.fa), pB = c.pB * braced(c.fb) * clashK(c.fb);
       if (c.fa.weapon && c.fb.weapon) { const ca = Math.abs(vdot(qrot(c.fa.weapon.bodies[0].q, v3(0, 0, 1)), qrot(c.fb.weapon.bodies[0].q, v3(0, 0, 1)))); J *= 1 - REACT.oblique * ca * ca; }
       const shA = pB / (pA + pB), shB = 1 - shA; // the share of the clash each side takes
       c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
@@ -7505,7 +8020,8 @@ class Arena6 {
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
+      const sk = preHit(h); // v0.11 special gear
+      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {}), energyK: sk.eK });
       if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       let tier = null;
@@ -7514,7 +8030,7 @@ class Arena6 {
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
         const mStr = h.bolt ? h.boltMass : h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
         // (a bash: the board's contact impulse undercounts the body leaning in behind it: its momentum, at most 3 m/s, counts)
-        h.Jr = h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        h.Jr = (h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed))) * sk.jK;
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
         const strikes = h.striker.userData.weapon || h.bash || h.bolt || /hand|foot/.test(h.striker.userData.part);
@@ -7536,6 +8052,7 @@ class Arena6 {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', point: h.point, source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
+      if (sk.wc > 0 || sk.ac > 0) for (const e of postHit(h, r, sk)) this.emit({ type: 'gear', who: h.victim.name, point: h.point, ...e });
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
       // v0.7c concussion: blows to the head add up even through a helmet (it spreads the blow, the brain still shakes);
@@ -7688,11 +8205,11 @@ function tagBleeds(f) {
   for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
-const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
-function customArena(seed, sides, ranks = null) {
+const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
+function customArena(seed, sides, ranks = null, terrain = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
-  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
-  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|B$|crossbow|bow/.test(s.kit));
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), sideRaces: sides.map((s) => s.race || 'human'), sideGear: sides.map((s) => s.gear || 'none'), terrain, gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
 }
 
 const SCENARIOS6 = {
@@ -7710,6 +8227,17 @@ const SCENARIOS6 = {
   // swordsmen walking in from 20 m)
   '8v8x': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedX' }),
   range: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']] }),
+  // v0.11 bows: 3 archers against 4 swordsmen walking in from 22 m; the all-weapons line with archers
+  archery: (seed) => new Arena6(seed, { teams: [3, 4], gap: 22, sideKits: [['bow'], ['sword', 'mace']] }),
+  '8v8b': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedB' }),
+  // v0.11 body types, special gear, four sides
+  races: (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'mixed', sideRaces: ['mixed', 'mixed'] }),
+  heroes: (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedXB', sideGear: ['champ', 'champ'], sideRaces: ['human', 'mixed'] }),
+  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 1, 'ruins'),
+  // v0.11 obstacles
+  ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
+  walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),
+  mantlets: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']], terrain: 'mantlets' }),
   rangeS: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword+round', 'mace+great', 'sword+buckler']] }),
   rangeP: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['mace']] }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
@@ -7735,7 +8263,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/main6.js =====
@@ -7749,6 +8277,9 @@ __M.DT6 = DT6; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.
 const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } = __M;
 const { Renderer } = __M;
 const { renderBody } = __M;
+const { RACES, RACE_KEYS } = __M;
+const { GEAR } = __M;
+const { TERRAIN } = __M;
 const { refreshInjury } = __M;
 const { v3 } = __M;
 
@@ -7767,9 +8298,12 @@ let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
 
 // ---- custom battles (scenario setter) ----
-const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit] = x.split(':'); return { n: Math.max(1, Math.min(50, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+') }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 3);
+// v0.11: up to 4 sides of up to 25 (Nick, Dec 11: "at most 25x25 or 12x12x12x12"); n:kit:race (race: RACES key or mixed)
+const SIDE_MAX = 25;
+const parseSides = (str) => (str || '').split(',').map((x) => { const [n, kit, race, gear] = x.split(':'); return { n: Math.max(1, Math.min(SIDE_MAX, parseInt(n) || 1)), kit: (kit || 'mixed').replace(/ /g, '+'), race: RACES[race] || race === 'mixed' ? race : 'human', gear: GEAR[gear] ? gear : 'none' }; }).filter((s) => KITS[s.kit] || LINE_MIXES[s.kit]).slice(0, 4);
 let sides = parseSides(params.get('sides'));
 if (sides.length < 2) sides = [{ n: 8, kit: 'mixedX' }, { n: 8, kit: 'mixedX' }];
+let terrain = TERRAIN[params.get('terrain')] ? params.get('terrain') : 'open'; // v0.11 obstacles
 let ranks = params.get('ranks') ? Math.max(1, Math.min(5, +params.get('ranks') || 1)) : null; // null: auto (one rank per 16 men)
 
 function setCam(name) {
@@ -7785,7 +8319,7 @@ let logMode = 'serious', sel = null, reading = false, nameRe = null, nameCol = n
 const DEEP = ['muscle', 'bone', 'organ'];
 const seriousFx = (x) => !x.layer.armor && (['fracture', 'cutbone', 'tearOrgan'].includes(x.effect) || (['tear', 'through'].includes(x.effect) && DEEP.includes(x.layer.mat)));
 function serious(e) {
-  if (['kill', 'victory', 'beaten'].includes(e.type)) return true;
+  if (['kill', 'victory', 'beaten', 'gear'].includes(e.type)) return true;
   if (e.cls === 'bad' || e.cls === 'warn' || e.cls === 'kill') return true;
   if (e.type === 'wound') return (e.effects || []).some(seriousFx) || !!e.severed;
   return false;
@@ -7833,7 +8367,7 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides, ranks)
+  arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
   window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
@@ -7849,7 +8383,7 @@ function start(newSeed) {
   $('seed').textContent = `seed ${seed}`;
   const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
   head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
-  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
+  if (arena.fighters.length <= 12) for (const f of arena.fighters) head(`${f.name}${f.race && f.race.name !== "human" ? " the " + f.race.name : ""}: ${f.stats.mass} kg, strength ${f.stats.strength}, ${f.weapon ? f.weapon.def.name : 'unarmed'}${f.shield ? ' and ' + f.shield.def.name : ''}`);
   else head(`${arena.fighters.length} fighters. Tap one to see his body and his own log.`);
   rebuildLog(); lastLogLen = arena.log.length;
 }
@@ -8027,7 +8561,7 @@ function drawFighter() {
   if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
   const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
   let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
-  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
+  h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${f.race && f.race.name !== 'human' ? f.race.name + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
   h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
   fEl.innerHTML = h;
   const lg = fEl.querySelector('.flog');
@@ -8062,8 +8596,9 @@ const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').r
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');
-  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}`).join(',')); else u.delete('sides');
+  if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}${(s.race && s.race !== 'human') || (s.gear && s.gear !== 'none') ? ':' + (s.race || 'human') : ''}${s.gear && s.gear !== 'none' ? ':' + s.gear : ''}`).join(',')); else u.delete('sides');
   if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
+  if (scenario === 'custom' && terrain !== 'open') u.set('terrain', terrain); else u.delete('terrain');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {
@@ -8073,18 +8608,22 @@ function sideRows() {
   for (let t = 0; t < n; t++) {
     const s = sides[t], T = TEAMS[t];
     el.insertAdjacentHTML('beforeend', `<div class="side" style="border-color:${T.colors[0]}"><div style="color:${T.colors[0]}">${T.name[0].toUpperCase() + T.name.slice(1)}</div>
-      <div class="row">fighters <input type="number" min="1" max="50" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select></div></div>`);
+      <div class="row">fighters <input type="number" min="1" max="${SIDE_MAX}" value="${s.n}" data-t="${t}" class="sn"> kit <select data-t="${t}" class="sk">${KIT_OPTS.map((k) => `<option value="${k}"${k === s.kit ? ' selected' : ''}>${kitName(k)}</option>`).join('')}</select>
+      body <select data-t="${t}" class="sr">${[...RACE_KEYS, 'mixed'].map((k) => `<option value="${k}"${k === (s.race || 'human') ? ' selected' : ''}>${k === 'mixed' ? 'mixed races' : RACES[k].name + 's'}</option>`).join('')}</select>
+      gear <select data-t="${t}" class="sg">${Object.entries(GEAR).map(([k, v]) => `<option value="${k}"${k === (s.gear || 'none') ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>`);
   }
-  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(50, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sn')) i.oninput = () => { sides[+i.dataset.t].n = Math.max(1, Math.min(SIDE_MAX, parseInt(i.value) || 1)); note(); };
+  for (const i of el.querySelectorAll('.sr')) i.onchange = () => { sides[+i.dataset.t].race = i.value; };
+  for (const i of el.querySelectorAll('.sg')) i.onchange = () => { sides[+i.dataset.t].gear = i.value; };
   for (const i of el.querySelectorAll('.sk')) i.onchange = () => { sides[+i.dataset.t].kit = i.value; };
   note();
 }
 function note() { const N = sides.slice(0, +$('sN').value).reduce((a, s) => a + s.n, 0); $('sNote').textContent = `${N} fighters${N > 40 ? ' (big: use 3-5 ranks, or it runs in slow motion)' : ''}`; }
-function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sN').value = String(Math.min(3, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
+function openSetup() { $('sR').value = ranks ? String(ranks) : ''; $('sT').value = terrain; $('sN').value = String(Math.min(4, Math.max(2, scenario === 'custom' ? sides.length : 2))); sideRows(); $('setup').style.display = 'flex'; }
 $('sN').onchange = sideRows;
 $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
-$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
+$('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; terrain = $('sT').value; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));

@@ -19,6 +19,8 @@ export const GUARDS = {
   // the aim and spanning poses are built at runtime (src/v6/ranged.js XB)
   crossbow: { h: [-0.1, 1.18, 0.24], b: [0.12, 0.3, 0.95], l: [0.05, 1.2, 0.5], tw: -0.2, ln: 0.06, pole: [-0.7, -1, -0.3] },
   none: { h: [-0.14, 1.25, 0.3], b: [0, 0.3, 1], l: [0.14, 1.25, 0.32], tw: 0, ln: 0.1, pole: [-0.7, -1, -0.2] },
+  // v0.11 a bow carried low in front, arrow pointing at the ground ahead (the string hand on it at runtime)
+  bow: { h: [-0.12, 1.08, 0.36], b: [0.1, -0.25, 0.96], l: [0.05, 1.12, 0.1], tw: -0.25, ln: 0.05, pole: [-0.7, -1, -0.3] },
 };
 
 export const MOVES = {
@@ -165,6 +167,7 @@ export const MOVES = {
 };
 // v0.9c a crossbow in close is a club: an overhead smash with the bow end (both hands on it) and a ram with the nose
 moveCrossbow();
+MOVES.bow = MOVES.crossbow; // (an archer caught in close swings the bow: v0.11)
 function moveCrossbow() {
   MOVES.crossbow = {
     smash: { reach: 0.85, cost: 0.24, poise: 0.35, active: [0.36, 0.56], adv: [0.18, 0.5, 0.28], end: 1.25, target: 'head', alt: ['chest'],
@@ -195,3 +198,19 @@ function moveCrossbow() {
 export const PARRY = { t: 0.16, hold: 0.32, end: 0.85, cost: 0.1 };
 // target points on the opponent: body part, height fraction along it
 export const TARGETS = { head: ['head', 0], chest: ['chest', 0], belly: ['pelvis', 0], arm: ['forearm', 0], thigh: ['thigh', 0], shin: ['shin', 0], downChest: ['chest', 0] };
+// v0.11 body types: a move set with each blow's reach scaled for the fighter's size (arm and entry step scale with
+// height, the weapon doesn't). The entry step itself is scaled where it is walked (puppet locomote), so adv stays.
+const SCALED = new Map();
+export function movesFor(f) {
+  const kind = f && f.weapon ? f.weapon.kind : 'none', base = MOVES[kind];
+  const hs = (f && f.body && f.body.hs) || 1;
+  if (!base || Math.abs(hs - 1) < 0.02) return base;
+  const key = kind + ':' + hs.toFixed(2);
+  let s = SCALED.get(key);
+  if (!s) {
+    s = {};
+    for (const [n, m] of Object.entries(base)) s[n] = { ...m, reach: Math.max(0.5, m.reach + (0.7 + (m.adv ? m.adv[2] : 0)) * (hs - 1)) };
+    SCALED.set(key, s);
+  }
+  return s;
+}

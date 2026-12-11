@@ -13,8 +13,12 @@ import { RIG } from './rig.js';
 import { Brain6, RANKS } from './brain6.js';
 import { makeShield, wearShield, SH } from './shields.js';
 import { Bolts, XB } from './ranged.js';
+import { RACES, raceStats, RACE_MIX } from './races.js';
+import { preHit, postHit, clashK, gearFor, giveGear } from './special.js';
+import { layTerrain } from './obstacles.js';
 
 export const DT6 = 1 / 240;
+export const ARM_MIN = 0.8;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
 export const YIELD = { on: 1, T: 3 };
@@ -39,6 +43,8 @@ export const KITS = {
   greatsword: { ...K_SWORD, weapon: 'greatsword' }, lance: { ...K_SWORD, weapon: 'lance', armor: 'padded' },
   // v0.9c a crossbowman in a padded jacket and steel cap (stands behind his line: rear)
   crossbow: { ...K_SWORD, weapon: 'crossbow', armor: 'padded', rear: true },
+  // v0.11 an archer (padded jacket and cap, behind his line like the crossbowmen)
+  bow: { ...K_SWORD, weapon: 'bow', armor: 'padded', rear: true },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
@@ -47,6 +53,9 @@ export const LINE_KITS = {
   mixed: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword']].map((l) => l.map((k) => KITS[k])),
   // v0.9c the same with two crossbowmen behind each line (6 in front + 2 behind)
   mixedX: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'crossbow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'crossbow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'crossbow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
+  // v0.11 the same with two archers behind each line; and a line of everything with an archer and a crossbowman
+  mixedB: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'bow', 'bow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'bow', 'bow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'bow', 'bow']].map((l) => l.map((k) => KITS[k])),
+  mixedXB: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'bow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'bow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'bow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
   // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
   xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
   swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
@@ -59,28 +68,37 @@ export const TEAMS = [
     colors: ['#8fa3b8', '#7f98ad', '#98b0c4', '#7290a8', '#8aa8b0', '#9aa0c0', '#7c9cb8', '#a0b4c8'], force: ['#4aa3ff', '#e060e0', '#40e0e0', '#9080ff', '#60c0ff', '#c080ff', '#80ffd0', '#a0c8ff'] },
   { name: 'the Moss Clan', kits: [K_SWORD, K_MACE], names: ['Ingish', 'Nil', 'Udib', 'Thob', 'Rovod', 'Sarvesh', 'Kogan', 'Avuz', 'Meng', 'Tun'],
     colors: ['#8fae78', '#7fa06a', '#9ab884', '#769a62', '#a0b87c', '#88a870', '#94b080', '#7a9c66'], force: ['#9cff5a', '#5aff9c', '#d0ff40', '#40ffb0', '#b8ff80', '#70e070', '#e0ff90', '#60d090'] },
+  { name: 'the Ember Host', kits: [K_MACE, K_SWORD], names: ['Rakust', 'Ngom', 'Stodir', 'Atir', 'Ushat', 'Mebzuth', 'Kel', 'Zasit', 'Ilral', 'Tobul'],
+    colors: ['#b86a6a', '#a85c5c', '#c47878', '#9c5050', '#c06a60', '#b07070', '#c88080', '#a46060'], force: ['#ff5050', '#ff8080', '#ff4090', '#ffa060', '#ff6070', '#e05050', '#ff90a0', '#ff7040'] },
 ];
 
 export class Fighter6 {
   constructor(world, opts) {
+    // v0.11 body types (races.js): the kit's stats on the race's body
+    this.race = RACES[opts.race] || RACES.human;
+    if (this.race !== RACES.human) opts = { ...opts, stats: raceStats(opts.stats, this.race) };
     this.world = world; this.name = opts.name; this.stats = opts.stats; this.color = opts.color;
     this.forceColor = opts.forceColor || opts.color;
     this.body = buildBody(world, { group: opts.group, pos: opts.pos, yaw: opts.yaw, stats: opts.stats });
     this.opponent = null; this.down = false; this.out = false; this.events = [];
     this.stamina = 1; this.fatigueScale = 1;
     this.armor = opts.armor || null;
-    this.health = makeHealth(this.armor);
-    if (opts.weapon) this.weapon = makeWeapon(world, this, opts.weapon);
+    this.health = makeHealth(this.armor, { tough: this.race.tough });
+    // v0.11 small bodies (goblins, dwarves): the weapon weighs the same, so the arm and grip keep at least ARM_MIN of a
+    // man's strength (a 0.3x goblin grip let a lance spin up into >40 m/s solver glitches)
+    const armS = Math.max(ARM_MIN, opts.stats.strength ?? 1);
+    if (armS !== (opts.stats.strength ?? 1)) for (const sd of ['L', 'R']) for (const jn of ['shoulder', 'elbow']) this.body.joints[jn + sd].maxTorque *= armS / (opts.stats.strength ?? 1);
+    if (opts.weapon) { this.stats = { ...opts.stats, strength: armS }; this.weapon = makeWeapon(world, this, opts.weapon); this.stats = opts.stats; }
     for (const s of ['L', 'R']) this.body.parts['foot' + s].noWeapon = true; // v0.9b (see physics collide)
     // v0.9a a shield on the off hand (never collides with its own wielder or his weapon)
     if (opts.shield) {
-      this.shield = makeShield(world, this, opts.shield);
+      this.stats = { ...opts.stats, strength: armS }; this.shield = makeShield(world, this, opts.shield); this.stats = opts.stats;
       if (this.weapon) for (const b of this.weapon.bodies) { b.noCollide.add(this.shield.body); this.shield.body.noCollide.add(b); }
     }
     // elbow limits as rotation-vector components: flexion combined with forearm twist needs room in z (v0.6)
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
-    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * (opts.stats.strength ?? 1);
+    for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
     for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
     this.puppet = new Puppet(this);
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
@@ -107,12 +125,13 @@ export class Arena6 {
       const kk = opts.kits && opts.kits[i] && KITS[opts.kits[i]], r = kk ? { ...ROSTER[i], weapon: kk.weapon, armor: kk.armor, shield: kk.shield } : ROSTER[i], s = spots[i];
       const jit = v3(this.rng.range(-0.3, 0.3), 0, this.rng.range(-0.3, 0.3));
       this.fighters.push(new Fighter6(this.world, {
-        name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
+        race: opts.races && opts.races[i], name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, shield: opts.unarmed ? null : r.shield, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
         pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
     this.listen();
+    if (opts.terrain) layTerrain(this, opts.terrain, { sides: 2, gap: 2.8, width: 4 });
     for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
   listen() {
@@ -138,25 +157,30 @@ export class Arena6 {
       const kitsN = Array.from({ length: n }, (_, i) => LK[i % LK.length]), nF = kitsN.filter((k) => !k.rear).length, nR = n - nF;
       const bx = Math.sin(yaw), bz = Math.cos(yaw); // facing (the back is -facing)
       let iF = 0, iR = 0;
-      const RK = Math.max(1, Math.min(opts.ranks ?? 1, nF)), perR = Math.ceil(nF / RK);
+      // (a side of only rear kits, e.g. all crossbows, stands as a front line: v0.11 fix, perR was 0 -> NaN positions)
+      const nFr = nF > 0 ? nF : n, RK = Math.max(1, Math.min(opts.ranks ?? 1, nFr)), perR = Math.ceil(nFr / RK);
       this.front[t] = perR;
       for (let i = 0; i < n; i++) {
         // v0.10 ranks: the front men fill rank 0 first, then rank 1 RANKS.gap m behind, ...; the rear (crossbows) behind all
         const kit = kitsN[i], rear = !!kit.rear && nF > 0;
         let o, back, rank = 0;
         if (rear) { o = (iR++ - (nR - 1) / 2) * space * Math.max(1, perR / Math.max(1, nR)) * 0.7; back = -(opts.rearGap ?? XB.rearGap) - (RK - 1) * RANKS.gap; }
-        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nF - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
+        else { rank = Math.floor(iF / perR); const j = iF++ - rank * perR, cnt = Math.min(perR, nFr - rank * perR); o = (j - (cnt - 1) / 2) * space; back = -rank * RANKS.gap; }
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
+        const rs = opts.sideRaces && opts.sideRaces[t], race = kit.race || (rs === 'mixed' ? RACE_MIX[i % RACE_MIX.length] : rs) || 'human';
         const f = new Fighter6(this.world, {
-          name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          race, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
+        giveGear(f, gearFor(opts.sideGear && opts.sideGear[t], i));
         f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
         for (const b of [...Object.values(f.body.parts), ...(f.weapon ? f.weapon.bodies : []), ...(f.shield ? [f.shield.body] : [])]) b.team = t;
       }
     }
     this.listen();
+    // v0.11 obstacles in no man's land (or round the middle for 3-4 sides)
+    if (opts.terrain) layTerrain(this, opts.terrain, { sides: K, gap, width: (Math.ceil(maxN / Math.max(1, opts.ranks ?? 1)) - 1) * space + 3, radius: R });
   }
   // v0.10 kill counts: the man who put a fighter out of the fight gets the kill (friendly fire counts, and is marked).
   // Out from blood loss: whoever opened the most bleeding; knocked out, killed outright or yielded: the last man to
@@ -347,7 +371,7 @@ export class Arena6 {
       // blow is the one knocked aside; contact along the blades (oblique) slides off and passes less of the beat
       // than square contact (reference §15)
       const braced = (f) => { const m = f.puppet.move; return m && m.parry && m.phase !== 'recover' ? REACT.parryBrace : 1; };
-      const pA = c.pA * braced(c.fa), pB = c.pB * braced(c.fb);
+      const pA = c.pA * braced(c.fa) * clashK(c.fa), pB = c.pB * braced(c.fb) * clashK(c.fb);
       if (c.fa.weapon && c.fb.weapon) { const ca = Math.abs(vdot(qrot(c.fa.weapon.bodies[0].q, v3(0, 0, 1)), qrot(c.fb.weapon.bodies[0].q, v3(0, 0, 1)))); J *= 1 - REACT.oblique * ca * ca; }
       const shA = pB / (pA + pB), shB = 1 - shA; // the share of the clash each side takes
       c.fa.puppet.onClash(0, J, c.nA, shA); c.fb.puppet.onClash(0, J, vscale(c.nA, -1), shB);
@@ -358,7 +382,8 @@ export class Arena6 {
       this.pending.delete(key);
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
-      const r = resolveHit({ ...h, t: h.t0 }, h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {});
+      const sk = preHit(h); // v0.11 special gear
+      const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {}), energyK: sk.eK });
       if (h.bolt) this.bolts.boltSettled(h, r);
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       let tier = null;
@@ -367,7 +392,7 @@ export class Arena6 {
         // attacker's arm pressing on and penetration recovery): capped at (striker + arm behind it) × closing speed
         const mStr = h.bolt ? h.boltMass : h.striker.userData.weapon ? h.attacker.weapon.bodies.reduce((s, b) => s + b.mass, 0) + REACT.armMass : h.striker.userData.shield ? h.attacker.shield.def.mass + (h.attacker.shield.def.bash.body ?? SH.bashMass) : h.striker.mass * REACT.bodyK;
         // (a bash: the board's contact impulse undercounts the body leaning in behind it: its momentum, at most 3 m/s, counts)
-        h.Jr = h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed));
+        h.Jr = (h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed))) * sk.jK;
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
         const strikes = h.striker.userData.weapon || h.bash || h.bolt || /hand|foot/.test(h.striker.userData.part);
@@ -389,6 +414,7 @@ export class Arena6 {
         const serious = r.severed || r.effects.some((e) => ['fracture', 'cutbone', 'tearOrgan'].includes(e.effect) || (e.effect === 'through' && e.layer.organ));
         this.emit({ type: 'wound', point: h.point, source: h.ground ? 'ground' : h.bolt ? 'bolt' : h.striker.userData.weapon ? 'weapon' : 'body', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, energy: r.energy, effects: r.effects, severed: r.severed, text: r.text, cls: serious ? 'bad' : 'hit' });
       }
+      if (sk.wc > 0 || sk.ac > 0) for (const e of postHit(h, r, sk)) this.emit({ type: 'gear', who: h.victim.name, point: h.point, ...e });
       if (r && r.severed) this.sever(h.victim, h.struck.userData.part);
       if (r && r.effects.length) { refreshInjury(h.victim); h.victim.puppet.onWound(); }
       // v0.7c concussion: blows to the head add up even through a helmet (it spreads the blow, the brain still shakes);
@@ -541,11 +567,11 @@ function tagBleeds(f) {
   for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
-export const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', shields: 'shields mix', plain: 'sword and mace' };
-export function customArena(seed, sides, ranks = null) {
+export const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
+export function customArena(seed, sides, ranks = null, terrain = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
-  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|crossbow/.test(s.kit));
-  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
+  const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|B$|crossbow|bow/.test(s.kit));
+  return new Arena6(seed, { ranks: ranks ?? Math.max(1, Math.ceil(M / 13)), teams: sides.map((s) => s.n), sideRaces: sides.map((s) => s.race || 'human'), sideGear: sides.map((s) => s.gear || 'none'), terrain, gap: M <= 2 ? 4.5 : M <= 5 ? 6 : M <= 12 ? 8 : 9, space: M > 20 ? 1.5 : 1.7, sideKitObjs, dt: N > 18 ? 1 / 120 : undefined, ...(xb && M <= 3 ? { gap: 12 } : {}) });
 }
 
 export const SCENARIOS6 = {
@@ -563,6 +589,17 @@ export const SCENARIOS6 = {
   // swordsmen walking in from 20 m)
   '8v8x': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedX' }),
   range: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']] }),
+  // v0.11 bows: 3 archers against 4 swordsmen walking in from 22 m; the all-weapons line with archers
+  archery: (seed) => new Arena6(seed, { teams: [3, 4], gap: 22, sideKits: [['bow'], ['sword', 'mace']] }),
+  '8v8b': (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedB' }),
+  // v0.11 body types, special gear, four sides
+  races: (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'mixed', sideRaces: ['mixed', 'mixed'] }),
+  heroes: (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedXB', sideGear: ['champ', 'champ'], sideRaces: ['human', 'mixed'] }),
+  '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 1, 'ruins'),
+  // v0.11 obstacles
+  ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
+  walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),
+  mantlets: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword']], terrain: 'mantlets' }),
   rangeS: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['sword+round', 'mace+great', 'sword+buckler']] }),
   rangeP: (seed) => new Arena6(seed, { teams: [2, 3], gap: 20, sideKits: [['crossbow'], ['mace']] }),
   '3way': (seed) => new Arena6(seed, { teams: [3, 3, 3], gap: 6 }),
