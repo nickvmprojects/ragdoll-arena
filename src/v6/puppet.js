@@ -166,7 +166,7 @@ export class Puppet {
     if (G.on) Object.assign(st, { stagger: G.stagger[k], width: G.width[k], depth: G.depth[k], rearToe: G.rearToe, rearWeight: G.rearWeight });
     st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st;
   }
-  guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
+  guard() { if (this.carryGuard) return this.carryGuard; return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
   toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
@@ -757,7 +757,7 @@ export class Puppet {
     const obs = f.world.obstacles;
     // (v0.12 a creature: its rear is kept out of boxes too)
     if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
-    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
+    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs, f); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }

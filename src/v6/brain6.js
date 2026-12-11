@@ -95,10 +95,11 @@ export class Brain6 {
     this.decide();
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
     const f = this.f, pp = f.puppet;
-    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+    if (f.world.obstacles.length && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {}, f);
   }
   decide() {
     const f = this.f;
+    if (f.crew && f.crew.drive(f)) return; // v0.13 carrying a mantlet (or walking behind one): obstacles.js MantletCrew
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
@@ -193,7 +194,9 @@ export class Brain6 {
   clearShot(o, d) {
     const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
     // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
-    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    // (v0.13 a shot at a carried mantlet: the man behind it can't be seen, the bolt goes into the board)
+    const board = this.atBoard === o && o.crew && o.crew.state === 'carry' ? o.crew.o : null;
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, board);
     if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
     const tp = vflat(o.body.parts.pelvis.pos);
     for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
@@ -234,6 +237,12 @@ export class Brain6 {
     }
     if (best && pp.canAct() && pp.startAim(best.o)) { face(best); pp.wantV = v3(); x.lastTarget = best.o; this.shooting = true; return true; }
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
+    // v0.13 nothing in sight but a mantlet coming on: shoot into it (a bolt through the planks may still find a man;
+    // mostly it sticks, and the crew hear it)
+    if (!f.weapon.def.ranged.arc) {
+      const bi = info.filter((i) => i.o.crew && i.o.crew.state === 'carry' && i.d >= XB.minD && i.d <= maxD).sort((a, b) => a.d - b.d)[0];
+      if (bi) { this.atBoard = bi.o; if (this.clearShot(bi.o, bi.d) && pp.canAct() && pp.startAim(bi.o)) { face(bi); pp.wantV = v3(); x.lastTarget = bi.o; this.shooting = true; this.boardShots = (this.boardShots ?? 0) + 1; return true; } this.atBoard = null; }
+    }
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
     if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }

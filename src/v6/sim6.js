@@ -15,7 +15,7 @@ import { makeShield, wearShield, SH } from './shields.js';
 import { Bolts, XB } from './ranged.js';
 import { RACES, raceStats, RACE_MIX } from './races.js';
 import { preHit, postHit, clashK, gearFor, giveGear } from './special.js';
-import { layTerrain } from './obstacles.js';
+import { layTerrain, makeCrew } from './obstacles.js';
 import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } from './creatures.js';
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
@@ -511,6 +511,7 @@ export class Arena6 {
     if (this.onStep) this.onStep();
     this.reserves();
     this.lod();
+    if (this.crews) for (const c of this.crews) c.update(this.dt); // v0.13 carried mantlets
     this.separate();
     for (const f of this.fighters) {
       if (f.frozen) continue;
@@ -678,6 +679,10 @@ export const SCENARIOS6 = {
   // v0.12b a charging rhinoceros
   rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
   rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  // v0.13 a carried mantlet: 7 men (3 carry it, 4 behind) walk up on 4 crossbowmen with 2 swordsmen
+  pavise: (seed) => { const A = new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }); makeCrew(A, 0); return A; },
+  pavises: (seed) => customArena(seed, [{ n: 10, kit: 'mixedX' }, { n: 10, kit: 'mixedX' }], null, 'carried'),
+  paviseOpen: (seed) => new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }),
   // v0.13 dinosaurs
   triceratops: (seed) => new Arena6(seed, { teams: [1, 8], gap: 16, sideKits: [['triceratops'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
   raptors: (seed) => new Arena6(seed, { teams: [5, 6], gap: 12, sideKits: [['raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+buckler', 'crossbow']] }),

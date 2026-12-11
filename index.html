@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.13b</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.13c</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -45,8 +45,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.13b</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.13c</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -587,6 +587,8 @@ class World {
     if (this.obstacles.length) for (const b of bodies) {
       if (b.invMass === 0) continue;
       for (const o of this.obstacles) {
+        if (o.crewGroups && o.crewGroups.has(b.group)) continue; // v0.13 a carried board doesn't meet its own crew
+        if (b.userData.shield) continue; // v0.13 a shield squeezed between a man and a box was crushed (> 40 m/s): shields pass boxes
         const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, lim = o.extent + b.extent + 0.1;
         if (dx * dx + dz * dz > lim * lim) continue;
         const margin = 0.005 + h * (vlen(vsub(b.vel, o.vel)) + vlen(b.angVel) * b.extent) * 1.2;
@@ -641,7 +643,7 @@ class World {
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
         if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
         // v0.13 a fallen man's shield and another fallen body: pinned together on the floor they glitched (900 a fight)
-        if (A.lying && B.lying && (A.userData.shield || B.userData.shield) && A.group !== B.group) continue;
+        if (((A.userData.shield && B.lying) || (B.userData.shield && A.lying)) && A.group !== B.group) continue; // (a standing man's shield on a fallen one too: pinned to the floor)
         // v0.13 a couched lance that has struck in a charge passes on (it jammed between the charging body and the man: > 40 m/s)
         if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
@@ -6123,6 +6125,10 @@ const OBST = {
   // a mantlet: a big wooden board on a frame, propped up (1.9 m wide, 1.75 m tall). Carried by three men behind it
   mantlet: { name: 'mantlet', he: [0.95, 0.875, 0.07], mat: 'wood', mass: 70, sight: true, color: '#9a7646',
     carry: { bearers: 3, handles: [[-0.6, 0.0, -0.15], [0.0, 0.0, -0.15], [0.6, 0.0, -0.15]] } },
+  // v0.13 a great mantlet: a wall of planks 3 m wide and 1.9 m tall on a frame, carried by four men at its back, with
+  // room for a few more in its shadow
+  greatMantlet: { name: 'great mantlet', he: [1.5, 0.95, 0.08], mat: 'wood', mass: 120, sight: true, color: '#94703f',
+    carry: { bearers: 4, handles: [[-1.05, 0.0, -0.15], [-0.35, 0.0, -0.15], [0.35, 0.0, -0.15], [1.05, 0.0, -0.15]] } },
 };
 const OB = { bodyR: 0.32, pad: 0.45, look: 2.6, sightH: 1.45 };
 if (typeof process !== 'undefined' && process.env && process.env.OB) Object.assign(OB, JSON.parse(process.env.OB));
@@ -6136,9 +6142,11 @@ function addObstacle(arena, kind, x, z, yaw = 0) {
 
 // battlefield layouts. Placed in the gap between the lines (two sides face each other along z) or round the middle
 // (3-4 sides): rows of cover in no man's land, so each side has to come round or over them
-const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', rocks: 'rocks and crates' };
+const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', carried: 'carried mantlets', rocks: 'rocks and crates' };
 function layTerrain(arena, kind, opts = {}) {
   if (!kind || kind === 'open') return;
+  // v0.13 every side with men enough carries a mantlet into the fight (the men nearest the middle of its line)
+  if (kind === 'carried') { const teams = [...new Set(arena.fighters.map((f) => f.team))]; for (const t of teams) makeCrew(arena, t, 7); return; }
   const K = opts.sides ?? 2, gap = opts.gap ?? 8, wide = Math.max(4, (opts.width ?? 8) / 2), rng = arena.rng;
   const add = (k, x, z, yaw = 0) => addObstacle(arena, k, x, z, yaw);
   if (K <= 2) {
@@ -6162,10 +6170,10 @@ function layTerrain(arena, kind, opts = {}) {
 }
 
 // keep a ground point (the root) out of every box, the body's radius away; returns the push (to cancel velocity into it)
-function pushOut(p, r, obstacles) {
+function pushOut(p, r, obstacles, f = null) {
   let q = p, pushed = null;
   for (const o of obstacles) {
-    if (o.carried) continue;
+    if (o.carried && (!f || f.crew === o.carried)) continue; // (v0.13 a carried board: its own crew walk at it; others are kept out)
     const l = o.local(q), h = o.he, ex = Math.abs(l.x) - h.x - r, ez = Math.abs(l.z) - h.z - r;
     if (ex >= 0 || ez >= 0) continue;
     // corners: round them (a circle against the box's footprint)
@@ -6198,20 +6206,20 @@ function lobClear(arena, a, b, th) {
   return true;
 }
 // a flat shot (crossbow, close bow shot): is the line clear of every box? (cover of any height stops a bolt)
-function shotClear(arena, a, b) {
+function shotClear(arena, a, b, ignore = null) {
   const obs = arena.world.obstacles; if (!obs.length) return true;
-  for (const o of obs) { const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
+  for (const o of obs) { if (o === ignore) continue; const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
 }
 
 // wall following: if walking `want` (m/s, ground) from p runs into a box within OB.look m, slide along its face
 // toward the side that keeps closest to the wanted direction
-function steerAround(arena, p, want, mem = null) {
+function steerAround(arena, p, want, mem = null, f = null) {
   const obs = arena.world.obstacles, sp = vlen(want); if (!obs.length || sp < 0.05) return want;
   const dir = vscale(want, 1 / sp), end = vadd(p, vscale(dir, OB.look));
   let best = null, bt = 2;
   for (const o of obs) {
-    if (o.carried) continue;
+    if (o.carried && (!f || f.crew === o.carried)) continue;
     const t = o.ray(v3(p.x, 0.3, p.z), v3(end.x, 0.3, end.z), OB.pad + OB.bodyR - 0.1);
     if (t != null && t < bt) { bt = t; best = o; }
   }
@@ -6237,7 +6245,119 @@ function steerAround(arena, p, want, mem = null) {
   return vscale(out, sp / L);
 }
 
-__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround;
+// ---------------------------------------------------------------- v0.13 the carried mantlet (a pavise wall)
+// Nick: "a group of characters carry a big obstacle and use it as protection against crossbow fire". A crew: bearers
+// (3, at the handles on its back face) walk it toward the enemy at a slow, steady pace, and followers walk in its
+// shadow behind them. The board is the same Obstacle, moved kinematically: it still stops bolts and arrows (they stay
+// stuck in it as it moves), blocks sight and shoves men in its way (gently: contactF). It waits for a bearer who has
+// fallen behind; it is thrown down when the enemy is close (or too few bearers are left standing), and then the crew
+// fight as anyone else, the board left standing as cover.
+const CARRY = { v: 0.8, turn: 0.5, back: 0.5, lift: 0.08, setD: 2.6, lagSlow: 0.3, lagStop: 0.9, followBack: 0.8, followGap: 0.66, formT: 7, formD: 0.6, pushF: 1500 };
+// bearers' guard while carrying: the off hand forward on the board's handle, the weapon held upright by the side
+const CARRY_GUARD = { h: [-0.2, 1.02, 0.18], b: [0.05, 0.98, 0.15], l: [0.18, 1.12, 0.38], tw: 0.0, ln: 0.04, pole: [-0.7, -1, -0.3] };
+class MantletCrew {
+  constructor(arena, o, bearers, followers = []) {
+    this.A = arena; this.o = o; this.bearers = bearers; this.followers = followers; this.state = 'form'; this.t = 0;
+    this.yaw = o.yaw; this.v = 0;
+    o.carried = this; o.contactF = CARRY.pushF;
+    o.crewGroups = new Set([...bearers, ...followers].flatMap((f) => [f.body.parts.pelvis.group, ...(f.weapon ? f.weapon.bodies.map((b) => b.group) : []), ...(f.shield ? [f.shield.body.group] : [])]));
+    for (const f of bearers) { f.crew = this; f.puppet.carryGuard = CARRY_GUARD; }
+    for (const f of followers) f.crew = this;
+    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift, o.pos.z), o.yaw);
+  }
+  // a crew member's spot (ground point) behind the board
+  slot(f) {
+    const o = this.o, hs = f.body.hs ?? 1, i = this.bearers.indexOf(f);
+    if (i >= 0) { const hx = o.def.carry.handles[i % o.def.carry.handles.length][0]; return o.world(v3(hx, -o.pos.y, -(o.he.z + CARRY.back * hs))); }
+    const per = Math.max(2, o.def.carry.bearers - 1), j = this.followers.indexOf(f), n = Math.max(1, this.followers.length), row = Math.floor(j / per), k = j % per, m = Math.min(per, n - row * per);
+    const x = (k - (m - 1) / 2) * CARRY.followGap;
+    return o.world(v3(x, -o.pos.y, -(o.he.z + CARRY.back + CARRY.followBack * (row + 1))));
+  }
+  standing() { return this.bearers.filter((f) => !f.out && !f.down); }
+  update(dt) {
+    const o = this.o, A = this.A; this.t += dt;
+    // forming up: everyone to his spot first (or a few seconds at most)
+    if (this.state === 'form') {
+      const all = [...this.bearers, ...this.followers].filter((f) => !f.out && !f.down);
+      if (this.t > CARRY.formT || all.every((f) => vlen(vsub(vflat(f.puppet.root.p), this.slot(f))) < CARRY.formD)) { this.state = 'carry'; this.A.emit({ type: 'mantlet', who: this.bearers[0].name, text: `${this.bearers[0].name}'s crew lift the ${o.def.name} and advance behind it.`, cls: 'sys' }); }
+      return;
+    }
+    if (this.state !== 'carry') return;
+    const up = this.standing();
+    if (up.length < 2) return this.setDown(up.length ? 'dropped' : 'lost');
+    const foes = A.foesOf(up[0]).filter((x) => !x.out);
+    if (!foes.length) return this.setDown('done');
+    const fwd = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), front = vadd(vflat(o.pos), vscale(fwd, o.he.z));
+    // the nearest foe (to the board's front)
+    let near = null, dN = 1e9;
+    for (const x of foes) { const d = vlen(vsub(vflat(x.body.parts.pelvis.pos), front)); if (d < dN) { dN = d; near = x; } }
+    if (dN < CARRY.setD) return this.setDown('reached', near);
+    // head for the nearest standing shooter if any (that is what the board is for), else the nearest foe
+    const shooters = foes.filter((x) => x.puppet.xbow && !x.down);
+    const goal = (shooters.length ? shooters : foes).reduce((a, b) => (vlen(vsub(vflat(a.body.parts.pelvis.pos), front)) < vlen(vsub(vflat(b.body.parts.pelvis.pos), front)) ? a : b));
+    const to = vsub(vflat(goal.body.parts.pelvis.pos), vflat(o.pos)), want = Math.atan2(to.x, to.z);
+    const dy = wrapA(want - this.yaw);
+    this.yaw = wrapA(this.yaw + clamp(dy, -CARRY.turn * dt, CARRY.turn * dt));
+    // wait for the slowest bearer (a man who fell or was shoved off his handle)
+    const lag = Math.max(...up.map((f) => vlen(vsub(vflat(f.puppet.root.p), this.slot(f)))));
+    const k = clamp(1 - (lag - CARRY.lagSlow) / (CARRY.lagStop - CARRY.lagSlow), 0, 1) * (Math.abs(dy) < 0.5 ? 1 : 0.35);
+    this.v += (CARRY.v * k - this.v) * Math.min(1, dt * 2);
+    const nf = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const p = vadd(o.pos, vscale(nf, this.v * dt));
+    o.vel = vscale(nf, this.v); o.angVel = v3(0, clamp(dy, -CARRY.turn, CARRY.turn), 0);
+    o.setPose(v3(p.x, o.he.y + CARRY.lift, p.z), this.yaw);
+  }
+  // the board goes down where it is (left standing as cover); the crew are free
+  setDown(why, foe) {
+    const o = this.o; this.state = 'set';
+    o.carried = null; o.crewGroups = null; o.vel = v3(); o.angVel = v3();
+    o.setPose(v3(o.pos.x, o.he.y, o.pos.z), this.yaw);
+    for (const f of [...this.bearers, ...this.followers]) { f.crew = null; f.puppet.carryGuard = null; if (f.brain) f.brain.t = 0; }
+    const who = this.bearers[0];
+    if (why === 'reached' || why === 'dropped') this.A.emit({ type: 'mantlet', who: who.name, text: why === 'reached' ? `${who.name}'s crew throw down their mantlet before ${foe.name} and charge!` : `${who.name}'s crew drop their mantlet: too few are left to carry it.`, cls: 'warn' });
+  }
+  // the brain of a crew member while it is carried: hold his spot, face the way it goes (true: nothing else to decide)
+  drive(f) {
+    if ((this.state !== 'carry' && this.state !== 'form') || f.down || f.out) return false;
+    const pp = f.puppet, me = vflat(f.body.parts.pelvis.pos), s = this.slot(f), d = vsub(s, me), D = vlen(d);
+    // (far from his spot: walk there facing it, a man sidesteps slowly; close: face the way the board goes)
+    pp.wantYaw = D > 0.7 ? Math.atan2(d.x, d.z) : this.yaw;
+    const carryV = vscale(v3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), this.v);
+    const fix = D > 0.03 ? vscale(d, Math.min(1.6, D * 3) / D) : v3();
+    pp.wantV = vadd(carryV, fix);
+    if (this.bearers.includes(f)) pp.carryGuard = CARRY_GUARD;
+    return true;
+  }
+}
+const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+// a crew with its board: the side's men nearest the middle of its line carry it (3) and the rest of `n` walk behind
+function makeCrew(arena, team, n = 99) {
+  const men = arena.fighters.filter((f) => f.team === team && !f.creature && !(f.puppet && f.puppet.xbow) && !f.reserve);
+  const foes = arena.fighters.filter((f) => f.team !== team);
+  if (men.length < 3 || !foes.length) return null;
+  const c = (fs) => vscale(fs.reduce((a, f) => vadd(a, vflat(f.body.parts.pelvis.pos)), v3()), 1 / fs.length);
+  const mine = c(men), theirs = c(foes), dir = vsub(theirs, mine), D = vlen(dir), u = vscale(dir, 1 / D);
+  const yaw = Math.atan2(u.x, u.z), at = vadd(mine, vscale(u, 1.1));
+  const kind = men.length >= 6 ? 'greatMantlet' : 'mantlet', nb = OBST[kind].carry.bearers;
+  const o = addObstacle(arena, kind, at.x, at.z, yaw);
+  const byD = men.slice().sort((a, b) => vlen(vsub(vflat(a.body.parts.pelvis.pos), at)) - vlen(vsub(vflat(b.body.parts.pelvis.pos), at)));
+  const bearers = byD.slice(0, nb).sort((a, b) => vdot(vsub(vflat(a.body.parts.pelvis.pos), at), v3(u.z, 0, -u.x)) - vdot(vsub(vflat(b.body.parts.pelvis.pos), at), v3(u.z, 0, -u.x)));
+  const crew = new MantletCrew(arena, o, bearers, byD.slice(nb, nb + Math.max(0, n - nb)));
+  (arena.crews ??= []).push(crew);
+  // (at the start the crew stand formed up behind it: everyone shifted to his spot, body, weapon, feet and all)
+  if (arena.time === 0) for (const f of [...crew.bearers, ...crew.followers]) {
+    const d = vsub(crew.slot(f), vflat(f.body.parts.pelvis.pos)), pp = f.puppet;
+    const mv = (b) => { b.pos = vadd(b.pos, d); b.updateDerived && b.updateDerived(); };
+    for (const b of Object.values(f.body.parts)) mv(b);
+    if (f.weapon) for (const b of f.weapon.bodies) mv(b);
+    if (f.shield) mv(f.shield.body);
+    if (pp) { pp.root.p = vadd(pp.root.p, d); pp.root.yaw = yaw; pp.wantYaw = yaw; for (const s of ['L', 'R']) if (pp.feet && pp.feet[s]) pp.feet[s].p = vadd(pp.feet[s].p, d); if (pp.rigPelvis) pp.rigPelvis = vadd(pp.rigPelvis, d); }
+  }
+  return crew;
+}
+
+__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround; __M.CARRY = CARRY; __M.CARRY_GUARD = CARRY_GUARD; __M.MantletCrew = MantletCrew; __M.makeCrew = makeCrew;
 }
 
 // ===== v6/moves.js =====
@@ -6863,10 +6983,11 @@ class Brain6 {
     this.decide();
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
     const f = this.f, pp = f.puppet;
-    if (f.world.obstacles.length && !f.down && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {});
+    if (f.world.obstacles.length && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {}, f);
   }
   decide() {
     const f = this.f;
+    if (f.crew && f.crew.drive(f)) return; // v0.13 carrying a mantlet (or walking behind one): obstacles.js MantletCrew
     this.coverCheck();
     if (f.team == null || !f.arena) { if (this.shoot()) return; return this.fence(); }
     // v0.8 group fights: pick the man to fight (and turn to one who is attacking me), then fence him, then fix the
@@ -6961,7 +7082,9 @@ class Brain6 {
   clearShot(o, d) {
     const f = this.f, A = f.weapon.def.ranged.arc, ar = f.arena || { world: f.world };
     // (v0.11 obstacles: a flat shot needs a clear line; a lob needs to clear the tall ones on its way up and down)
-    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos);
+    // (v0.13 a shot at a carried mantlet: the man behind it can't be seen, the bolt goes into the board)
+    const board = this.atBoard === o && o.crew && o.crew.state === 'carry' ? o.crew.o : null;
+    if (!A || d < A.minD) return this.lineClear(o) && shotClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, board);
     if (!lobClear(ar, f.body.parts.chest.pos, o.body.parts.chest.pos, Math.min(A.max, A.a0 + A.k * d))) return false;
     const tp = vflat(o.body.parts.pelvis.pos);
     for (const al of this.allies()) { if (al.down) continue; if (vlen(vsub(vflat(al.body.parts.pelvis.pos), tp)) < XB.arcSafe) return false; }
@@ -7002,6 +7125,12 @@ class Brain6 {
     }
     if (best && pp.canAct() && pp.startAim(best.o)) { face(best); pp.wantV = v3(); x.lastTarget = best.o; this.shooting = true; return true; }
     if (best) { face(best); pp.wantV = v3(); return true; } // (busy for a moment: hold)
+    // v0.13 nothing in sight but a mantlet coming on: shoot into it (a bolt through the planks may still find a man;
+    // mostly it sticks, and the crew hear it)
+    if (!f.weapon.def.ranged.arc) {
+      const bi = info.filter((i) => i.o.crew && i.o.crew.state === 'carry' && i.d >= XB.minD && i.d <= maxD).sort((a, b) => a.d - b.d)[0];
+      if (bi) { this.atBoard = bi.o; if (this.clearShot(bi.o, bi.d) && pp.canAct() && pp.startAim(bi.o)) { face(bi); pp.wantV = v3(); x.lastTarget = bi.o; this.shooting = true; this.boardShots = (this.boardShots ?? 0) + 1; return true; } this.atBoard = null; }
+    }
     // nobody to shoot: too far (walk up to range), or my own men in the way (step aside to clear the line)
     face(near);
     if (near.d > maxD) { pp.wantV = vscale(near.dir, B6.walkV * 0.8); return true; }
@@ -7482,7 +7611,7 @@ class Puppet {
     if (G.on) Object.assign(st, { stagger: G.stagger[k], width: G.width[k], depth: G.depth[k], rearToe: G.rearToe, rearWeight: G.rearWeight });
     st.depth += P6.stance.depthAdd; st.width *= P6.stance.widthK; return st;
   }
-  guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
+  guard() { if (this.carryGuard) return this.carryGuard; return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
   toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
   toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
@@ -8073,7 +8202,7 @@ class Puppet {
     const obs = f.world.obstacles;
     // (v0.12 a creature: its rear is kept out of boxes too)
     if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
-    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
+    if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs, f); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
@@ -8582,7 +8711,7 @@ const { makeShield, wearShield, SH } = __M;
 const { Bolts, XB } = __M;
 const { RACES, raceStats, RACE_MIX } = __M;
 const { preHit, postHit, clashK, gearFor, giveGear } = __M;
-const { layTerrain } = __M;
+const { layTerrain, makeCrew } = __M;
 const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } = __M;
 const { TISSUE, ARMOR_SETS } = __M;
 
@@ -9078,6 +9207,7 @@ class Arena6 {
     if (this.onStep) this.onStep();
     this.reserves();
     this.lod();
+    if (this.crews) for (const c of this.crews) c.update(this.dt); // v0.13 carried mantlets
     this.separate();
     for (const f of this.fighters) {
       if (f.frozen) continue;
@@ -9245,6 +9375,10 @@ const SCENARIOS6 = {
   // v0.12b a charging rhinoceros
   rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
   rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  // v0.13 a carried mantlet: 7 men (3 carry it, 4 behind) walk up on 4 crossbowmen with 2 swordsmen
+  pavise: (seed) => { const A = new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }); makeCrew(A, 0); return A; },
+  pavises: (seed) => customArena(seed, [{ n: 10, kit: 'mixedX' }, { n: 10, kit: 'mixedX' }], null, 'carried'),
+  paviseOpen: (seed) => new Arena6(seed, { teams: [7, 6], gap: 20, sideKits: [['sword', 'mace', 'sword', 'mace', 'greatsword', 'sword', 'mace'], ['crossbow', 'crossbow', 'crossbow', 'crossbow', 'sword+round', 'mace']] }),
   // v0.13 dinosaurs
   triceratops: (seed) => new Arena6(seed, { teams: [1, 8], gap: 16, sideKits: [['triceratops'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
   raptors: (seed) => new Arena6(seed, { teams: [5, 6], gap: 12, sideKits: [['raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+buckler', 'crossbow']] }),
@@ -9322,7 +9456,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || 'dinos'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };

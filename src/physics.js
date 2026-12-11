@@ -319,6 +319,8 @@ export class World {
     if (this.obstacles.length) for (const b of bodies) {
       if (b.invMass === 0) continue;
       for (const o of this.obstacles) {
+        if (o.crewGroups && o.crewGroups.has(b.group)) continue; // v0.13 a carried board doesn't meet its own crew
+        if (b.userData.shield) continue; // v0.13 a shield squeezed between a man and a box was crushed (> 40 m/s): shields pass boxes
         const dx = b.pos.x - o.pos.x, dz = b.pos.z - o.pos.z, lim = o.extent + b.extent + 0.1;
         if (dx * dx + dz * dz > lim * lim) continue;
         const margin = 0.005 + h * (vlen(vsub(b.vel, o.vel)) + vlen(b.angVel) * b.extent) * 1.2;
@@ -373,7 +375,7 @@ export class World {
         // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
         if ((A.mountLeg && (A.kinematic || A.ghostLimb) && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && (B.kinematic || B.ghostLimb) && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
         // v0.13 a fallen man's shield and another fallen body: pinned together on the floor they glitched (900 a fight)
-        if (A.lying && B.lying && (A.userData.shield || B.userData.shield) && A.group !== B.group) continue;
+        if (((A.userData.shield && B.lying) || (B.userData.shield && A.lying)) && A.group !== B.group) continue; // (a standing man's shield on a fallen one too: pinned to the floor)
         // v0.13 a couched lance that has struck in a charge passes on (it jammed between the charging body and the man: > 40 m/s)
         if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
