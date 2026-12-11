@@ -5,7 +5,7 @@ import { buildBody } from '../body.js';
 import { Arena, ROSTER, FallDmg, Bind } from '../sim.js';
 import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } from '../combat.js';
 import { makeHealth, MATERIALS } from '../anatomy.js';
-import { resolveHit } from '../damage.js';
+import { resolveHit, FEATURES } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand, Injury } from '../injury.js';
 import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
@@ -16,7 +16,7 @@ import { Bolts, XB } from './ranged.js';
 import { RACES, raceStats, RACE_MIX } from './races.js';
 import { preHit, postHit, clashK, gearFor, giveGear } from './special.js';
 import { layTerrain } from './obstacles.js';
-import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain } from './creatures.js';
+import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } from './creatures.js';
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
 export const DT6 = 1 / 240;
@@ -59,6 +59,8 @@ export const KITS = {
   'spider+greatsword': { ...K_SWORD, weapon: 'greatsword', creature: 'spider' },
   // v0.12b a charging rhinoceros (no rider, no weapon: its horn and its weight)
   rhino: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'rhino' },
+  triceratops: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'triceratops' },
+  raptor: { stats: ROSTER[1].stats, weapon: null, armor: null, creature: 'raptor' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
@@ -133,7 +135,7 @@ export class Fighter6 {
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
-    if (opts.rng) this.brain = this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
+    if (opts.rng) this.brain = this.creature && this.creature.hunt ? new PackBrain(this, opts.rng) : this.creature && this.creature.beast ? new BeastBrain(this, opts.rng) : new Brain6(this, opts.rng);
     this.cannotStand = this.mount ? () => this.mount.cannotStand() : () => !legsCanStand(this);
   }
 }
@@ -461,7 +463,7 @@ export class Arena6 {
       // dazed past dazeJ, out past koJ
       if (r && CONCUSS.on && h.struck.userData.part === 'head' && !h.ground && r.energy > CONCUSS.minJ) {
         const v = h.victim, helm = (v.health.parts.head?.layers || []).some((l) => l.armor && MATERIALS[l.mat]?.rigid);
-        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1); // (v0.12b a rhino's 40 kg skull hardly rings)
+        v.concussJ = (v.concussJ ?? 0) + r.energy * (helm ? CONCUSS.helm : 1) * (v.creature?.concussK ?? 1) * (FEATURES[h.feature]?.concuss ?? 1); // (v0.13 jaws closing on a helmet don't ring it like a mace) (v0.12b a rhino's 40 kg skull hardly rings)
         if (!v.injury) refreshInjury(v);
         if (v.concussJ > CONCUSS.dazeJ && !v.injury.dazed) { v.injury.dazed = true; v.injury.daze = 1.5; }
         if (v.concussJ > CONCUSS.koJ && !v.injury.knockout) { v.injury.knockout = true; this.emit({ type: 'concussion', who: v.name, J: v.concussJ, hidden: true }); }
@@ -670,6 +672,13 @@ export const SCENARIOS6 = {
   // v0.12b a charging rhinoceros
   rhino: (seed) => new Arena6(seed, { teams: [1, 5], gap: 12, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great']] }),
   rhinos: (seed) => new Arena6(seed, { teams: [2, 8], gap: 14, sideKits: [['rhino'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  // v0.13 dinosaurs
+  triceratops: (seed) => new Arena6(seed, { teams: [1, 8], gap: 16, sideKits: [['triceratops'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow']] }),
+  raptors: (seed) => new Arena6(seed, { teams: [5, 6], gap: 12, sideKits: [['raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+buckler', 'crossbow']] }),
+  raptor3: (seed) => new Arena6(seed, { teams: [3, 3], gap: 12, sideKits: [['raptor'], ['sword+round', 'mace', 'sword']] }),
+  dinos: (seed) => new Arena6(seed, { teams: [5, 10], gap: 15, sideKits: [['triceratops', 'raptor', 'raptor', 'raptor', 'raptor'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round', 'lance', 'crossbow', 'bow', 'sword+buckler']] }),
+  raptorWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['raptor'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.5) : A.time > 4 && A.time < 6 ? v3(0, 0, 5) : v3(); }; return A; },
+  triWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['triceratops'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 6 ? v3(0, 0, 1.2) : v3(); }; return A; },
   rhinoWalk: (seed) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [['rhino'], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 1.4) : A.time < 6 ? v3(0, 0, 5) : v3(); f.puppet.rushT = A.time > 4 && A.time < 6 ? 0.1 : 0; }; return A; },
   lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
   stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),

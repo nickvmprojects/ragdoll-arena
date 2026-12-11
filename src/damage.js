@@ -46,6 +46,8 @@ export const FEATURES = {
   sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
   // v0.12b a rhinoceros horn: a blunt spike with two tonnes behind it
   horn: { sharp: 0.5, area: 3, point: true, verb: 'gores', with: () => 'its horn' },
+  // v0.13 a raptor's jaws: rows of serrated, curved teeth (they tear more than they cut)
+  bite: { sharp: 0.75, area: 2, maxE: 80, concuss: 0.2, verb: 'bites', with: () => 'its jaws' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 
@@ -77,6 +79,7 @@ export function resolveHit(hit, opts = {}) {
   // 10 J for sword cuts arriving at 13 m/s). A real cut at the centre of percussion delivers most of the
   // weapon's closing energy. So at least `transfer` of the closing kinetic energy is counted (v0.5b).
   let E = hit.impulse != null ? Math.min(Ekin, Math.max(0.5 * hit.impulse * hit.speed, (hit.striker.userData.weapon ? (F.sharp >= 1 ? DMG.edgeTransfer : DMG.transfer) : 0) * Ekin)) : Ekin;
+  if (F.maxE) E = Math.min(E, F.maxE); // v0.13 a bite is a squeeze of the jaws, not the whole head's momentum
   E *= opts.energyK ?? 1; // v0.11 special gear: an empowered weapon's power x what glowing armour lets through
   if (F.sharp && !F.point) E *= 1 + 0.15 * Math.min((hit.slide ?? 0) / Math.max(hit.speed, 0.1), 2);
   const energy = E;
