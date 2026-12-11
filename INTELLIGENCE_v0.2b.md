@@ -629,3 +629,12 @@ Half of the falls happen with no attack at all, during approach footwork.
   explodes in the solver. Let the weapon pass on after its strike (`passT`) and cap the trunk's push (`contactF`).
 - Run old scenarios after any physics change, and check suspicious glitch counts against the previous commit
   (`git checkout <old> -- src`): the 900-glitch fallen-shield case was older than this thread.
+
+### 4z5. v0.13c carried mantlet lessons (Dec 11)
+- Measure the thing the feature is for, against the same scenario without it: "bolt wounds on the advancing side in the first
+  10 s" (0 vs 16) said more than any whole-fight total, which the melee afterwards drowns.
+- A formation that has to assemble in the open loses its point: men facing forward sidestep at 0.35 m/s and took 5 s to form,
+  under fire. Face the spot while far from it, and at t=0 just place the crew in formation.
+- A shooter that holds fire on hidden men makes cover invisible to the viewer. Let it shoot into the board: the cover is seen
+  working (bolts stuck in the planks).
+- Anything pressed between a person and an infinite-mass box (a shield) explodes; let thin held things pass boxes.

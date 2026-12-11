@@ -538,3 +538,23 @@ Thread "Add dinosaurs and carried shield wall", branch `claude/project-thread-02
 - Numbers (headless, 3 x 40 s, 3 lancers vs 6 men with 3 shields): 6-7 passes per centaur, 0-4 couched hits each, many lances
   taken on shields; 0 glitches in 4 fights. Lancers still lose the war of attrition (they take many cuts riding through).
 - Weak: centaurs ride into the press and get cut; no target choice by shield (they charge shield men head-on).
+
+## v0.13c carried mantlet shield wall (Dec 11). Live "Ragdoll Arena v0.13c". Default scenario `pavise`
+- `OBST.greatMantlet` (3 m x 1.9 m planks, 4 bearers, handles on the back face). `MantletCrew` (obstacles.js): bearers at the
+  handles 0.5 m behind, followers in rows of (bearers-1) 0.8 m further back (`slot`); states form -> carry -> set. Form: everyone
+  to his spot (at t=0 `makeCrew` shifts the crew's bodies, weapons, feet and roots straight there). Carry: heads for the nearest
+  standing crossbowman (else the nearest foe), turn 0.5 rad/s, 0.8 m/s, slows/stops for a bearer > 0.3/0.9 m off his spot;
+  thrown down (left standing as cover, crew freed) when a foe is 2.6 m from its front, or fewer than 2 bearers stand.
+  The board is the same Obstacle moved kinematically (`setPose`, `vel`): bolts stay stuck in it, it blocks sight (men behind it
+  aren't targets), it pushes others with `contactF` 1500, and its own crew pass through it (`crewGroups` in physics; pushOut /
+  steerAround skip it only for its crew). Crew brains: `Brain6.decide` -> `f.crew.drive(f)` (hold the spot, face the board's way;
+  far: walk there facing it). Bearers' guard: `CARRY_GUARD` (off hand on the board, weapon upright) via `puppet.carryGuard`.
+- Crossbows with nothing in sight but a carried board in range shoot into it (`Brain6.atBoard`, `shotClear(.., ignore)`).
+  Bows still lob over it (lobClear only checks tall boxes): the board stops crossbows, not plunging arrows.
+- `makeCrew(arena, team, n)`: the n melee men nearest the middle of the line (great mantlet if >= 6, else a mantlet with 3).
+  Terrain `carried` (setup "ground" select: "carried mantlets"): every side carries one. Scenarios `pavise` (7 with a great
+  mantlet vs 4 crossbows + 2), `paviseOpen` (same, no board), `pavises` (10 vs 10 mixedX, both carry).
+- Numbers (5 fights, first 10 s): bolt wounds on the advancing side 0 with the board (18 of 19 bolts into it) vs 16 without.
+- Physics: shields skip boxes (a shield squeezed between a man and a board was crushed: 795 glitches) and any fallen body.
+- Weak: the crew can't steer round static obstacles while carrying; two crews meeting just drop their boards face to face;
+  no "step out, shoot, step back" for crossbowmen behind a board (they fight as usual once it is down).
