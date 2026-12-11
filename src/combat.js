@@ -76,6 +76,16 @@ export const WEAPONS = {
   // speed that carries it there under real gravity (a slow, high, visible arc that lets men walk out from under it and
   // into it), and strikes with hitV m/s: the speed of a war arrow coming down at the end of a long-range shot (the
   // arena is a compressed battlefield). vJit: launch speed scatter (1 sigma, share), so arrows land long and short.
+  // v0.11 a giant's club: an oak trunk with a knotted head, 2 m, 14 kg, swung with the mace's moves (kindAs) scaled to his
+  // size; reachAdd: how much further it reaches than a mace in the same hand
+  club: {
+    name: 'oak club', short: 'club', kindAs: 'mace', club: true, reachAdd: 0.55,
+    parts: [
+      { part: 'handle', c: 0.4, hl: 0.5, r: 0.045, mass: 5.0, color: '#6a4a2a' },
+      { part: 'head', c: 1.1, hl: 0.2, r: 0.12, mass: 9.0, color: '#5e4426' },
+    ],
+    weld: 0.95, length: 1.3, sweet: 1.1,
+  },
   bow: {
     name: 'yew war bow', short: 'bow', two: { at: -0.55 }, selfSkip: ['handL', 'forearmL', 'upperArmL', 'upperArmR', 'chest', 'head', 'abdomen'], tip: 0,
     ranged: { boltMass: 0.07, speed: 46, reload: 2.2, maxD: 32, nut: 0.04, spread: 0.03, tol: 0.045, arrow: true, aimH: [-0.12, 1.42, 0.55],
@@ -148,8 +158,8 @@ export function weaponSelfCollide(f) {
   w.selfOn = true;
 }
 
-export function makeWeapon(world, fighter, kind) {
-  const def = WEAPONS[kind];
+export function makeWeapon(world, fighter, key) {
+  const def = WEAPONS[key], kind = def.kindAs || key; // (v0.11 a giant's club fights with the mace's moves: kindAs)
   const hand = fighter.body.parts.handR;
   const q = hand.q; // weapon axis = hand local +Z (out of the fist)
   const axis = qrot(q, AXIS_Z);

@@ -72,13 +72,13 @@ export function refreshInjury(f) {
   const joint = {};
   let pain = 0;
   for (const [key, p] of Object.entries(f.health.parts)) {
-    const pf = partFactor(key, p);
+    const pf0 = partFactor(key, p), pf = pf0 === 0 ? 0 : 1 - (1 - pf0) / (f.woundK ?? 1); // (v0.11 a giant's muscle is a bigger mass: one tear weakens it less)
     for (const [jn, w] of Object.entries(DRIVES[key] || {})) joint[jn] = (joint[jn] ?? 1) * (1 - w * (1 - pf));
     for (const l of p.layers) if (!l.armor) pain += PAIN[l.state] ?? 0;
     if (p.severed) pain += 4;
   }
   inj.joint = joint; inj.pain = pain;
-  inj.painScale = 1 - Math.min(K.painCap, pain * K.painPer);
+  inj.painScale = 1 - Math.min(K.painCap, pain * K.painPer / (f.woundK ?? 1));
   // bleeding sources: one per bleeding layer (kept, so clotting has a memory)
   const seen = new Set(inj.bleeds.map((b) => b.id));
   for (const [key, p] of Object.entries(f.health.parts)) {
@@ -111,7 +111,7 @@ export function updateInjury(f, dt, log) {
   let rate = 0;
   for (const b of inj.bleeds) { rate += b.rate; if (b.clots) b.rate *= 1 - K.clot * dt; }
   inj.bleedRate = rate;
-  inj.blood = Math.max(0, inj.blood - rate * dt);
+  inj.blood = Math.max(0, inj.blood - rate * dt / (f.bloodK ?? 1)); // (v0.11 a bigger body holds more blood)
   inj.daze = Math.max(0, inj.daze - dt);
   const bloodScale = clamp(0.5 + 0.5 * (inj.blood - K.faintBlood) / (K.weakBlood - K.faintBlood), 0.5, 1);
   inj.global = (inj.painScale ?? 1) * bloodScale;

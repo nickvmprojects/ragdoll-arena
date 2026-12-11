@@ -166,7 +166,7 @@ export class Arena {
   }
   weaponFeature(w, c) {
     const u = w.userData;
-    if (u.kind === 'mace') return u.part === 'head' ? 'flanged head' : 'handle';
+    if (u.kind === 'mace') return u.part === 'head' ? (u.owner && u.owner.weapon && u.owner.weapon.def.club ? 'club' : 'flanged head') : 'handle';
     if (u.part === 'hilt') return 'pommel';
     if (u.part === 'shaft' || u.part === 'stock' || u.part === 'prod') return 'handle'; // v0.9b a lance's shaft (v0.9c: the crossbow as a club)
     // which part of the blade: the point, the edge or the flat

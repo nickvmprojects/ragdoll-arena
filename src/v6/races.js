@@ -9,8 +9,10 @@
 export const RACES = {
   human: { name: 'human', height: 1.0, mass: 78, str: 1.0, agi: 1.0, endu: 1.0, tough: 1.0, look: {} },
   dwarf: { name: 'dwarf', height: 0.78, mass: 76, str: 1.2, agi: 0.88, endu: 1.4, tough: 1.2, look: { beard: '#7a4a26', skin: '#d8a888' } },
-  orc: { name: 'orc', height: 1.12, mass: 118, str: 1.25, agi: 0.95, endu: 1.1, tough: 1.25, look: { skin: '#6f8a4a', tusks: true } },
+  orc: { name: 'orc', height: 1.12, mass: 118, str: 1.25, agi: 0.95, endu: 1.1, tough: 1.25, aggro: 1.3, look: { skin: '#6f8a4a', tusks: true } },
   elf: { name: 'elf', height: 1.1, mass: 66, str: 0.95, agi: 1.3, endu: 1.1, tough: 0.9, look: { skin: '#f0dcc4', ears: true } },
+  // v0.11 a hill giant: 3.3 m, half a tonne, very tough; slow to turn and to swing, but every blow is a club of 14 kg
+  giant: { name: 'giant', height: 1.9, mass: 520, str: 1.0, agi: 0.7, endu: 1.6, tough: 3.2, aggro: 3, woundK: 3, look: { skin: '#b89878', beard: '#6a5038' } },
   goblin: { name: 'goblin', height: 0.7, mass: 36, str: 0.95, agi: 1.35, endu: 0.9, tough: 0.85, look: { skin: '#8aa04e', ears: true } },
 };
 export const RACE_KEYS = Object.keys(RACES);

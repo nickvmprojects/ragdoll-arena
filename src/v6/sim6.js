@@ -45,6 +45,8 @@ export const KITS = {
   crossbow: { ...K_SWORD, weapon: 'crossbow', armor: 'padded', rear: true },
   // v0.11 an archer (padded jacket and cap, behind his line like the crossbowmen)
   bow: { ...K_SWORD, weapon: 'bow', armor: 'padded', rear: true },
+  // v0.11 a hill giant with an oak club, in a hide jerkin
+  giant: { ...K_MACE, weapon: 'club', armor: 'padded', race: 'giant' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 export const LINE_KITS = {
@@ -84,6 +86,8 @@ export class Fighter6 {
     this.stamina = 1; this.fatigueScale = 1;
     this.armor = opts.armor || null;
     this.health = makeHealth(this.armor, { tough: this.race.tough });
+    if (this.race !== RACES.human) this.bloodK = Math.pow(opts.stats.mass / 78, 0.75);
+    if (this.race.woundK) this.woundK = this.race.woundK;
     // v0.11 small bodies (goblins, dwarves): the weapon weighs the same, so the arm and grip keep at least ARM_MIN of a
     // man's strength (a 0.3x goblin grip let a lance spin up into >40 m/s solver glitches)
     const armS = Math.max(ARM_MIN, opts.stats.strength ?? 1);
@@ -401,9 +405,12 @@ export class Arena6 {
         if (h.bash) this.emit({ type: 'bashHit', attacker: h.attacker, victim: h.victim, Jr: h.Jr, tier, hidden: true });
         if (!strikes) { // a bump pushes both bodies (animated roots take it as velocity) and costs a little footing
           const vp = h.victim.puppet, ap = h.attacker.puppet;
-          vp.push(h.Jr, h.dir); ap.push(h.Jr, vscale(h.dir, -1));
-          if (vp.anim) vp.drain(P6.stab.pushK * h.Jr / (P6.stab.J * vp.footing()), 'push', h.dir);
-          if (ap.anim) ap.drain(P6.stab.pushK * h.Jr / (P6.stab.J * ap.footing()), 'push', vscale(h.dir, -1));
+          // (v0.11 a bump can't pass more than the lighter body's momentum: a giant's animated leg walking into a man
+          // gathered a huge solver impulse and threw them both off balance)
+          const Jb = Math.min(h.Jr, Math.min(vp.mass, ap.mass) * Math.max(0.5, h.speed));
+          vp.push(Jb, h.dir); ap.push(Jb, vscale(h.dir, -1));
+          if (vp.anim) vp.drain(P6.stab.pushK * Jb / (P6.stab.J * vp.footing()), 'push', h.dir);
+          if (ap.anim) ap.drain(P6.stab.pushK * Jb / (P6.stab.J * ap.footing()), 'push', vscale(h.dir, -1));
         }
         // a blow that lands stops and comes back (no pressing on through the body)
         const mv = h.attacker.puppet.move;
@@ -596,6 +603,8 @@ export const SCENARIOS6 = {
   races: (seed) => new Arena6(seed, { teams: [5, 5], gap: 6, lineKits: 'mixed', sideRaces: ['mixed', 'mixed'] }),
   heroes: (seed) => new Arena6(seed, { teams: [8, 8], gap: 8, lineKits: 'mixedXB', sideGear: ['champ', 'champ'], sideRaces: ['human', 'mixed'] }),
   '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 2, 'ruins'),
+  // v0.11 a giant against five men
+  giant: (seed) => new Arena6(seed, { teams: [1, 5], gap: 7, sideKits: [['giant'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword']] }),
   // v0.11 obstacles
   ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
   walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),

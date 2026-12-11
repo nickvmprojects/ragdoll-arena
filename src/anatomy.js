@@ -81,7 +81,7 @@ export const ARMOR_SETS = {
 export function makeHealth(armorSet, opts = {}) {
   const parts = {}, k = opts.tough ?? 1; // v0.11 toughness (races): thicker soft tissue, stronger bones
   for (const [part, t0] of Object.entries(opts.tissue || TISSUE)) {
-    const t = k === 1 ? t0 : { ...t0, skin: t0.skin * k, fat: t0.fat * k, muscle: t0.muscle * k, bone: t0.bone && { ...t0.bone, breakJ: t0.bone.breakJ * k } };
+    const t = k === 1 ? t0 : { ...t0, skin: t0.skin * k, fat: t0.fat * k, muscle: t0.muscle * k, bone: t0.bone && { ...t0.bone, t: t0.bone.t * k, breakJ: t0.bone.breakJ * k } };
     const layers = [];
     const worn = (Array.isArray(armorSet) ? armorSet : ARMOR_SETS[armorSet] || []).filter((a) => a.covers.includes(part));
     for (const a of worn.slice().reverse()) layers.push({ name: a.name, mat: a.mat, t: a.t, state: 'ok', armor: true });

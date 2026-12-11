@@ -204,12 +204,13 @@ const SCALED = new Map();
 export function movesFor(f) {
   const kind = f && f.weapon ? f.weapon.kind : 'none', base = MOVES[kind];
   const hs = (f && f.body && f.body.hs) || 1;
-  if (!base || Math.abs(hs - 1) < 0.02) return base;
-  const key = kind + ':' + hs.toFixed(2);
+  const add = (f && f.weapon && f.weapon.def.reachAdd) || 0;
+  if (!base || (Math.abs(hs - 1) < 0.02 && !add)) return base;
+  const key = kind + ':' + hs.toFixed(2) + ':' + add;
   let s = SCALED.get(key);
   if (!s) {
     s = {};
-    for (const [n, m] of Object.entries(base)) s[n] = { ...m, reach: Math.max(0.5, m.reach + (0.7 + (m.adv ? m.adv[2] : 0)) * (hs - 1)) };
+    for (const [n, m] of Object.entries(base)) s[n] = { ...m, reach: Math.max(0.5, m.reach + (0.7 + (m.adv ? m.adv[2] : 0)) * (hs - 1) + add) };
     SCALED.set(key, s);
   }
   return s;

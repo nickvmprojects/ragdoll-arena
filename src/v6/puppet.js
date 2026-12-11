@@ -151,6 +151,8 @@ export class Puppet {
     this.stepCount = 0;
     // v0.9c a crossbow: loaded, aiming or spanning (src/v6/ranged.js)
     this.xbow = f.weapon && f.weapon.def.ranged ? { state: 'loaded', t: 0, prog: 0, shots: 0 } : null;
+    // v0.11 heavy bodies (orcs, giants) take blows and pushes in proportion to their mass past 100 kg (men unchanged)
+    this.massK = Math.max(1, this.mass / 100);
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
   // v0.7c guard from Nick's sparring reference (REFERENCE_footage.md §12; H = stature ~1.75 hs): feet 0.35-0.6 H
@@ -232,7 +234,7 @@ export class Puppet {
     // v0.7c: a long base along the line holds a push better (why fencers stand long): planted span in H, 0.2 H -> x0.9, 0.4 H -> x1.05
     const span = sp ? 0 : vlen(vflat(vsub(this.feet.L.p, this.feet.R.p))) / (1.75 * this.hs);
     const base = P6.guard.on ? 1 + P6.guard.baseK * clamp(span - 0.35, -0.3, 0.15) : 1;
-    return base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
+    return this.massK * base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
   }
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
@@ -584,14 +586,15 @@ export class Puppet {
   }
   onHitStab(J, dir, part, src) {
     const S = P6.stab, r = P6.react;
+    const Jt = J / this.massK; // (v0.11 a heavy body: an orc or a giant shrugs off what knocks a man about)
     const k = /head/.test(part) ? S.headK : /thigh|shin|foot/.test(part) ? S.legK : /arm|hand/.test(part) ? S.armK : 1;
     const armor = this.move && this.move.phase !== 'recover' ? (this.move.def.poise ?? 0) : 0;
     this.push(J * (/arm|hand/.test(part) ? 0.3 : 1), dir);
     const t = this.drain(Math.max(0, J - (S.hitJ0 ?? 0)) * k * (1 - 0.5 * armor) / (S.J * this.footing()), 'hit', dir);
-    let tier = t ?? (J * k > r.flinchJ ? 'flinch' : 'none');
+    let tier = t ?? (Jt * k > r.flinchJ ? 'flinch' : 'none');
     // v0.7d: a solid hit on the body while winding up spoils the blow (the stop-hit: timing beats strength)
     const mv = this.move;
-    if (tier !== 'down' && mv && !mv.parry && mv.phase === 'windup' && J * (/arm|hand/.test(part) ? 0.6 : 1) > r.interruptJ) { this.rebase('hit'); this.spoiled = (this.spoiled ?? 0) + 1; }
+    if (tier !== 'down' && mv && !mv.parry && mv.phase === 'windup' && Jt * (/arm|hand/.test(part) ? 0.6 : 1) > r.interruptJ) { this.rebase('hit'); this.spoiled = (this.spoiled ?? 0) + 1; }
     const reg = REGION(/arm|hand/.test(part) ? (part.endsWith('L') ? 'xL' : 'xR') : /thigh|shin|foot/.test(part) ? 'hip' : 'Back');
     if (tier === 'flinch' || tier === 'stagger') { this.dip[reg] = Math.max(this.dip[reg], 0.55); this.dip.trunk = Math.max(this.dip.trunk, 0.3); this.flinchT = r.flinchT; }
     this.xbowHit(tier);
@@ -671,7 +674,7 @@ export class Puppet {
     this.stabT += dt;
     const shaken = this.unsteady(), planted = !this.feet.L.step && !this.feet.R.step;
     if (this.anim && this.stabT > (shaken ? S.steadyWait : S.wait)) this.stab = Math.min(0.4 + 0.6 * legs, this.stab + S.regen * dt * (0.5 + 0.5 * legs) * (0.6 + 0.4 * this.stamina) * (shaken && planted ? S.steadyRegen : 1));
-    if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK, 'wound');
+    if (this.anim && legs < (this.legsWas ?? 1)) this.drain((this.legsWas - legs) * S.woundK / Math.sqrt(this.massK), 'wound'); // (v0.11 a giant's leg cut shakes him less)
     this.legsWas = legs;
     if (this.state === 'down') return;
     if (this.calm && this.calmWake()) this.setCalm(false);

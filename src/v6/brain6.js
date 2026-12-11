@@ -73,7 +73,7 @@ export class Brain6 {
   }
   moveSet() { return movesFor(this.f) || {}; }
   think(dt) {
-    this.cool -= dt; this.retreat -= dt;
+    this.cool -= dt * (this.f.race && this.f.race.aggro || 1); this.retreat -= dt; // (v0.11 race aggression: giants and orcs swing more often)
     this.t -= dt; if (this.t > 0) return; this.t = B6.think;
     this.decide();
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)

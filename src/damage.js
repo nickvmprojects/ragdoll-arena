@@ -35,6 +35,8 @@ export const FEATURES = {
   shield: { sharp: 0, area: 60, verb: 'bashes', with: (w) => `his ${w}` },
   // v0.9c a crossbow bolt (a square-headed point)
   bolt: { sharp: 1, area: 0.12, point: true, verb: 'shoots', with: () => 'a crossbow bolt' },
+  // v0.11 a giant's club head (wide, blunt, enormous mass behind it)
+  club: { sharp: 0, area: 30, verb: 'clubs', with: (w) => `his ${w}` },
   // v0.11 a war arrow (a needle bodkin: a little wider than a bolt's head, lighter behind it)
   arrow: { sharp: 1, area: 0.14, point: true, verb: 'shoots', with: () => 'an arrow' },
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
