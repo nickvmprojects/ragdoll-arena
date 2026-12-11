@@ -22,7 +22,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || 'heroes'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'bestiary'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -322,7 +322,8 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club' };
+const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');

@@ -152,6 +152,9 @@ export class Puppet {
     // v0.9c a crossbow: loaded, aiming or spanning (src/v6/ranged.js)
     this.xbow = f.weapon && f.weapon.def.ranged ? { state: 'loaded', t: 0, prog: 0, shots: 0 } : null;
     // v0.11 heavy bodies (orcs, giants) take blows and pushes in proportion to their mass past 100 kg (men unchanged)
+    // v0.12 a creature (creatures.js): its whole mass, its man's pelvis lifted onto the animal body
+    this.lift = 0;
+    if (f.mount) { this.mass = f.creature.mass + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0) + (f.shield ? f.shield.def.mass : 0); this.lift = f.mount.lift; this.agi = Math.max(this.agi, 1); }
     this.massK = Math.max(1, this.mass / 100);
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
@@ -165,8 +168,8 @@ export class Puppet {
   }
   guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
-  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
-  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, 0, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
+  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
   footOffset(s, st) {
     const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
@@ -177,7 +180,7 @@ export class Puppet {
   setAnim(on) {
     if (this.anim === on) return;
     this.anim = on;
-    for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k))) this.f.body.parts[k].setKinematic(on);
+    for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k)) && !this.f.body.parts[k].hidden) this.f.body.parts[k].setKinematic(on);
   }
   // v0.10 level of detail (Nick, Dec 8: full physics only for fighters in the fight). A calm fighter (no standing foe
   // near, not in a move, not hit lately: sim6 LOD) is animated whole: every part, his weapon and shield follow the rig
@@ -186,7 +189,7 @@ export class Puppet {
   setCalm(on) {
     if (!!this.calm === on) return;
     this.calm = on; const f = this.f, P = f.body.parts;
-    for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
+    for (const k in P) if (!LOWER.includes(k) && !P[k].mount && !P[k].hidden && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
     for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
     if (on) {
       const att = [];
@@ -207,7 +210,7 @@ export class Puppet {
       let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
       b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
     };
-    for (const k in P) { if (LOWER.includes(k) || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
+    for (const k in P) { if (LOWER.includes(k) || P[k].mount || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
     for (const a of this.calmAtt || []) {
       const hk = a.h.userData.part, hp = rig.P[hk] || a.h.pos, hq = rig.Q[hk] || a.h.q;
       go(a.b, vadd(hp, qrot(hq, a.lp)), qmul(hq, a.lq));
@@ -219,7 +222,7 @@ export class Puppet {
     const P = this.f.body.parts, A = P6.anim, rig = this.rig;
     for (const k of LOWER) {
       if (this.f.lost && this.f.lost.has(k)) continue;
-      const b = P[k], tp = rig.P[k], tq = rig.Q[k]; if (!tp || !tq) continue;
+      const b = P[k], tp = rig.P[k], tq = rig.Q[k]; if (!tp || !tq || b.hidden) continue;
       b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), A.maxV);
       let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
       b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
@@ -273,7 +276,7 @@ export class Puppet {
     const fwd = qrot(R, Za), toO = vnorm(vflat(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)));
     out = vnorm(vadd(vscale(out, 0.6), vscale(vadd(fwd, toO), 0.3)));
     let C = vadd(T, vscale(out, B.standoff));
-    C = v3(C.x, clamp(C.y, B.yMin * this.hs, B.yMax * this.hs), C.z);
+    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift, B.yMax * this.hs + this.lift), C.z);
     // the hand within reach of the shoulder
     let hand = vsub(C, vscale(out, SH.grip));
     const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = B.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
@@ -330,7 +333,7 @@ export class Puppet {
     if (this.coverW > 0 && cv && !cv.from.out) {
       const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
       const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
-      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs), C.z);
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift, C.z);
       let hand = vsub(C, vscale(out, SH.grip));
       const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
       const u = smooth(this.coverW);
@@ -635,6 +638,7 @@ export class Puppet {
     const f = this.f;
     f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
+    if (f.mount) f.mount.onFall();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
   // ---------------------------------------------------------------- per step
@@ -653,8 +657,8 @@ export class Puppet {
     this.displaced = Math.max(0, (this.displaced ?? 0) - dt);
     if (f.out && this.state !== 'down') this.fall('unconscious');
     // a lost leg (thigh or shin): nothing to stand on
-    if (f.lost && this.state !== 'down' && ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].some((k) => f.lost.has(k))) this.fall('maimed', true);
-    if (this.state === 'down') return this.updateDown(dt);
+    if (f.lost && this.state !== 'down' && !f.mount && ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].some((k) => f.lost.has(k))) this.fall('maimed', true);
+    if (this.state === 'down') return f.mount ? (this.downT += dt, f.mount.updateDown(dt), this.measure(dt)) : this.updateDown(dt);
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.move) {
       const mv = this.move, Wd = P6.wound;
@@ -682,13 +686,13 @@ export class Puppet {
     const pose = this.buildPose(dt);
     if (this.calm && this.anim) {
       this.rig.dtK = dt * 240; this.rig.solve(pose); this.lastQ = { ...this.rig.Q };
-      this.animateLegs(dt); this.animateCalm(dt); this.measure(dt);
+      this.animateLegs(dt); this.animateCalm(dt); if (f.mount) f.mount.animate(dt); this.measure(dt);
       return;
     }
     this.drive(pose, dt);
     this.driveShield();
     this.driveXbow();
-    if (this.anim) { this.animateLegs(dt); this.trunkCheck(dt); }
+    if (this.anim) { this.animateLegs(dt); if (f.mount) f.mount.animate(dt); this.trunkCheck(dt); }
     else { this.assist(dt, this.balance()); this.checkFall(dt); }
     this.measure(dt);
   }
@@ -724,7 +728,8 @@ export class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    const cr = f.creature;
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * (cr ? cr.speed : 1) * ((this.rushT ?? 0) > 0 ? (cr ? cr.rush : P6.walk.rushK) : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -746,10 +751,12 @@ export class Puppet {
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
-    const yr = this.agi * W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
+    const yr = this.agi * W.yawRate * (cr ? cr.turn : 1) * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
     // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
     const obs = f.world.obstacles;
+    // (v0.12 a creature: its rear is kept out of boxes too)
+    if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
     if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
@@ -779,6 +786,7 @@ export class Puppet {
     this.fgN[this.fg.kind]++;
   }
   steps(dt) {
+    if (this.f.mount) return this.f.mount.gait(dt); // v0.12 a creature walks on its own legs
     this.fidget(dt);
     const W = P6.walk, st = this.stance(), R = this.R(), root = this.root, hs = this.hs;
     // the follow foot may lift as the first one lands (reference: the pair overlaps)
@@ -890,17 +898,18 @@ export class Puppet {
     const land = this.anim && sinceLand < Gt.landT ? -(this.landAmp ?? Gt.land) * Math.sin(Math.PI * sinceLand / Gt.landT) : 0;
     const fg = this.fg, fgU = fg ? clamp(fg.t / fg.T, 0, 1) : 0, fgW = Math.sin(Math.PI * fgU);
     const sink = fg && fg.kind === 'sink' ? -fg.a * fgW : 0;
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
     const hipOff = P6.guard.on ? P6.guard.hipOff : 0.25;
-    const pelYaw = root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? hipOff : -hipOff * 0.9);
-    const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
-    const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? hipOff : -hipOff * 0.9);
+    // (v0.12 a creature's pelvis sits square on the animal body: the whole twist is in the back)
+    const pelYaw = f.mount ? root.yaw : root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? hipOff : -hipOff * 0.9);
+    const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, (f.mount ? 0 : 0.1) + this.lean.z));
+    const twU = f.mount ? clamp(twS * k.tw, -0.95, 0.95) : twS * k.tw * 0.65 - (st.lead === 'R' ? hipOff : -hipOff * 0.9);
     // the trunk leans along the travel while stepping (root-frame forward speed; a sidestep leans less)
     const vf = this.anim && stepping ? clamp(vdot(root.v, fwdV) / P6.walk.vMax, -1, 1) : 0;
     this.travelLean = (this.travelLean ?? 0) + (Gt.travelLean * vf - (this.travelLean ?? 0)) * Math.min(1, dt * 8);
-    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1 + this.travelLean));
+    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - (f.mount ? 0 : 0.1) + this.travelLean));
     const upperBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5));
     const opp = f.opponent;
     const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
@@ -973,7 +982,7 @@ export class Puppet {
     const want = vsub(T, vscale(blade, f.weapon.def.sweet));
     const off = m(qrot(qconj(R), vsub(want, handW)));
     off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
-    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45, 0.35), clamp(off.z, -0.35, 0.3));
+    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs, 0.35), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
   }
   targetPoint(opp, name) {
     const [part] = TARGETS[name] || ['chest'];
@@ -1220,7 +1229,7 @@ export class Puppet {
     m.n++;
     const sums = { legs: [0, 0], trunk: [0, 0], armR: [0, 0], armL: [0, 0] };
     for (const [k, b] of Object.entries(P)) {
-      if (f.lost && f.lost.has(k)) continue;
+      if ((f.lost && f.lost.has(k)) || b.mount || b.hidden || !Q[k]) continue;
       const reg = /thigh|shin|foot/.test(k) ? 'legs' : /pelvis|abdomen|chest|head/.test(k) ? 'trunk' : /R$/.test(k) ? 'armR' : 'armL';
       sums[reg][0] += vlen(qtoRotVec(qmul(Q[k], qconj(b.q)))); sums[reg][1]++;
     }

@@ -42,6 +42,8 @@ export const FEATURES = {
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
+  // v0.12 a giant scorpion's sting (a curved spike of horn behind a heavy tail)
+  sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 

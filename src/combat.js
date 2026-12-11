@@ -173,6 +173,7 @@ export function makeWeapon(world, fighter, key) {
       angDamp: 0.02,
     });
     if (p.part === 'shaft') b.noKinLeg = true; // v0.11 (see physics collide)
+    if (key === 'lance') b.noMountLeg = true; // v0.12 a long two-handed weapon's head jams in a creature's animated leg (solver glitches): it passes
     bodies.push(world.addBody(b));
   }
   // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the

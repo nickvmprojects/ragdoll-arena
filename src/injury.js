@@ -39,7 +39,7 @@ export const Injury = {
 };
 
 // which joints each part's muscles drive, and how much of the joint's strength they supply
-const DRIVES = {
+export const DRIVES = {
   thighL: { hipL: 0.8, kneeL: 1 }, thighR: { hipR: 0.8, kneeR: 1 },
   shinL: { kneeL: 0.3, ankleL: 1 }, shinR: { kneeR: 0.3, ankleR: 1 },
   footL: { ankleL: 0.4 }, footR: { ankleR: 0.4 },
@@ -83,14 +83,14 @@ export function refreshInjury(f) {
   const seen = new Set(inj.bleeds.map((b) => b.id));
   for (const [key, p] of Object.entries(f.health.parts)) {
     const big = /thigh|upperArm/.test(key) ? K.bigLimb : 1;
-    if (p.severed && !seen.has(key + ':severed')) inj.bleeds.push({ id: key + ':severed', rate: K.severedBleed, clots: false });
+    if (p.severed && !seen.has(key + ':severed')) inj.bleeds.push({ id: key + ':severed', rate: K.severedBleed * (p.bleedK ?? 1), clots: (p.bleedK ?? 1) < 1 }); // (v0.12 an arachnid's leg stump seals)
     for (const l of p.layers) {
       if (l.armor) continue;
       const id = `${key}:${l.name}:${l.state}`;
       if (seen.has(id)) continue;
       let rate = 0, clots = true;
       if (l.organ && l.state === 'ruptured') { rate = K.organBleed[l.name] ?? 0.005; clots = false; }
-      else if (K.bleed[l.mat]) rate = (K.bleed[l.mat][l.state] ?? 0) * big;
+      else if (K.bleed[l.mat]) rate = (K.bleed[l.mat][l.state] ?? 0) * big * (p.bleedK ?? 1);
       if (rate > 0) inj.bleeds.push({ id, rate, clots });
     }
   }
@@ -114,7 +114,9 @@ export function updateInjury(f, dt, log) {
   inj.blood = Math.max(0, inj.blood - rate * dt / (f.bloodK ?? 1)); // (v0.11 a bigger body holds more blood)
   inj.daze = Math.max(0, inj.daze - dt);
   const bloodScale = clamp(0.5 + 0.5 * (inj.blood - K.faintBlood) / (K.weakBlood - K.faintBlood), 0.5, 1);
-  inj.global = (inj.painScale ?? 1) * bloodScale;
+  // v0.12 venom (a scorpion's sting): weakness growing with the dose, paralysis past 1; it wears off slowly
+  if (f.venom) { f.venom = Math.max(0, f.venom - dt * 0.012); if (f.venom > 1 && !f.out) { f.out = true; f.paralysed = true; log && log({ type: 'injury', who: f.name, text: `${f.name} is paralysed by the venom!`, cls: 'bad' }); } }
+  inj.global = (inj.painScale ?? 1) * bloodScale * (f.venom ? 1 - 0.45 * Math.min(1, f.venom) : 1);
   const say = (text, cls = 'bad') => log && log({ type: 'injury', who: f.name, text, cls });
   if (!f.out && (inj.blood < K.faintBlood || inj.knockout)) {
     f.out = true;

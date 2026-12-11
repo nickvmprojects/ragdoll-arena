@@ -92,7 +92,10 @@ export class Renderer {
     const items = [];
     for (const fighter of arena.fighters) {
       for (const [k, b] of Object.entries(fighter.body.parts)) {
+        if (b.hidden) continue; // (v0.12 a creature's man has no legs of his own)
         let color = fighter.color;
+        // v0.12 a creature's animal body in its coat (mixed with the team colour so sides stay readable)
+        if (b.mount && fighter.creature && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.creature.look.coat, fighter.creature.look.mix);
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
         // v0.11 body types: the head in the race's skin (half way to the team colour, so sides stay readable)
         if (k === 'head' && fighter.race && fighter.race.look.skin && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.race.look.skin, 0.6);

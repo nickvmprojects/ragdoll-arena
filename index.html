@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.11b</title>
+<title>Ragdoll Arena v0.12a</title>
 <meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves and goblins, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -45,8 +45,8 @@
 <body>
 <canvas id="view"></canvas>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.11b</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.12a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -637,7 +637,11 @@ class World {
         if ((A.noWeapon && B.userData.weapon) || (B.noWeapon && A.userData.weapon)) continue;
         // v0.11: a long shaft held low (a dwarf's lance) passes through animated legs (they crushed it: > 40 m/s glitches)
         if ((A.noKinLeg && B.lying) || (B.noKinLeg && A.lying)) continue; // (and a fallen body: it pinned it to the floor)
-        if ((A.kinematic && B.noKinLeg && A.userData.part && /thigh|shin/.test(A.userData.part)) || (B.kinematic && A.noKinLeg && B.userData.part && /thigh|shin/.test(B.userData.part))) continue;
+        // v0.12 a creature's animated legs only meet weapons, shields and other creatures (people are kept off its body by
+        // the arena's separation; a thin animated leg swatting arms and heads made solver glitches)
+        if ((A.mountLeg && A.kinematic && (B.userData.part || B.userData.shield) && !B.userData.weapon && !B.mount) || (B.mountLeg && B.kinematic && (A.userData.part || A.userData.shield) && !A.userData.weapon && !A.mount)) continue;
+        if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
+        if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
         const reach = A.extent + B.extent + 0.3;
         if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
@@ -2860,6 +2864,7 @@ function makeWeapon(world, fighter, key) {
       angDamp: 0.02,
     });
     if (p.part === 'shaft') b.noKinLeg = true; // v0.11 (see physics collide)
+    if (key === 'lance') b.noMountLeg = true; // v0.12 a long two-handed weapon's head jams in a creature's animated leg (solver glitches): it passes
     bodies.push(world.addBody(b));
   }
   // the weapon collides with its own wielder's body (it can't pass through the chest or lodge in the
@@ -4010,6 +4015,8 @@ const FEATURES = {
   boss: { sharp: 0, area: 7, verb: 'punches', with: (w) => `the boss of his ${w}` },
   foot: { sharp: 0, area: 25, verb: 'kicks', with: (w) => `his ${w}` },
   limb: { sharp: 0, area: 35, verb: 'strikes', with: (w) => `his ${w}` },
+  // v0.12 a giant scorpion's sting (a curved spike of horn behind a heavy tail)
+  sting: { sharp: 1, area: 0.25, point: true, verb: 'stings', with: () => 'his sting' },
   ground: { sharp: 0, area: 20, verb: 'slams', with: () => 'the ground' }, // a fall (FallDmg in sim.js)
 };
 
@@ -4351,14 +4358,14 @@ function refreshInjury(f) {
   const seen = new Set(inj.bleeds.map((b) => b.id));
   for (const [key, p] of Object.entries(f.health.parts)) {
     const big = /thigh|upperArm/.test(key) ? K.bigLimb : 1;
-    if (p.severed && !seen.has(key + ':severed')) inj.bleeds.push({ id: key + ':severed', rate: K.severedBleed, clots: false });
+    if (p.severed && !seen.has(key + ':severed')) inj.bleeds.push({ id: key + ':severed', rate: K.severedBleed * (p.bleedK ?? 1), clots: (p.bleedK ?? 1) < 1 }); // (v0.12 an arachnid's leg stump seals)
     for (const l of p.layers) {
       if (l.armor) continue;
       const id = `${key}:${l.name}:${l.state}`;
       if (seen.has(id)) continue;
       let rate = 0, clots = true;
       if (l.organ && l.state === 'ruptured') { rate = K.organBleed[l.name] ?? 0.005; clots = false; }
-      else if (K.bleed[l.mat]) rate = (K.bleed[l.mat][l.state] ?? 0) * big;
+      else if (K.bleed[l.mat]) rate = (K.bleed[l.mat][l.state] ?? 0) * big * (p.bleedK ?? 1);
       if (rate > 0) inj.bleeds.push({ id, rate, clots });
     }
   }
@@ -4382,7 +4389,9 @@ function updateInjury(f, dt, log) {
   inj.blood = Math.max(0, inj.blood - rate * dt / (f.bloodK ?? 1)); // (v0.11 a bigger body holds more blood)
   inj.daze = Math.max(0, inj.daze - dt);
   const bloodScale = clamp(0.5 + 0.5 * (inj.blood - K.faintBlood) / (K.weakBlood - K.faintBlood), 0.5, 1);
-  inj.global = (inj.painScale ?? 1) * bloodScale;
+  // v0.12 venom (a scorpion's sting): weakness growing with the dose, paralysis past 1; it wears off slowly
+  if (f.venom) { f.venom = Math.max(0, f.venom - dt * 0.012); if (f.venom > 1 && !f.out) { f.out = true; f.paralysed = true; log && log({ type: 'injury', who: f.name, text: `${f.name} is paralysed by the venom!`, cls: 'bad' }); } }
+  inj.global = (inj.painScale ?? 1) * bloodScale * (f.venom ? 1 - 0.45 * Math.min(1, f.venom) : 1);
   const say = (text, cls = 'bad') => log && log({ type: 'injury', who: f.name, text, cls });
   if (!f.out && (inj.blood < K.faintBlood || inj.knockout)) {
     f.out = true;
@@ -4409,7 +4418,7 @@ function legsCanStand(f) {
   return Math.max(leg('L'), leg('R')) > 0.5 && Math.min(leg('L'), leg('R')) > 0.2 && (f.injury.global ?? 1) > 0.5;
 }
 
-__M.Injury = Injury; __M.refreshInjury = refreshInjury; __M.updateInjury = updateInjury; __M.legsCanStand = legsCanStand;
+__M.Injury = Injury; __M.DRIVES = DRIVES; __M.refreshInjury = refreshInjury; __M.updateInjury = updateInjury; __M.legsCanStand = legsCanStand;
 }
 
 // ===== sim.js =====
@@ -4758,7 +4767,10 @@ class Renderer {
     const items = [];
     for (const fighter of arena.fighters) {
       for (const [k, b] of Object.entries(fighter.body.parts)) {
+        if (b.hidden) continue; // (v0.12 a creature's man has no legs of his own)
         let color = fighter.color;
+        // v0.12 a creature's animal body in its coat (mixed with the team colour so sides stay readable)
+        if (b.mount && fighter.creature && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.creature.look.coat, fighter.creature.look.mix);
         const hp = RENDER.damageTint && fighter.health && fighter.health.parts[k];
         // v0.11 body types: the head in the race's skin (half way to the team colour, so sides stay readable)
         if (k === 'head' && fighter.race && fighter.race.look.skin && /^#[0-9a-f]{6}$/i.test(color)) color = mix(color, fighter.race.look.skin, 0.6);
@@ -5193,6 +5205,512 @@ function raceStats(kitStats, race) {
 }
 
 __M.RACES = RACES; __M.RACE_KEYS = RACE_KEYS; __M.RACE_MIX = RACE_MIX; __M.raceStats = raceStats;
+}
+
+// ===== v6/creatures.js =====
+{
+// v0.12 creatures (Nick, Dec 11: "centaurs, scorpion humans (torso up human, below the torso a giant scorpion body),
+// spider humans ..."). A creature is a man's upper body (pelvis up: the same muscles, moves and brain) on an animal
+// body. The animal body (barrel or carapace, legs, tail) is a Mount: kinematic capsules in the fighter's own group,
+// placed every step by procedural stepping (feet planted on the ground, a leg steps when its foot falls too far
+// behind, legs in alternating gait groups) and two-bone IK. Hits on it are real hits (it has skin, fat, muscle,
+// bone or chitin: anatomy.js layers) and its leg wounds slow and finally fell the creature (injury DRIVES).
+// The man's legs are taken out of the world (kept, hidden, as aim points that follow the creature's legs).
+// On a fall the mount goes limp (dynamic bodies joined by soft joints); getting up is an animated rise.
+// Data-driven: CREATURES gives the shape (metres for a 1.75 m man, relative to the man's pelvis, x left, y up,
+// z forward), the legs (hip, segment lengths, radii, knee bend, home foot spot, gait group) and the gait.
+const { Body, Joint } = __M;
+const { MATERIALS } = __M;
+const { DRIVES } = __M;
+const { PART_NAMES } = __M;
+const { twoBone } = __M;
+const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } = __M;
+
+const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
+const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const clampLen = (v, m) => { const L = vlen(v); return L > m ? vscale(v, m / L) : v; };
+const orth = (v, axis, fb) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-4 ? vnorm(r) : fb; };
+const basisYZ = (Yw, Zw) => qfromBasis(vcross(Yw, Zw), Yw, Zw);
+const arr = (a) => v3(a[0], a[1], a[2]);
+const mir = (l, a) => (l.s === 'R' ? [-a[0], a[1], a[2]] : a); // (legs are given for the left side)
+
+// natural armour: an arachnid's shell (an outer layer the edge has to get through first, like a leather coat
+// stiffened with horn)
+MATERIALS.chitin = { name: 'chitin', cut: 110, pierce: 0.75, absorb: 0.12, spread: 2.2, armor: true };
+
+// tissue (cm), as anatomy.js TISSUE; shell: chitin thickness (cm) worn as an outer layer
+const T = {
+  horseBarrel: { skin: 0.8, fat: 4.0, muscle: 8.0, bone: { name: 'ribs', t: 2.4, breakJ: 260 }, organs: ['guts', 'great lungs', 'liver'] },
+  horseUpper: { skin: 0.7, fat: 0.8, muscle: 8.0, bone: { name: 'bone', t: 4.0, breakJ: 300 }, limb: true },
+  horseLower: { skin: 0.6, fat: 0.2, muscle: 1.0, bone: { name: 'cannon bone', t: 3.0, breakJ: 200 }, limb: true },
+  horseTail: { skin: 0.3, fat: 0.3, muscle: 1.0, bone: { name: 'tail bones', t: 1.0, breakJ: 40 }, limb: true },
+  scorpBody: { shell: 0.7, skin: 0.2, fat: 1.0, muscle: 3.0, organs: ['guts', 'book lungs', 'heart tube'] },
+  scorpLeg: { shell: 0.45, skin: 0.1, fat: 0.1, muscle: 1.6, bone: { name: 'inner shell', t: 0.4, breakJ: 45 }, limb: true, bleedK: 0.25 },
+  scorpTail: { shell: 0.55, skin: 0.1, fat: 0.2, muscle: 2.0, bone: { name: 'inner shell', t: 0.5, breakJ: 60 }, limb: true, bleedK: 0.3 },
+  spiderBody: { shell: 0.45, skin: 0.2, fat: 1.5, muscle: 2.5, organs: ['guts', 'book lungs', 'heart tube'] },
+  spiderAbdomen: { shell: 0.25, skin: 0.3, fat: 3.0, muscle: 1.5, organs: ['silk glands', 'guts', 'heart tube'] },
+  spiderLeg: { shell: 0.3, skin: 0.1, fat: 0.1, muscle: 1.2, bone: { name: 'inner shell', t: 0.3, breakJ: 30 }, limb: true, bleedK: 0.25 },
+};
+
+// legs: [side, idx, hip (rel. pelvis), segs [upper, lower], r [upper, lower], knee (bend hint in the root frame), home
+// (foot spot on the ground, rel. pelvis), group]
+const L2 = (fore, hind) => [
+  { s: 'L', i: 1, ...fore, group: 0 }, { s: 'R', i: 1, ...fore, group: 1 },
+  { s: 'L', i: 2, ...hind, group: 1 }, { s: 'R', i: 2, ...hind, group: 0 },
+];
+// eight legs along the body: alternating tetrapods (L1 R2 L3 R4 | R1 L2 R3 L4)
+const L8 = (hips, home, segs, r, kneeUp) => [1, 2, 3, 4].flatMap((i) => ['L', 'R'].map((s) => ({ s, i, hip: hips[i - 1], home: home[i - 1], segs, r, knee: [0.2, kneeUp, 0], group: (i + (s === 'L' ? 0 : 1)) % 2 })));
+
+const CREATURES = {
+  // a horse's body under the man: the human waist where the horse's neck would be (pelvis 1.32 m up)
+  centaur: {
+    name: 'centaur', prefix: 'leg', pelvisH: 1.32, mass: 640, tough: 1, woundK: 2.5, speed: 2.1, rush: 2.0, turn: 0.55, aggro: 1.3,
+    parts: [
+      { name: 'barrel', c: [0, -0.16, -0.56], axis: 'z', r: 0.27, hl: 0.40, m: 70, tissue: 'horseBarrel', label: 'horse body' },
+      { name: 'tail', c: [0, -0.12, -1.28], axis: 'z', r: 0.05, hl: 0.16, m: 2, tissue: 'horseTail', label: 'tail', pitch: -0.9, sway: 0.25 },
+    ],
+    legs: L2(
+      { hip: [0.13, -0.3, -0.12], segs: [0.55, 0.58], r: [0.075, 0.048], knee: [0, 0, 1], home: [0.15, 0, -0.06], tissue: ['horseUpper', 'horseLower'] },
+      { hip: [0.15, -0.24, -0.96], segs: [0.6, 0.6], r: [0.095, 0.05], knee: [0, 0, -1], home: [0.16, 0, -0.98], tissue: ['horseUpper', 'horseLower'] },
+    ),
+    legNames: { 1: 'fore', 2: 'hind' },
+    gait: { stepT: 0.34, stepTmin: 0.2, stepH: 0.16, thresh: 0.2, lead: 0.3, maxErr: 0.75, bob: 0.025 },
+    look: { coat: '#6b4a2e', mix: 0.7 },
+    drive: 0.6, // leg damage -> the man's leg joints (each leg's share on its side)
+    fallLegs: 1, // legs lost before it can't stand
+  },
+  // a giant scorpion's body: a long low carapace, eight legs splayed wide, the tail curled up over the back
+  scorpion: {
+    name: 'scorpion-man', prefix: 'scLeg', pelvisH: 1.06, mass: 380, tough: 1, woundK: 2, speed: 1.6, rush: 1.8, turn: 0.75, aggro: 1.3,
+    parts: [
+      { name: 'carapace', c: [0, -0.2, -0.36], axis: 'z', r: 0.25, hl: 0.24, m: 50, tissue: 'scorpBody', label: 'carapace' },
+      { name: 'tail1', tail: 0, m: 4, r: 0.12, tissue: 'scorpTail', label: 'tail' },
+      { name: 'tail2', tail: 1, m: 3, r: 0.11, tissue: 'scorpTail', label: 'tail' },
+      { name: 'tail3', tail: 2, m: 3, r: 0.1, tissue: 'scorpTail', label: 'tail' },
+      { name: 'tail4', tail: 3, m: 2, r: 0.09, tissue: 'scorpTail', label: 'tail' },
+      { name: 'tail5', tail: 4, m: 2, r: 0.085, tissue: 'scorpTail', label: 'tail' },
+      { name: 'sting', tail: 5, m: 3, r: 0.075, tissue: 'scorpTail', label: 'sting', natural: 'sting' },
+    ],
+    // the tail: a chain from the carapace's rear, segment lengths and bend per joint (rad, curling up and forward),
+    // swaying; it strikes with the sting over the man's shoulder (planar IK in the tail's plane, every bend between
+    // lo and hi, so the tail always arcs over instead of going through the body: Mount.stingAim)
+    tail: { from: [0, -0.1, -0.58], segs: [0.5, 0.48, 0.45, 0.42, 0.4, 0.35], bend: [1.05, 0.65, 0.6, 0.6, 0.7, 0.85], cock: [1.15, 0.8, 0.75, 0.7, 0.8, 0.9],
+      lo: [0.5, 0.05, 0.05, 0.05, 0.05, 0.1], hi: [1.7, 1.0, 1.0, 1.0, 1.0, 1.2], sway: 0.1, side: 0.32,
+      // the sting: in reach (target m from the pelvis, flat), every cool s; times of the cock, the strike, the hold, the return
+      strike: { minD: 0.45, maxD: 1.45, cool: [2.2, 3.6], windup: 0.42, strike: 0.15, hold: 0.12, recover: 0.5, venom: 0.45 } },
+    legs: L8(
+      [[0.16, -0.24, -0.2], [0.19, -0.24, -0.38], [0.19, -0.24, -0.56], [0.16, -0.24, -0.74]],
+      [[0.8, 0, 0.3], [0.95, 0, -0.18], [0.95, 0, -0.62], [0.8, 0, -1.1]],
+      [0.45, 1.0], [0.065, 0.045], 1.3,
+    ).map((l) => ({ ...l, tissue: ['scorpLeg', 'scorpLeg'] })),
+    legNames: { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth' },
+    gait: { stepT: 0.26, stepTmin: 0.16, stepH: 0.14, thresh: 0.17, lead: 0.22, maxErr: 0.55, bob: 0.012 },
+    look: { coat: '#4a3a22', mix: 0.72 },
+    drive: 0.32, fallLegs: 4,
+  },
+  // a giant spider's body: a small cephalothorax under the man, a big abdomen behind, eight long legs with the
+  // knees high over the body
+  spider: {
+    name: 'spider-man', prefix: 'spLeg', pelvisH: 1.12, mass: 300, tough: 1, woundK: 1.8, speed: 1.9, rush: 1.9, turn: 0.9, aggro: 1.4,
+    parts: [
+      { name: 'cephalothorax', c: [0, -0.2, -0.22], axis: 'z', r: 0.21, hl: 0.14, m: 30, tissue: 'spiderBody', label: 'body' },
+      { name: 'abdomen2', c: [0, -0.06, -0.9], axis: 'z', r: 0.38, hl: 0.14, m: 25, tissue: 'spiderAbdomen', label: 'abdomen', pitch: 0.25 },
+    ],
+    legs: L8(
+      [[0.15, -0.2, -0.06], [0.19, -0.2, -0.17], [0.19, -0.2, -0.28], [0.15, -0.2, -0.39]],
+      [[0.95, 0, 0.85], [1.35, 0, 0.2], [1.35, 0, -0.6], [1.0, 0, -1.25]],
+      [0.8, 1.72], [0.052, 0.036], 2.4,
+    ).map((l) => ({ ...l, tissue: ['spiderLeg', 'spiderLeg'] })),
+    legNames: { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth' },
+    gait: { stepT: 0.24, stepTmin: 0.15, stepH: 0.18, thresh: 0.2, lead: 0.2, maxErr: 0.6, bob: 0.01 },
+    look: { coat: '#2e2a2a', mix: 0.75 },
+    drive: 0.32, fallLegs: 4,
+  },
+};
+const CREATURE_KEYS = Object.keys(CREATURES);
+
+const HIDE = ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
+const HIDEJ = ['hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'];
+
+// tissue table for makeHealth (the man's TISSUE plus the creature's parts, with the shell as a worn layer)
+function creatureTissue(def, TISSUE) {
+  const out = { ...TISSUE };
+  for (const k of HIDE) delete out[k];
+  const add = (name, tk) => { const t = T[tk]; out[name] = { ...t }; };
+  for (const p of def.parts) add(p.name, p.tissue);
+  for (const l of def.legs) { add(`${def.prefix}${l.s}${l.i}a`, l.tissue[0]); add(`${def.prefix}${l.s}${l.i}b`, l.tissue[1]); }
+  return out;
+}
+// the shell goes on as a worn layer (anatomy.makeHealth puts armour outside the skin)
+function shellArmor(def) {
+  const out = [];
+  const add = (name, tk) => { const t = T[tk]; if (t.shell) out.push({ name: 'chitin', mat: 'chitin', t: t.shell, covers: [name] }); };
+  for (const p of def.parts) add(p.name, p.tissue);
+  for (const l of def.legs) { add(`${def.prefix}${l.s}${l.i}a`, l.tissue[0]); add(`${def.prefix}${l.s}${l.i}b`, l.tissue[1]); }
+  return out;
+}
+
+// names for the log and the body panel
+for (const [key, d] of Object.entries(CREATURES)) {
+  for (const p of d.parts) PART_NAMES[p.name] = p.label;
+  for (const l of d.legs) {
+    const side = l.s === 'L' ? 'left' : 'right', nm = d.legNames[l.i];
+    PART_NAMES[`${d.prefix}${l.s}${l.i}a`] = key === 'centaur' ? `${side} ${nm}leg` : `${nm} ${side} leg`;
+    PART_NAMES[`${d.prefix}${l.s}${l.i}b`] = key === 'centaur' ? `${side} ${nm} shank` : `${nm} ${side} leg tip`;
+  }
+}
+// leg wounds weaken the man's leg joints (puppet.limbUse: walk speed, footing; legsCanStand)
+for (const d of Object.values(CREATURES)) for (const l of d.legs) {
+  const w = d.drive;
+  DRIVES[`${d.prefix}${l.s}${l.i}a`] = { ['hip' + l.s]: w, ['knee' + l.s]: w };
+  DRIVES[`${d.prefix}${l.s}${l.i}b`] = { ['knee' + l.s]: 0.3 * w, ['ankle' + l.s]: w };
+}
+
+class Mount {
+  constructor(f, def) {
+    this.f = f; this.def = def; this.hs = f.body.hs ?? 1;
+    const world = f.world, P = f.body.parts, J = f.body.joints, hs = this.hs, group = P.pelvis.group;
+    // the man's legs leave the world (kept as hidden aim points)
+    for (const k of HIDE) { const b = P[k]; b.hidden = true; b.setKinematic(true); const i = world.bodies.indexOf(b); if (i >= 0) world.bodies.splice(i, 1); }
+    for (const k of HIDEJ) world.removeJoint(J[k]);
+    this.lift = def.pelvisH * hs - 0.85 * hs;
+    this.parts = []; this.legs = [];
+    const mk = (name, shape, mass, extra = {}) => {
+      const b = new Body({ name, shape, mass, pos: v3(), group, friction: 0.7 });
+      b.userData.part = name; b.mount = true; b.kinLeg = true; Object.assign(b, extra);
+      world.addBody(b); P[name] = b; return b;
+    };
+    const axisV = { x: X, y: Y, z: Z };
+    for (const p of def.parts) {
+      if (p.tail != null) {
+        const L = def.tail.segs[p.tail] * hs;
+        const b = mk(p.name, { type: 'capsule', r: p.r * hs, hl: Math.max(0.01, L / 2 - p.r * hs * 0.4), axis: Y }, p.m);
+        if (p.natural) b.userData.natural = p.natural; else b.mountLeg = true; // (the tail's segments don't touch people; the sting does)
+        this.parts.push({ def: p, b, L });
+      } else this.parts.push({ def: p, b: mk(p.name, { type: 'capsule', r: p.r * hs, hl: p.hl * hs, axis: axisV[p.axis] }, p.m) });
+    }
+    for (const l of def.legs) {
+      const a = mk(`${def.prefix}${l.s}${l.i}a`, { type: 'capsule', r: l.r[0] * hs, hl: Math.max(0.02, l.segs[0] * hs / 2 - l.r[0] * hs * 0.5), axis: Y }, 8 * hs);
+      const b = mk(`${def.prefix}${l.s}${l.i}b`, { type: 'capsule', r: l.r[1] * hs, hl: Math.max(0.02, l.segs[1] * hs / 2 - l.r[1] * hs * 0.5), axis: Y }, 4 * hs);
+      a.mountLeg = b.mountLeg = true;
+      this.legs.push({ def: l, a, b, foot: null, step: null, key: `${def.prefix}${l.s}${l.i}` });
+    }
+    // which hidden leg part stands for which creature leg (aim points: moves.js targets thighs and shins)
+    const front = (s) => this.legs.find((g) => g.def.s === s && g.def.i === 1);
+    this.proxy = { thighL: front('L').a, shinL: front('L').b, footL: front('L').b, thighR: front('R').a, shinR: front('R').b, footR: front('R').b };
+    this.bob = 0; this.turn = 0; this.joints = []; this.rise = null; this.t = 0;
+    if (def.tail) this.bend = def.tail.bend.slice();
+    // the length of the body behind the pelvis (separation, obstacles): from the pelvis back to the rearmost part
+    let back = 0, r = 0.26;
+    for (const p of def.parts) if (p.c) { back = Math.max(back, -p.c[2] + (p.axis === 'z' ? p.hl + p.r : p.r)); r = Math.max(r, p.r); }
+    // (legs don't count: people step between them, and the animated legs don't touch people)
+    this.back = back * hs; this.radius = r * hs;
+  }
+  // the creature's frame: root position at the pelvis height, root heading (the body never twists like a man's hips)
+  frame() {
+    const pp = this.f.puppet, y = pp.rigPelvis ? pp.rigPelvis.y : this.def.pelvisH * this.hs;
+    return { O: v3(pp.root.p.x, y, pp.root.p.z), R: qyaw(pp.root.yaw), yaw: pp.root.yaw };
+  }
+  toW(fr, l) { const hs = this.hs; return vadd(fr.O, qrot(fr.R, v3(l[0] * hs, l[1] * hs, l[2] * hs))); }
+  home(fr, leg, ahead = 0) {
+    const pp = this.f.puppet, h = mir(leg.def, leg.def.home), hs = this.hs;
+    let p = vadd(v3(fr.O.x, 0, fr.O.z), qrot(fr.R, v3(h[0] * hs, 0, h[2] * hs)));
+    // moving: the foot goes down ahead of its hip; turning: the feet away from the pelvis swing round
+    p = vadd(p, vscale(vflat(pp.root.v), ahead));
+    if (this.turn && ahead) { const rel = vsub(p, v3(fr.O.x, 0, fr.O.z)), a = this.turn * ahead; p = vadd(v3(fr.O.x, 0, fr.O.z), qrot(qyaw(a), rel)); }
+    return v3(p.x, 0, p.z);
+  }
+  // place everything on its standing pose at once (spawn)
+  place() {
+    const fr = this.frame();
+    for (const g of this.legs) g.foot = this.home(fr, g);
+    const tg = this.targets(fr);
+    for (const [b, p, q] of tg) { b.pos = p; b.q = q; b.vel = v3(); b.angVel = v3(); b.updateDerived(); b.setKinematic(true); }
+    this.syncHidden();
+  }
+  // gait: plan the steps (called from puppet.steps instead of the man's footwork)
+  gait(dt) {
+    const G = this.def.gait, pp = this.f.puppet, hs = this.hs, fr = this.frame();
+    const speed = vlen(vflat(pp.root.v));
+    this.turn = (this.turn * 0.9) + 0.1 * clamp(wrapAngle(pp.wantYaw - pp.root.yaw) * 2, -1.5, 1.5);
+    const T = clamp(G.stepT / (1 + 0.45 * speed), G.stepTmin, G.stepT) / Math.sqrt(this.legUse());
+    const ahead = G.lead + T * 0.5;
+    const live = this.legs.filter((g) => !this.lost(g));
+    const busy = live.filter((g) => g.step && g.step.t < 0.75 * g.step.T);
+    const err = (g) => vlen(vsub(this.home(fr, g, ahead * (speed > 0.05 ? 1 : 0)), g.foot));
+    if (!busy.length) {
+      // the next group (alternating) steps if any of its legs needs it; any leg too far off steps regardless
+      const groups = [0, 1].map((k) => live.filter((g) => g.def.group === k && !g.step));
+      const need = groups.map((gs) => Math.max(0, ...gs.map(err)));
+      const thr = G.thresh * hs * (speed > 0.1 || Math.abs(this.turn) > 0.1 ? 1 : 1.3);
+      let k = this.next ?? 0;
+      if (need[k] < thr && need[1 - k] > thr * 1.3) k = 1 - k;
+      if (need[k] >= thr) {
+        for (const g of groups[k]) if (err(g) > thr * 0.35) g.step = { t: 0, T, from: { ...g.foot } };
+        this.next = 1 - k;
+      }
+    }
+    for (const g of live) if (!g.step && err(g) > G.maxErr * hs) g.step = { t: 0, T: T * 0.8, from: { ...g.foot } };
+    let bob = 0;
+    for (const g of live) {
+      const sp = g.step; if (!sp) continue;
+      sp.t += dt; const u = clamp(sp.t / sp.T, 0, 1);
+      if (u < 0.7) sp.to = this.home(fr, g, Math.max(0, sp.T - sp.t) + G.lead * (speed > 0.05 ? 1 : 0));
+      const p = vlerp(sp.from, sp.to, smooth(u));
+      p.y = Math.sin(Math.PI * u) * (G.stepH + 0.06 * vlen(vsub(sp.to, sp.from))) * hs;
+      g.foot = p; bob += Math.sin(Math.PI * u);
+      if (u >= 1) { g.foot = v3(sp.to.x, 0, sp.to.z); g.step = null; }
+    }
+    // the body rises a little with each step's push
+    this.bob += ((live.length ? G.bob * hs * bob / Math.max(1, live.length / 2) : 0) - this.bob) * Math.min(1, dt * 10);
+  }
+  legUse() { const pp = this.f.puppet; return clamp(Math.min(pp.limbUse('legL'), pp.limbUse('legR')), 0.3, 1); }
+  lost(g) { const L = this.f.lost; return !!(L && (L.has(g.a.userData.part) || L.has(g.b.userData.part))); }
+  lostLegs() { return this.legs.filter((g) => this.lost(g)).length; }
+  // world pose of every mount body for the current frame and feet: [body, pos, q]
+  targets(fr) {
+    const hs = this.hs, out = [], fwd = qrot(fr.R, Z), L = this.f.lost;
+    for (const pt of this.parts) {
+      const p = pt.def;
+      if (L && L.has(p.name)) continue;
+      if (p.tail != null) continue;
+      let q = fr.R;
+      if (p.pitch) q = qmul(q, qaxis(X, -p.pitch));
+      if (p.sway) q = qmul(qyaw(Math.sin(this.t * 2.1) * p.sway), q);
+      out.push([pt.b, this.toW(fr, p.c), q]);
+    }
+    // the tail: a chain bending up and forward in a vertical plane (turned by tailYaw about the base), swaying
+    const tl = this.def.tail;
+    if (tl) {
+      const pts = this.tailPts(fr, this.bend ?? tl.bend, this.tailYaw ?? 0, this.sting ? 0 : Math.sin(this.t * 1.7) * tl.sway);
+      for (const pt of this.parts) {
+        if (pt.def.tail == null) continue;
+        const a = pts[pt.def.tail], e = pts[pt.def.tail + 1], d = vnorm(vsub(e, a));
+        if (!(L && L.has(pt.def.name))) out.push([pt.b, vscale(vadd(a, e), 0.5), basisYZ(vscale(d, -1), orth(fwd, d, Y))]);
+      }
+    }
+    for (const g of this.legs) {
+      if (this.lost(g)) continue;
+      const l = g.def, H = this.toW(fr, mir(l, l.hip)), F = vadd(g.foot, v3(0, l.r[1] * hs, 0));
+      // the knee: the authored bend in the root frame, out to the leg's side for splayed legs
+      let kn = qrot(fr.R, arr(l.knee));
+      if (l.knee[1] > 0) { const side = vnorm(vflat(vsub(F, H))); kn = vnorm(vadd(vscale(Y, l.knee[1]), vscale(side, l.knee[0]))); }
+      const ik = twoBone(H, F, l.segs[0] * hs, l.segs[1] * hs, kn);
+      const K = ik.mid, E = ik.end;
+      const yA = vnorm(vsub(H, K)), yB = vnorm(vsub(K, E));
+      out.push([g.a, vscale(vadd(H, K), 0.5), basisYZ(yA, orth(fwd, yA, X))]);
+      out.push([g.b, vscale(vadd(K, E), 0.5), basisYZ(yB, orth(fwd, yB, X))]);
+    }
+    return out;
+  }
+  // the tail's joints in the world: from the base, segment i at angle sum(bend[0..i]) up from backwards, in the plane
+  // turned by yaw (+ a sway growing toward the tip)
+  tailPts(fr, bend, yaw, sw = 0) {
+    const tl = this.def.tail, hs = this.hs, pts = [this.toW(fr, tl.from)];
+    let ang = 0;
+    for (let i = 0; i < tl.segs.length; i++) {
+      ang += bend[i];
+      const d = qrot(qmul(fr.R, qyaw(yaw + sw * (i + 1) * 0.4)), v3(0, Math.sin(ang), -Math.cos(ang)));
+      pts.push(vadd(pts[i], vscale(d, tl.segs[i] * hs)));
+    }
+    return pts;
+  }
+  // the bends that put the sting on a point (planar CCD in the tail's plane, bends kept in [lo, hi])
+  stingAim(fr, target, yaw) {
+    const tl = this.def.tail, hs = this.hs, n = tl.segs.length;
+    const base = this.toW(fr, tl.from), R = qmul(fr.R, qyaw(yaw));
+    const rel = qrot(qconj(R), vsub(target, base)); // plane coords: back = -z, up = y
+    const T = [-rel.z, rel.y]; // [along the plane's back axis, up]
+    const b = tl.cock.slice();
+    const fk = () => { const P = [[0, 0]]; let a = 0; for (let i = 0; i < n; i++) { a += b[i]; P.push([P[i][0] + Math.cos(a) * tl.segs[i] * hs, P[i][1] + Math.sin(a) * tl.segs[i] * hs]); } return P; };
+    for (let it = 0; it < 14; it++) for (let i = n - 1; i >= 0; i--) {
+      const P = fk(), e = P[n], j = P[i];
+      let d = Math.atan2(T[1] - j[1], T[0] - j[0]) - Math.atan2(e[1] - j[1], e[0] - j[0]);
+      d = wrapAngle(d); b[i] = clamp(b[i] + d, tl.lo[i], tl.hi[i]);
+    }
+    const P = fk();
+    return { bend: b, err: Math.hypot(P[n][0] - T[0], P[n][1] - T[1]) };
+  }
+  // the scorpion's sting: chooses its moment by itself (the man's arms fight on): a foe in front and in reach, the
+  // tail cocks, strikes over the shoulder at his chest or head, holds, comes back
+  updateSting(dt, fr) {
+    const tl = this.def.tail, S = tl && tl.strike; if (!S) return;
+    const f = this.f, L = f.lost;
+    if (L && this.parts.some((p) => p.def.natural && L.has(p.def.name))) { this.sting = null; this.bend = tl.bend; return; }
+    const lerpB = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
+    this.stingCool = (this.stingCool ?? 1.5) - dt;
+    const st = this.sting;
+    if (!st) {
+      this.bend = this.bend ? lerpB(this.bend, tl.bend, Math.min(1, dt * 4)) : tl.bend.slice();
+      this.tailYaw = (this.tailYaw ?? 0) * Math.max(0, 1 - dt * 3);
+      const o = f.opponent;
+      if (this.stingCool > 0 || !o || o.out || o.down || f.puppet.stagger > 0) return;
+      const tgt = o.body.parts[f.puppet.rnd() < 0.5 ? 'chest' : 'head'], me = vflat(f.body.parts.pelvis.pos), d = vsub(vflat(tgt.pos), me), D = vlen(d);
+      const fwd = v3(Math.sin(fr.yaw), 0, Math.cos(fr.yaw));
+      if (D < S.minD * this.hs || D > S.maxD * this.hs || vdot(d, fwd) < 0.55 * D) return;
+      this.sting = { t: 0, foe: o, part: tgt.userData.part, from: this.bend.slice(), side: (vdot(d, v3(fwd.z, 0, -fwd.x)) > 0 ? -1 : 1) };
+      return;
+    }
+    st.t += dt;
+    const W = S.windup, K = W + S.strike, H = K + S.hold, E = H + S.recover;
+    if (st.t < W) { this.bend = lerpB(st.from, tl.cock, smooth(st.t / W)); return; }
+    if (!st.aim) {
+      // aim once at the end of the cock, where his chest or head will be (his drift over the strike)
+      const o = st.foe, p = o.body.parts[st.part], lead = vscale(vflat(o.body.parts.pelvis.vel), S.strike);
+      const target = vadd(p.pos, lead), base = this.toW(fr, tl.from);
+      // the tail's plane: from its base toward the target, off to one side so it passes over the man's shoulder
+      const rel = qrot(qconj(fr.R), vsub(target, base)), yaw0 = Math.atan2(-rel.x, -rel.z);
+      const yaw = clamp(wrapAngle(yaw0 + Math.PI), -0.8, 0.8) + st.side * tl.side * 0.3;
+      st.aim = this.stingAim(fr, target, yaw); st.yaw = yaw; st.yaw0 = this.tailYaw ?? 0;
+      this.stings = (this.stings ?? 0) + 1;
+      f.events.push({ t: f.world.time, type: 'attempt', who: f.name, text: `${f.name} strikes at ${o.name} with ${this.def.name === 'scorpion-man' ? 'his' : 'its'} sting.`, cls: 'sys', attack: 'sting' });
+    }
+    if (st.t < K) { const u = clamp((st.t - W) / S.strike, 0, 1), e = u * u * (3 - 2 * u); this.bend = lerpB(tl.cock, st.aim.bend, e); this.tailYaw = st.yaw0 + (st.yaw - st.yaw0) * e; this.stingActive = true; return; }
+    this.stingActive = st.t < H;
+    if (st.t < H) return;
+    if (st.t < E) { const u = smooth((st.t - H) / S.recover); this.bend = lerpB(st.aim.bend, tl.bend, u); this.tailYaw = st.yaw * (1 - u); return; }
+    this.sting = null; this.stingActive = false; this.stingCool = S.cool[0] + f.puppet.rnd() * (S.cool[1] - S.cool[0]);
+  }
+  // every standing step: the kinematic bodies get the velocities that land them on their targets
+  animate(dt) {
+    this.t += dt;
+    if (this.def.tail) this.updateSting(dt, this.frame());
+    const fr = this.frame();
+    for (const [b, tp, tq] of this.targets(fr)) {
+      if (!b.kinematic) b.setKinematic(true);
+      b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), 14);
+      let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
+      b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), 30);
+    }
+    this.syncHidden();
+  }
+  // the hidden human legs sit on the creature's front legs (aim points for blows at the legs)
+  syncHidden() {
+    const P = this.f.body.parts;
+    for (const [k, b] of Object.entries(this.proxy)) { P[k].pos = { ...b.pos }; P[k].vel = { ...b.vel }; P[k].q = b.q; P[k].updateDerived(); }
+  }
+  // ---------------------------------------------------------------- falls
+  // the mount goes limp: dynamic bodies, soft joints between them (built now, so their rest is the pose they fell in)
+  onFall() {
+    const f = this.f, P = f.body.parts, w = f.world, hs = this.hs, L = f.lost;
+    this.rise = null;
+    const live = (b) => b && !(L && L.has(b.userData.part));
+    for (const pt of this.parts) if (live(pt.b)) pt.b.setKinematic(false);
+    for (const g of this.legs) for (const b of [g.a, g.b]) if (live(b)) b.setKinematic(false);
+    const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: { x: [-lim, lim], y: [-lim, lim], z: [-lim, lim] }, maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
+    const main = this.parts[0].b;
+    J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
+    for (const pt of this.parts.slice(1)) {
+      if (pt.def.tail != null) continue;
+      J(main, pt.b, vadd(main.pos, vscale(vsub(pt.b.pos, main.pos), 0.6)), 0.4);
+    }
+    let prev = main;
+    for (const pt of this.parts) if (pt.def.tail != null) { const [p0] = pt.b.segment(); J(prev, pt.b, pt.def.tail === 0 ? p0 : pt.b.segment()[1], 0.5, 120); prev = pt.b; }
+    for (const g of this.legs) {
+      const [aTop] = [g.a.segment()[1]], [bTop] = [g.b.segment()[1]];
+      J(main, g.a, aTop, 0.7, 200); J(g.a, g.b, bTop, 0.8, 120);
+    }
+  }
+  // down: limp, then (alive, legs that can carry it) an animated rise back onto its feet
+  updateDown(dt) {
+    const f = this.f, pp = f.puppet, P = f.body.parts;
+    this.t += dt;
+    for (const j of this.joints) j.motorScale = this.rise ? 0 : f.out ? 0.05 : 0.25;
+    if (!this.rise) {
+      for (const j of Object.values(f.body.joints)) { j.tau = null; j.wFF = null; j.target = j.relRot(); j.kp = 10; j.motorScale = 0.4; j.strengthScale = (j.injuryScale ?? 1); }
+      const main = this.parts[0].b, v = vlen(main.vel) + vlen(P.pelvis.vel);
+      if (pp.downT > 2.2 && v < 0.6 && !f.out && !this.cannotStand()) this.startRise();
+      this.syncHidden();
+      return;
+    }
+    // the rise: every mount body and the pelvis are animated from where they lay to the standing pose; the man's
+    // upper body follows on its muscles (the pose's arms, back and head)
+    const r = this.rise; r.t += dt;
+    const u = smooth(r.t / r.T), uP = smooth((r.t - 0.15 * r.T) / (0.85 * r.T));
+    pp.root.v = v3();
+    const pose = pp.buildPose(dt);
+    pose.pelvisPos = vlerp(r.p0.pelvis, r.pelvis, uP); pose.pelvisQ = qslerp(r.q0.pelvis, pose.pelvisQ, uP);
+    pp.rigPelvis = r.pelvis; // (the mount's frame is the standing one)
+    const fr = this.frame(); pp.rigPelvis = pose.pelvisPos;
+    const go = (b, tp, tq) => {
+      b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), 6);
+      let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
+      b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), 12);
+    };
+    for (const [b, tp, tq] of this.targets(fr)) { const s = r.p0[b.userData.part]; if (!s) continue; go(b, vlerp(s.p, tp, u), qslerp(s.q, tq, u)); }
+    go(P.pelvis, pose.pelvisPos, pose.pelvisQ);
+    for (const k in pp.tone) pp.tone[k] = 0.6 + 0.4 * u;
+    pp.drive(pose, dt);
+    this.syncHidden();
+    if (r.t >= r.T) this.endRise();
+  }
+  cannotStand() { return this.lostLegs() >= this.def.fallLegs || !legsOk(this.f); }
+  startRise() {
+    const f = this.f, pp = f.puppet, P = f.body.parts, main = this.parts[0].b;
+    for (const j of this.joints) f.world.removeJoint(j);
+    this.joints = [];
+    // heading: along the body (main part's axis), from where the pelvis lies
+    const ax = vflat(vsub(P.pelvis.pos, main.pos)), yaw = vlen(ax) > 0.05 ? Math.atan2(ax.x, ax.z) : pp.root.yaw;
+    pp.root.p = vflat(P.pelvis.pos); pp.root.yaw = yaw; pp.wantYaw = yaw; pp.root.v = v3();
+    const p0 = {}, q0 = {};
+    const keep = (b) => { p0[b.userData.part] = { p: { ...b.pos }, q: { ...b.q } }; b.setKinematic(true); };
+    for (const pt of this.parts) if (!(f.lost && f.lost.has(pt.def.name))) keep(pt.b);
+    for (const g of this.legs) if (!this.lost(g)) { keep(g.a); keep(g.b); }
+    P.pelvis.setKinematic(true);
+    p0.pelvis = { ...P.pelvis.pos }; q0.pelvis = { ...P.pelvis.q };
+    const pelvis = v3(pp.root.p.x, this.def.pelvisH * this.hs, pp.root.p.z);
+    pp.rigPelvis = pelvis;
+    const fr = this.frame();
+    for (const g of this.legs) { g.foot = this.home(fr, g); g.step = null; }
+    this.rise = { t: 0, T: 1.6, p0: { ...p0, pelvis: p0.pelvis }, q0, pelvis };
+    pp.lastQ = null;
+    f.events.push({ t: f.world.time, type: 'getupStart', who: f.name, hidden: true });
+  }
+  endRise() {
+    const f = this.f, pp = f.puppet;
+    this.rise = null;
+    for (const k in pp.tone) pp.tone[k] = 1;
+    f.down = false; pp.state = 'stand'; pp.getUp = null; pp.poise = 0.6; pp.settle = 0.4; pp.stab = Math.max(pp.stab, 0.7); pp.stabT = 0; pp.pushV = v3();
+    pp.anim = false; pp.setAnim(true);
+    f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} heaves back onto ${this.def.name === 'centaur' ? 'his hooves' : 'his legs'}.`, cls: 'good' });
+  }
+  // a leg (or the tail) cut off: that segment and everything beyond it come loose
+  sever(arena, part) {
+    const f = this.f, P = f.body.parts;
+    const lost = new Set([part]);
+    const g = this.legs.find((x) => x.a.userData.part === part);
+    if (g) lost.add(g.b.userData.part);
+    const tp = this.parts.find((x) => x.def.name === part);
+    if (tp && tp.def.tail != null) for (const x of this.parts) if (x.def.tail != null && x.def.tail > tp.def.tail) lost.add(x.def.name);
+    for (const j of this.joints.slice()) if (lost.has(j.b.userData.part) && !lost.has(j.a.userData.part)) { f.world.removeJoint(j); this.joints.splice(this.joints.indexOf(j), 1); }
+    f.lost = new Set([...(f.lost ?? []), ...lost]);
+    arena.loose = (arena.loose ?? 0) + 1;
+    if (this.sting && lost.has('sting')) { this.sting = null; this.stingActive = false; }
+    for (const k of lost) { const b = P[k]; b.setKinematic(false); b.group = 6000 + arena.loose; b.mount = false; b.mountLeg = false; b.lying = true; b.severedPiece = true; if (f.health.parts[k]) f.health.parts[k].severed = true; }
+    arena.emit({ type: 'sever', who: f.name, part, lost: [...lost], hidden: true });
+    if (!f.down && this.lostLegs() >= this.def.fallLegs) f.puppet.fall('maimed', true);
+  }
+  // separation from other fighters: the body as a segment from the pelvis to its rear, with a radius
+  footprint() {
+    const pp = this.f.puppet, fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw)), a = vflat(pp.root.p);
+    return { a, b: vsub(a, vscale(fwd, this.back)), r: this.radius };
+  }
+}
+function legsOk(f) {
+  const j = f.injury && f.injury.joint; if (!j) return true;
+  const leg = (s) => Math.min(j[`hip${s}`] ?? 1, j[`knee${s}`] ?? 1, j[`ankle${s}`] ?? 1);
+  return Math.min(leg('L'), leg('R')) > 0.15 && (f.injury.global ?? 1) > 0.45;
+}
+
+// turn a freshly built fighter into a creature (before its Puppet is made)
+function makeCreature(f, key) {
+  const def = CREATURES[key]; if (!def) return null;
+  f.creature = def;
+  f.mount = new Mount(f, def);
+  return f.mount;
+}
+
+__M.CREATURES = CREATURES; __M.CREATURE_KEYS = CREATURE_KEYS; __M.creatureTissue = creatureTissue; __M.shellArmor = shellArmor; __M.Mount = Mount; __M.makeCreature = makeCreature;
 }
 
 // ===== v6/special.js =====
@@ -5844,7 +6362,7 @@ class Bolts {
         // a quick reject: the segment's distance from his pelvis
         const pc = closestSegSeg(p0, p1, f.body.parts.pelvis.pos, f.body.parts.pelvis.pos);
         if (pc.d2 > 2.2 * 2.2) continue;
-        for (const pb of Object.values(f.body.parts)) { if (f.lost && f.lost.has(pb.userData.part)) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
+        for (const pb of Object.values(f.body.parts)) { if (pb.hidden || (f.lost && f.lost.has(pb.userData.part))) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
         if (f.shield) for (const [q0, q1, r] of f.shield.body.segments()) test(q0, q1, r, { f, body: f.shield.body, shield: true });
       }
       // v0.11 obstacles: a box in the way (nearest hit wins, like a body)
@@ -5968,9 +6486,26 @@ function coverFor(opp, t) {
   const s = opp && opp.shield; if (!s || s.dropped || opp.down) return 1;
   const k = t === 'belly' ? 'abdomen' : t; return s.def.cover[k] ?? 1;
 }
+// v0.12 creatures (and anyone much taller or shorter): a target far above or below my chest is hard to reach (a man
+// at a centaur's belly and forelegs, a centaur at a man's head)
+const HEIGHT = { up: 0.35, down: 0.9, fall: 0.3, min: 0.05 };
+function heightFor(me, opp, t) {
+  if (!me || !opp || !(me.mount || opp.mount)) return 1;
+  const [part] = TARGETS[t] || ['chest'], P = opp.body.parts, b = P[part] || P[part + 'L'] || P.chest;
+  const dy = b.pos.y - me.body.parts.chest.pos.y, over = dy > HEIGHT.up ? dy - HEIGHT.up : dy < -HEIGHT.down ? -HEIGHT.down - dy : 0;
+  return Math.max(HEIGHT.min, Math.exp(-((over / HEIGHT.fall) ** 2)));
+}
+// a creature's body is long: distance to it is to the nearest point of its body line (pelvis to rear), flat
+function bodyPoint(o, from) {
+  const p = vflat(o.body.parts.pelvis.pos);
+  if (!o.mount || o.down) return p;
+  const fp = o.mount.footprint(), ab = vsub(fp.b, fp.a), L2 = vdot(ab, ab);
+  const t = L2 > 1e-9 ? clamp(vdot(vsub(from, fp.a), ab) / L2, 0, 1) : 0;
+  return vadd(fp.a, vscale(ab, t));
+}
 // v0.7d: the best target for a blow: its own or one of its alternatives, weighted away from plate
-function pickTarget(opp, m, kind, rng) {
-  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * coverFor(opp, t) * (t === m.target ? 1 : B6.altW));
+function pickTarget(opp, m, kind, rng, me = null) {
+  const ts = [m.target, ...(m.alt || [])], w = ts.map((t) => hardFor(opp, (TARGETS[t] || ['chest'])[0], kind) * coverFor(opp, t) * heightFor(me, opp, t) * (t === m.target ? 1 : B6.altW));
   let r = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && r > w[i]) { r -= w[i]; i++; }
   return { target: ts[i], w: Math.max(...w) };
 }
@@ -6141,7 +6676,7 @@ class Brain6 {
     const foes = A.foesOf(f);
     if (!foes.length || f.down || f.out) { if (!foes.length) f.opponent = null; this.blocked = null; return; }
     const me = vflat(f.body.parts.pelvis.pos), fwd = v3(Math.sin(pp.root.yaw), 0, Math.cos(pp.root.yaw));
-    const info = foes.map((o) => { const t = vsub(vflat(o.body.parts.pelvis.pos), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : fwd, cos: d > 1e-6 ? vdot(fwd, t) / d : 1 }; });
+    const info = foes.map((o) => { const t = vsub(bodyPoint(o, me), me), d = vlen(t); return { o, d, dir: d > 1e-6 ? vscale(t, 1 / d) : fwd, cos: d > 1e-6 ? vdot(fwd, t) / d : 1 }; });
     const mm = pp.move;
     // a foe winding a blow at me: seen (in front of me, or the man I already watch) he is turned to and read
     let threat = null, soon = 9;
@@ -6184,7 +6719,7 @@ class Brain6 {
   steer(v0) {
     const f = this.f, pp = f.puppet, A = f.arena, opp = f.opponent, mm = pp.move;
     if (this.voidT > 0 || (mm && !mm.parry && this.entering === mm.id && mm.phase !== 'recover')) return;
-    const me = vflat(f.body.parts.pelvis.pos), toO = vsub(vflat(opp.body.parts.pelvis.pos), me), dO = vlen(toO), dir = dO > 1e-6 ? vscale(toO, 1 / dO) : v3(0, 0, 1), side = v3(dir.z, 0, -dir.x);
+    const me = vflat(f.body.parts.pelvis.pos), toO = vsub(bodyPoint(opp, me), me), dO = vlen(toO), dir = dO > 1e-6 ? vscale(toO, 1 / dO) : v3(0, 0, 1), side = v3(dir.z, 0, -dir.x);
     let v = pp.wantV, add = v3();
     for (const a of A.alliesOf(f)) { // room for my allies
       const r = vsub(me, vflat(a.body.parts.pelvis.pos)), d = vlen(r);
@@ -6206,13 +6741,16 @@ class Brain6 {
     // v0.9c under crossbows: run in (no sense walking into bolts)
     if (dO > G6.farD && !opp.down && A.foesOf(f).some((o) => o.puppet.xbow && o.puppet.xbow.state !== 'empty' && !o.down)) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir); if (fw < G6.xbowV) v = vadd(v, vscale(dir, G6.xbowV - fw)); this.charging = true; }
     v = vadd(v, add);
-    const L = vlen(v), vM = this.charging ? G6.xbowV : G6.vMax; this.charging = false; if (L > vM) v = vscale(v, vM / L);
+    // v0.12 a creature closes at its own pace, and charges in from afar (its weight does the rest: sim6 bumps)
+    const cr = f.creature;
+    if (cr && dO > G6.farD && !opp.down) { pp.rushT = Math.max(pp.rushT ?? 0, 0.1); const fw = vdot(v, dir), cv = G6.farV * cr.speed * cr.rush; if (fw < cv) v = vadd(v, vscale(dir, cv - fw)); this.charging = true; }
+    const L = vlen(v), vM = (this.charging ? G6.xbowV : G6.vMax) * (cr ? cr.speed * (this.charging ? cr.rush : 1) : 1); this.charging = false; if (L > vM) v = vscale(v, vM / L);
     pp.wantV = v;
   }
   fence() {
     const f = this.f, pp = f.puppet, opp = f.opponent;
     if (!opp || f.down || f.out) { pp.wantV = v3(); return; }
-    const me = vflat(f.body.parts.pelvis.pos), them = vflat(opp.body.parts.pelvis.pos);
+    const me = vflat(f.body.parts.pelvis.pos), them = bodyPoint(opp, me);
     const toward = vsub(them, me), d = vlen(toward), dir = vnorm(toward);
     pp.wantYaw = Math.atan2(dir.x, dir.z);
     const side = v3(dir.z, 0, -dir.x);
@@ -6232,7 +6770,7 @@ class Brain6 {
       const ob = opp.puppet.block, committed = ob && ob.vs === fm.id;
       if (committed || this.rng() < 0.5) {
         const was = fm.name; pp.move = null; pp.stamina += fm.def.cost * 0.5;
-        if (pp.startMove(fe.to, pickTarget(opp, set[fe.to], f.weapon.kind, this.rng).target)) { pp.move.feint = was; this.feints = (this.feints ?? 0) + 1; this.entering = null; return; }
+        if (pp.startMove(fe.to, pickTarget(opp, set[fe.to], f.weapon.kind, this.rng, f).target)) { pp.move.feint = was; this.feints = (this.feints ?? 0) + 1; this.entering = null; return; }
       }
     } else if (fe && (!fm || fm.id !== fe.id)) this.feint = null;
     // v0.9a: drive in behind the shield through a bash
@@ -6319,10 +6857,10 @@ class Brain6 {
         let opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + 0.15);
         if (!opts.length) opts = Object.entries(set).filter(([, m]) => !m.down && d <= reachOf(m) + B6.ripEntry);
         if (opts.length) {
-          const sc = ([, m]) => m.active[0] / pickTarget(opp, m, kind, () => 0).w ** 0.3;
+          const sc = ([, m]) => m.active[0] / pickTarget(opp, m, kind, () => 0, f).w ** 0.3;
           opts.sort((a, b) => sc(a) - sc(b)); // the quickest blow that reaches (and isn't wasted on plate)
           const name = opts[0][0]; if (pp.ripostable()) pp.move = null;
-          if (pp.startMove(name, pickTarget(opp, opts[0][1], kind, this.rng).target)) {
+          if (pp.startMove(name, pickTarget(opp, opts[0][1], kind, this.rng, f).target)) {
             pp.move.riposte = true; this.attacks++; this.ripostes = (this.ripostes ?? 0) + 1; this.ripBy = this.ripBy ?? {}; this.ripBy[was] = (this.ripBy[was] ?? 0) + 1;
             this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = d > reachOf(opts[0][1]) - 0.05 ? pp.move.id : null; return;
           }
@@ -6334,7 +6872,7 @@ class Brain6 {
     const closing = this.lastD != null ? (this.lastD - d) / B6.think : 0; this.lastD = d;
     if (!this.blocked && myReach > oppReach + 0.08 && set.thrust && !om && closing > B6.intoV && d <= set.thrust.reach + (set.thrust.adv ? set.thrust.adv[2] : 0) && d > oppReach - 0.1
       && pp.canAct() && this.cool <= 0 && pp.stamina > set.thrust.cost && this.rng() < B6.intoP) {
-      if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
+      if (pp.startMove('thrust', pickTarget(opp, set.thrust, f.weapon.kind, this.rng, f).target)) { this.attacks++; this.intos = (this.intos ?? 0) + 1; this.cool = this.rng.range(B6.cool[0], B6.cool[1]); this.entering = null; return; }
     }
     // v0.9b out-reached by far (a lance): wait outside his point, then rush in the moment it is spent (his thrust
     // recovering, his weapon knocked aside, or my block / parry met it); a shield man walks in behind his shield
@@ -6365,7 +6903,7 @@ class Brain6 {
     // v0.8: his attention is on someone else (he faces another man or is in a blow at him)
     const free = f.arena && f.team != null && opp.opponent !== f && !opp.down;
     if (choices.length && !this.blocked && pp.canAct() && this.cool <= 0 && (punish || this.rng() < B6.attackRate * (free ? G6.freeK : 1) * B6.think * (0.4 + 0.6 * pp.limbUse('arm' + pp.wh)))) {
-      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0).w);
+      const kind = f.weapon ? f.weapon.kind : 'none', wts = choices.map(([, m]) => pickTarget(opp, m, kind, () => 0, f).w);
       let r = this.rng() * wts.reduce((a, b) => a + b, 0), ci = 0; while (ci < wts.length - 1 && r > wts[ci]) { r -= wts[ci]; ci++; }
       const [name, cm] = choices[ci];
       // v0.9a shield bash instead of a blow now and then (more against a shield, a shaken man or one in recovery):
@@ -6375,7 +6913,7 @@ class Brain6 {
         && this.rng() < B6.bashShare * (opp.shield && !opp.shield.dropped ? 2 : 1) * (opp.puppet.unsteady() || punish ? 1.6 : 1) && pp.startBash(opp)) {
         this.cool = this.rng.range(B6.cool[0], B6.cool[1]) * 0.8; this.bashTries = (this.bashTries ?? 0) + 1; return;
       }
-      if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng).target)) {
+      if (pp.startMove(name, pickTarget(opp, cm, kind, this.rng, f).target)) {
         if (opp.shield && !opp.shield.dropped && this.rng() < B6.feintP) {
           const hi = (m) => ['head', 'chest', 'arm'].includes(m.target), alt = Object.entries(set).filter(([n, m]) => !m.down && n !== name && hi(m) !== hi(pp.move.def) && pp.stamina > m.cost);
           if (alt.length) this.feint = { id: pp.move.id, at: this.rng.range(B6.feintAt[0], B6.feintAt[1]), to: alt[Math.floor(this.rng() * alt.length)][0] };
@@ -6413,7 +6951,7 @@ class Brain6 {
   }
 }
 
-__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.pickTarget = pickTarget; __M.RANKS = RANKS; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
+__M.weaponTip = weaponTip; __M.hardFor = hardFor; __M.coverFor = coverFor; __M.HEIGHT = HEIGHT; __M.heightFor = heightFor; __M.bodyPoint = bodyPoint; __M.pickTarget = pickTarget; __M.RANKS = RANKS; __M.B6 = B6; __M.G6 = G6; __M.Brain6 = Brain6;
 }
 
 // ===== v6/puppet.js =====
@@ -6572,6 +7110,9 @@ class Puppet {
     // v0.9c a crossbow: loaded, aiming or spanning (src/v6/ranged.js)
     this.xbow = f.weapon && f.weapon.def.ranged ? { state: 'loaded', t: 0, prog: 0, shots: 0 } : null;
     // v0.11 heavy bodies (orcs, giants) take blows and pushes in proportion to their mass past 100 kg (men unchanged)
+    // v0.12 a creature (creatures.js): its whole mass, its man's pelvis lifted onto the animal body
+    this.lift = 0;
+    if (f.mount) { this.mass = f.creature.mass + (f.weapon ? f.weapon.bodies.reduce((s, b) => s + b.mass, 0) : 0) + (f.shield ? f.shield.def.mass : 0); this.lift = f.mount.lift; this.agi = Math.max(this.agi, 1); }
     this.massK = Math.max(1, this.mass / 100);
     this.m = { n: 0, err: { legs: 0, trunk: 0, armR: 0, armL: 0 }, aF: 0, aT: 0, aFmax: 0, aTmax: 0, standN: 0, width: 0, tilt: 0 };
   }
@@ -6585,8 +7126,8 @@ class Puppet {
   }
   guard() { return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
-  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, 0, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
-  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, 0, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
+  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
   footOffset(s, st) {
     const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
@@ -6597,7 +7138,7 @@ class Puppet {
   setAnim(on) {
     if (this.anim === on) return;
     this.anim = on;
-    for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k))) this.f.body.parts[k].setKinematic(on);
+    for (const k of LOWER) if (!(this.f.lost && this.f.lost.has(k)) && !this.f.body.parts[k].hidden) this.f.body.parts[k].setKinematic(on);
   }
   // v0.10 level of detail (Nick, Dec 8: full physics only for fighters in the fight). A calm fighter (no standing foe
   // near, not in a move, not hit lately: sim6 LOD) is animated whole: every part, his weapon and shield follow the rig
@@ -6606,7 +7147,7 @@ class Puppet {
   setCalm(on) {
     if (!!this.calm === on) return;
     this.calm = on; const f = this.f, P = f.body.parts;
-    for (const k in P) if (!LOWER.includes(k) && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
+    for (const k in P) if (!LOWER.includes(k) && !P[k].mount && !P[k].hidden && !(f.lost && f.lost.has(k))) P[k].setKinematic(on);
     for (const k in P) { P[k].calm = on; if (!on) P[k].ghostT = f.world.time + LODGHOST; }
     if (on) {
       const att = [];
@@ -6627,7 +7168,7 @@ class Puppet {
       let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
       b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
     };
-    for (const k in P) { if (LOWER.includes(k) || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
+    for (const k in P) { if (LOWER.includes(k) || P[k].mount || (this.f.lost && this.f.lost.has(k))) continue; const tp = rig.P[k], tq = rig.Q[k]; if (tp && tq) go(P[k], tp, tq); }
     for (const a of this.calmAtt || []) {
       const hk = a.h.userData.part, hp = rig.P[hk] || a.h.pos, hq = rig.Q[hk] || a.h.q;
       go(a.b, vadd(hp, qrot(hq, a.lp)), qmul(hq, a.lq));
@@ -6639,7 +7180,7 @@ class Puppet {
     const P = this.f.body.parts, A = P6.anim, rig = this.rig;
     for (const k of LOWER) {
       if (this.f.lost && this.f.lost.has(k)) continue;
-      const b = P[k], tp = rig.P[k], tq = rig.Q[k]; if (!tp || !tq) continue;
+      const b = P[k], tp = rig.P[k], tq = rig.Q[k]; if (!tp || !tq || b.hidden) continue;
       b.vel = clampLen(vscale(vsub(tp, b.pos), 1 / dt), A.maxV);
       let dq = qmul(tq, qconj(b.q)); if (dq.w < 0) dq = { x: -dq.x, y: -dq.y, z: -dq.z, w: -dq.w };
       b.angVel = clampLen(vscale(qtoRotVec(dq), 1 / dt), A.maxW);
@@ -6693,7 +7234,7 @@ class Puppet {
     const fwd = qrot(R, Za), toO = vnorm(vflat(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)));
     out = vnorm(vadd(vscale(out, 0.6), vscale(vadd(fwd, toO), 0.3)));
     let C = vadd(T, vscale(out, B.standoff));
-    C = v3(C.x, clamp(C.y, B.yMin * this.hs, B.yMax * this.hs), C.z);
+    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift, B.yMax * this.hs + this.lift), C.z);
     // the hand within reach of the shoulder
     let hand = vsub(C, vscale(out, SH.grip));
     const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = B.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
@@ -6750,7 +7291,7 @@ class Puppet {
     if (this.coverW > 0 && cv && !cv.from.out) {
       const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
       const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
-      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs), C.z);
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift, C.z);
       let hand = vsub(C, vscale(out, SH.grip));
       const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
       const u = smooth(this.coverW);
@@ -7055,6 +7596,7 @@ class Puppet {
     const f = this.f;
     f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
+    if (f.mount) f.mount.onFall();
     f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
   // ---------------------------------------------------------------- per step
@@ -7073,8 +7615,8 @@ class Puppet {
     this.displaced = Math.max(0, (this.displaced ?? 0) - dt);
     if (f.out && this.state !== 'down') this.fall('unconscious');
     // a lost leg (thigh or shin): nothing to stand on
-    if (f.lost && this.state !== 'down' && ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].some((k) => f.lost.has(k))) this.fall('maimed', true);
-    if (this.state === 'down') return this.updateDown(dt);
+    if (f.lost && this.state !== 'down' && !f.mount && ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'].some((k) => f.lost.has(k))) this.fall('maimed', true);
+    if (this.state === 'down') return f.mount ? (this.downT += dt, f.mount.updateDown(dt), this.measure(dt)) : this.updateDown(dt);
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.move) {
       const mv = this.move, Wd = P6.wound;
@@ -7102,13 +7644,13 @@ class Puppet {
     const pose = this.buildPose(dt);
     if (this.calm && this.anim) {
       this.rig.dtK = dt * 240; this.rig.solve(pose); this.lastQ = { ...this.rig.Q };
-      this.animateLegs(dt); this.animateCalm(dt); this.measure(dt);
+      this.animateLegs(dt); this.animateCalm(dt); if (f.mount) f.mount.animate(dt); this.measure(dt);
       return;
     }
     this.drive(pose, dt);
     this.driveShield();
     this.driveXbow();
-    if (this.anim) { this.animateLegs(dt); this.trunkCheck(dt); }
+    if (this.anim) { this.animateLegs(dt); if (f.mount) f.mount.animate(dt); this.trunkCheck(dt); }
     else { this.assist(dt, this.balance()); this.checkFall(dt); }
     this.measure(dt);
   }
@@ -7144,7 +7686,8 @@ class Puppet {
     this.settle = Math.max(0, (this.settle ?? 0) - dt);
     if (this.settle > 0) this.wantV = v3();
     if (this.anim) { root.p = vadd(root.p, vscale(this.pushV, dt)); this.pushV = vscale(this.pushV, Math.max(0, 1 - dt * 6)); }
-    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * ((this.rushT ?? 0) > 0 ? P6.walk.rushK : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
+    const cr = f.creature;
+    let want = this.stagger > 0 ? (this.anim ? (this.staggerV ?? v3()) : clampLen(vflat(pel.vel), W.vStagger)) : clampLen(this.wantV, this.agi * W.vMax * (cr ? cr.speed : 1) * ((this.rushT ?? 0) > 0 ? (cr ? cr.rush : P6.walk.rushK) : 1) * (1 - (this.shieldDef()?.slow ?? 0)) * (this.xbow && this.xbow.state === 'reload' ? 1 - XB.slow : 1) * (0.6 + 0.4 * this.balance()) * (P6.wound.legV + (1 - P6.wound.legV) * Math.min(this.limbUse('legL'), this.limbUse('legR'))));
     if (this.unsteady()) want = clampLen(want, P6.stab.steadyV);
     if (this.stagger <= 0) { // backing up and side-stepping are slower than walking forward
       const fw = v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), sd = v3(fw.z, 0, -fw.x);
@@ -7166,10 +7709,12 @@ class Puppet {
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
-    const yr = this.agi * W.yawRate * (1 - (this.shieldDef()?.turn ?? 0));
+    const yr = this.agi * W.yawRate * (cr ? cr.turn : 1) * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
     // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
     const obs = f.world.obstacles;
+    // (v0.12 a creature: its rear is kept out of boxes too)
+    if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
     if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
   }
@@ -7199,6 +7744,7 @@ class Puppet {
     this.fgN[this.fg.kind]++;
   }
   steps(dt) {
+    if (this.f.mount) return this.f.mount.gait(dt); // v0.12 a creature walks on its own legs
     this.fidget(dt);
     const W = P6.walk, st = this.stance(), R = this.R(), root = this.root, hs = this.hs;
     // the follow foot may lift as the first one lands (reference: the pair overlaps)
@@ -7310,17 +7856,18 @@ class Puppet {
     const land = this.anim && sinceLand < Gt.landT ? -(this.landAmp ?? Gt.land) * Math.sin(Math.PI * sinceLand / Gt.landT) : 0;
     const fg = this.fg, fgU = fg ? clamp(fg.t / fg.T, 0, 1) : 0, fgW = Math.sin(Math.PI * fgU);
     const sink = fg && fg.kind === 'sink' ? -fg.a * fgW : 0;
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs, root.p.z), shift), vscale(fwdV, sh * hs));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
     const hipOff = P6.guard.on ? P6.guard.hipOff : 0.25;
-    const pelYaw = root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? hipOff : -hipOff * 0.9);
-    const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, 0.1 + this.lean.z));
-    const twU = twS * k.tw * 0.65 - (st.lead === 'R' ? hipOff : -hipOff * 0.9);
+    // (v0.12 a creature's pelvis sits square on the animal body: the whole twist is in the back)
+    const pelYaw = f.mount ? root.yaw : root.yaw + (this.stepYaw ?? 0) + twS * k.tw * 0.35 + (st.lead === 'R' ? hipOff : -hipOff * 0.9);
+    const pelvisQ = qmul(qyaw(pelYaw), qaxis(Xa, (f.mount ? 0 : 0.1) + this.lean.z));
+    const twU = f.mount ? clamp(twS * k.tw, -0.95, 0.95) : twS * k.tw * 0.65 - (st.lead === 'R' ? hipOff : -hipOff * 0.9);
     // the trunk leans along the travel while stepping (root-frame forward speed; a sidestep leans less)
     const vf = this.anim && stepping ? clamp(vdot(root.v, fwdV) / P6.walk.vMax, -1, 1) : 0;
     this.travelLean = (this.travelLean ?? 0) + (Gt.travelLean * vf - (this.travelLean ?? 0)) * Math.min(1, dt * 8);
-    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - 0.1 + this.travelLean));
+    const lowerBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5 - (f.mount ? 0 : 0.1) + this.travelLean));
     const upperBack = qmul(qaxis(Y, twU * 0.5), qaxis(Xa, k.ln * 0.5));
     const opp = f.opponent;
     const look = opp ? vnorm(vsub(opp.body.parts.head.pos, f.body.parts.head.pos)) : qrot(R, Za);
@@ -7393,7 +7940,7 @@ class Puppet {
     const want = vsub(T, vscale(blade, f.weapon.def.sweet));
     const off = m(qrot(qconj(R), vsub(want, handW)));
     off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
-    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45, 0.35), clamp(off.z, -0.35, 0.3));
+    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs, 0.35), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
   }
   targetPoint(opp, name) {
     const [part] = TARGETS[name] || ['chest'];
@@ -7640,7 +8187,7 @@ class Puppet {
     m.n++;
     const sums = { legs: [0, 0], trunk: [0, 0], armR: [0, 0], armL: [0, 0] };
     for (const [k, b] of Object.entries(P)) {
-      if (f.lost && f.lost.has(k)) continue;
+      if ((f.lost && f.lost.has(k)) || b.mount || b.hidden || !Q[k]) continue;
       const reg = /thigh|shin|foot/.test(k) ? 'legs' : /pelvis|abdomen|chest|head/.test(k) ? 'trunk' : /R$/.test(k) ? 'armR' : 'armL';
       sums[reg][0] += vlen(qtoRotVec(qmul(Q[k], qconj(b.q)))); sums[reg][1]++;
     }
@@ -7678,6 +8225,8 @@ const { Bolts, XB } = __M;
 const { RACES, raceStats, RACE_MIX } = __M;
 const { preHit, postHit, clashK, gearFor, giveGear } = __M;
 const { layTerrain } = __M;
+const { makeCreature, creatureTissue, shellArmor, CREATURES } = __M;
+const { TISSUE, ARMOR_SETS } = __M;
 
 const DT6 = 1 / 240;
 const ARM_MIN = 0.8;
@@ -7709,6 +8258,14 @@ const KITS = {
   bow: { ...K_SWORD, weapon: 'bow', armor: 'padded', rear: true },
   // v0.11 a hill giant with an oak club, in a hide jerkin
   giant: { ...K_MACE, weapon: 'club', armor: 'padded', race: 'giant' },
+  // v0.12 creatures: a centaur lancer and a centaur archer, a scorpion-man with mace and shield, a spider-man with
+  // sword and buckler (any kit works on any creature)
+  centaur: { ...K_SWORD, weapon: 'lance', armor: 'padded', creature: 'centaur' },
+  'centaur+bow': { ...K_SWORD, weapon: 'bow', armor: 'padded', creature: 'centaur', rear: true },
+  'centaur+sword': { ...K_SWORD, shield: 'round', creature: 'centaur' },
+  scorpion: { ...K_MACE, shield: 'round', creature: 'scorpion' },
+  spider: { ...K_SWORD, shield: 'buckler', creature: 'spider' },
+  'spider+greatsword': { ...K_SWORD, weapon: 'greatsword', creature: 'spider' },
 };
 // kits per side, in line order (v0.9a: a mixed line; opts.kits overrides)
 const LINE_KITS = {
@@ -7722,6 +8279,8 @@ const LINE_KITS = {
   mixedXB: [['sword+round', 'lance', 'greatsword', 'mace+great', 'lance', 'sword+buckler', 'bow', 'crossbow'], ['mace+round', 'lance', 'sword+great', 'greatsword', 'lance', 'mace+buckler', 'crossbow', 'bow'], ['sword+great', 'lance', 'greatsword', 'mace+round', 'lance', 'sword', 'bow', 'crossbow']].map((l) => l.map((k) => KITS[k])),
   // v0.9c range test: crossbowmen against swordsmen (opts.kitsBy gives each side its own)
   xbow: [['crossbow'], ['sword']].map((l) => l.map((k) => KITS[k])),
+  // v0.12 a mixed bestiary: centaur lancer and archer, scorpion-man, spider-men
+  beasts: [['centaur+sword', 'scorpion', 'spider', 'centaur+sword', 'spider+greatsword', 'centaur+bow'], ['scorpion', 'centaur+sword', 'spider', 'centaur+bow', 'scorpion', 'spider+greatsword'], ['spider', 'centaur+sword', 'scorpion', 'centaur+sword', 'spider', 'centaur+bow']].map((l) => l.map((k) => KITS[k])),
   swords: [['sword'], ['sword']].map((l) => l.map((k) => KITS[k])),
   shields: [['sword+buckler', 'mace+round', 'sword+great', 'mace', 'sword+round'], ['mace+round', 'sword+great', 'sword+buckler', 'sword', 'mace+great'], ['sword+round', 'mace+buckler', 'mace+great', 'sword', 'mace+round']].map((l) => l.map((k) => KITS[k])),
 };
@@ -7747,9 +8306,21 @@ class Fighter6 {
     this.opponent = null; this.down = false; this.out = false; this.events = [];
     this.stamina = 1; this.fatigueScale = 1;
     this.armor = opts.armor || null;
-    this.health = makeHealth(this.armor, { tough: this.race.tough });
-    if (this.race !== RACES.human) this.bloodK = Math.pow(opts.stats.mass / 78, 0.75);
-    if (this.race.woundK) this.woundK = this.race.woundK;
+    // v0.12 creatures (creatures.js): a man's upper body on an animal body; lifted onto it at once
+    const cre = opts.creature && CREATURES[opts.creature];
+    if (cre) {
+      const lift = cre.pelvisH * this.body.hs - 0.97 * this.body.hs;
+      for (const b of Object.values(this.body.parts)) b.pos = v3(b.pos.x, b.pos.y + lift, b.pos.z);
+      makeCreature(this, opts.creature);
+      const arm = [...(Array.isArray(this.armor) ? this.armor : ARMOR_SETS[this.armor] || []), ...shellArmor(cre)];
+      this.health = makeHealth(arm, { tough: this.race.tough, tissue: creatureTissue(cre, TISSUE) });
+      this.bloodK = Math.pow(cre.mass / 78, 0.75); this.woundK = cre.woundK;
+      for (const [k, t] of Object.entries(creatureTissue(cre, TISSUE))) if (t.bleedK && this.health.parts[k]) this.health.parts[k].bleedK = t.bleedK;
+    } else {
+      this.health = makeHealth(this.armor, { tough: this.race.tough });
+      if (this.race !== RACES.human) this.bloodK = Math.pow(opts.stats.mass / 78, 0.75);
+      if (this.race.woundK) this.woundK = this.race.woundK;
+    }
     // v0.11 small bodies (goblins, dwarves): the weapon weighs the same, so the arm and grip keep at least ARM_MIN of a
     // man's strength (a 0.3x goblin grip let a lance spin up into >40 m/s solver glitches)
     const armS = Math.max(ARM_MIN, opts.stats.strength ?? 1);
@@ -7767,9 +8338,10 @@ class Fighter6 {
     for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
     for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
     this.puppet = new Puppet(this);
+    if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
     if (opts.rng) this.brain = new Brain6(this, opts.rng);
-    this.cannotStand = () => !legsCanStand(this);
+    this.cannotStand = this.mount ? () => this.mount.cannotStand() : () => !legsCanStand(this);
   }
 }
 
@@ -7835,7 +8407,7 @@ class Arena6 {
         const jit = v3(this.rng.range(-0.25, 0.25), 0, this.rng.range(-0.25, 0.25));
         const rs = opts.sideRaces && opts.sideRaces[t], race = kit.race || (rs === 'mixed' ? RACE_MIX[i % RACE_MIX.length] : rs) || 'human';
         const f = new Fighter6(this.world, {
-          race, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
+          race, creature: kit.creature, name: T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
           pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
@@ -7886,6 +8458,7 @@ class Arena6 {
     if (A.userData.shield || B.userData.shield) return this.shieldImpact(c, fa, fb);
     let swapped = false;
     if (B.userData.weapon && !A.userData.weapon) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; swapped = true; }
+    else if (B.userData.natural && !A.userData.weapon && !A.userData.natural) { [A, B] = [B, A]; [fa, fb] = [fb, fa]; swapped = true; } // (v0.12 the sting strikes)
     const speed = -c.vn0, impulse = c.ln;
     if (B.userData.weapon) {
       // weapon on weapon: a blow that is met recoils (both sides feel it); the log gets one clash a second
@@ -7932,7 +8505,9 @@ class Arena6 {
     if (this.time - (this.lastHit.get(key) ?? -1) < 0.25) return;
     this.lastHit.set(key, this.time);
     this.contacts++;
-    const feature = weaponHit ? this.weaponFeature(A, c) : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    const feature = weaponHit ? this.weaponFeature(A, c) : A.userData.natural ? A.userData.natural : /hand/.test(A.userData.part) ? 'hand' : /foot|shin/.test(A.userData.part) ? 'foot' : 'limb';
+    // v0.12 a creature's sting only strikes while it strikes (resting on a man it is a bump)
+    if (A.userData.natural && !(fa.mount && fa.mount.stingActive)) return;
     // direction the victim is pushed: the solver gives +n to c.a
     const dir = (swapped ? 1 : -1) === 1 ? c.n : vscale(c.n, -1);
     const act = fa.puppet.move;
@@ -8051,6 +8626,8 @@ class Arena6 {
       const sk = preHit(h); // v0.11 special gear
       const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : {}), energyK: sk.eK });
       if (h.bolt) this.bolts.boltSettled(h, r);
+      // v0.12 venom: a sting that got through the skin poisons (injury.js: weakness, then paralysis)
+      if (h.feature === 'sting' && r && r.effects.some((e) => !e.layer.armor)) { const vd = h.attacker.creature?.tail?.strike?.venom ?? 0.4; h.victim.venom = Math.min(2, (h.victim.venom ?? 0) + vd); if (!h.victim.venomLogged) { h.victim.venomLogged = true; this.emit({ type: 'injury', who: h.victim.name, text: `Venom burns in ${h.victim.name}'s veins!`, cls: 'bad' }); } }
       if (r && h.ground && r.effects.length && FallDmg.perCool) this.lastHit.set('gf:' + h.victim.name, this.time);
       let tier = null;
       if (!h.ground) {
@@ -8061,7 +8638,7 @@ class Arena6 {
         h.Jr = (h.bolt ? mStr * h.speed : h.bash ? mStr * Math.min(h.speed, 3) * SH.bashK : Math.min(h.impulse, mStr * Math.max(0, h.speed))) * sk.jK;
         // bodies bumping (thigh on thigh, trunk on trunk while closing) are pushes the physics already carries, not
         // blows: only weapons, fists and feet call for a reaction (v0.6b: entries made bumps knock fighters down)
-        const strikes = h.striker.userData.weapon || h.bash || h.bolt || /hand|foot/.test(h.striker.userData.part);
+        const strikes = h.striker.userData.weapon || h.bash || h.bolt || h.striker.userData.natural || /hand|foot/.test(h.striker.userData.part);
         tier = strikes ? h.victim.puppet.onHit(h.Jr * (h.bash ? SH.bashHit : 1), h.dir, h.struck.userData.part, h.striker.userData.weapon ? 'weapon' : 'body') : 'bump';
         if (h.bolt) this.emit({ type: 'boltHit', attacker: h.attacker, victim: h.victim, part: h.struck.userData.part, tier, energy: r ? r.energy : 0, dist: h.dist, through: !!(r && r.effects.some((e) => !e.layer.armor)), hidden: true });
         if (h.bash) this.emit({ type: 'bashHit', attacker: h.attacker, victim: h.victim, Jr: h.Jr, tier, hidden: true });
@@ -8144,7 +8721,7 @@ class Arena6 {
     }
     // v0.9c a crossbow that was loosed this step
     for (const f of this.fighters) { const x = f.puppet.xbow; if (x && x.fire) { x.fire = false; if (f.weapon && !f.weapon.dropped) this.bolts.fire(f, this.rng); } }
-    for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
+    for (const f of this.fighters) { if (f.lyingWas !== f.down) { f.lyingWas = f.down; for (const b of Object.values(f.body.parts)) b.lying = f.down || !!b.severedPiece; } if (f.weapon) { const ly = f.down || !!f.weapon.dropped; for (const b of f.weapon.bodies) b.lying = ly; } if (f.shield) f.shield.body.lying = f.down || !!f.shield.dropped; if (f.frozen) continue; weaponSelfCollide(f); settleGrip(f); }
     this.world.step(this.dt);
     this.bolts.step(this.dt);
     this.measureBind();
@@ -8200,6 +8777,7 @@ class Arena6 {
   sever(f, part) {
     const P = f.body.parts, J = f.body.joints, root = P[part];
     if (!root || (f.lost && f.lost.has(part))) return;
+    if (root.mount) return f.mount.sever(this, part); // v0.12 a creature's leg or tail
     const cut = Object.values(J).find((j) => j.b === root);
     if (cut) { this.world.removeJoint(cut); cut.cut = true; }
     const lost = new Set([part]);
@@ -8209,6 +8787,7 @@ class Arena6 {
     for (const k of lost) {
       const b = P[k]; if (b.kinematic) b.setKinematic(false);
       b.group = 6000 + this.loose; // a loose piece: hits its former owner, the other fighter and the ground
+      b.lying = true; b.severedPiece = true; // (v0.12 animated feet must not crush it: lying)
       if (f.health.parts[k]) f.health.parts[k].severed = true;
     }
     if (f.weapon && !f.weapon.dropped && lost.has('hand' + (f.puppet.wh ?? 'R'))) dropWeapon(f);
@@ -8219,11 +8798,30 @@ class Arena6 {
     const F = this.fighters;
     for (let i = 0; i < F.length; i++) for (let k = i + 1; k < F.length; k++) {
       const a = F[i].puppet, b = F[k].puppet; if (!a.anim || !b.anim) continue;
+      // v0.12 a creature's long body: the other is kept off the segment from its pelvis to its rear
+      if (F[i].mount || F[k].mount) { this.separateMount(F[i], F[k]); continue; }
       const d = vsub(vflat(F[k].body.parts.pelvis.pos), vflat(F[i].body.parts.pelvis.pos)), L = vlen(d), sep = P6.stab.sep * (a.hs + b.hs) / 2;
       if (L > sep || L < 1e-6) continue;
       const n = vscale(d, 1 / L), o = (sep - L) / 2;
       a.root.p = vsub(a.root.p, vscale(n, o)); b.root.p = vadd(b.root.p, vscale(n, o));
     }
+  }
+  separateMount(A, B) {
+    const fp = (f) => f.mount ? f.mount.footprint() : { a: vflat(f.puppet.root.p), b: vflat(f.puppet.root.p), r: P6.stab.sep * f.puppet.hs / 2 };
+    const pa = fp(A), pb = fp(B);
+    // closest points of the two segments (flat)
+    const near = (p, a, b) => { const ab = vsub(b, a), L2 = vdot(ab, ab); const t = L2 > 1e-9 ? clamp(vdot(vsub(p, a), ab) / L2, 0, 1) : 0; return vadd(a, vscale(ab, t)); };
+    let best = null;
+    for (const [p, a, b, s] of [[pa.a, pb.a, pb.b, 1], [pa.b, pb.a, pb.b, 1], [pb.a, pa.a, pa.b, -1], [pb.b, pa.a, pa.b, -1]]) {
+      const q = near(p, a, b), d = vsub(p, q), L = vlen(d);
+      if (!best || L < best.L) best = { L, n: L > 1e-6 ? vscale(d, s / L) : v3(1, 0, 0) }; // n: from B toward A
+    }
+    const sep = pa.r + pb.r;
+    if (best.L >= sep) return;
+    // the lighter one gives way more
+    const ma = A.puppet.mass, mb = B.puppet.mass, o = sep - best.L, ka = mb / (ma + mb);
+    A.puppet.root.p = vadd(A.puppet.root.p, vscale(best.n, o * ka));
+    B.puppet.root.p = vsub(B.puppet.root.p, vscale(best.n, o * (1 - ka)));
   }
   get time() { return this.world.time; }
 }
@@ -8236,7 +8834,7 @@ function tagBleeds(f) {
   for (const b of inj.bleeds) if (b.rate0 == null) { b.rate0 = b.rate; b.by = f.lastSrc ?? null; }
 }
 // v0.10 scenario setter: sides = [{ n, kit }] where kit is a line mix (LINE_KITS) or one kit (KITS)
-const LINE_MIXES = { mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
+const LINE_MIXES = { beasts: 'mixed creatures', mixed: 'every weapon', mixedX: 'every weapon + 2 crossbows', mixedB: 'every weapon + 2 bows', mixedXB: 'every weapon + bow + crossbow', shields: 'shields mix', plain: 'sword and mace' };
 function customArena(seed, sides, ranks = null, terrain = null) {
   const sideKitObjs = sides.map((s, t) => LINE_KITS[s.kit] ? LINE_KITS[s.kit][t % 3] : [KITS[s.kit] || K_SWORD]);
   const M = Math.max(...sides.map((s) => s.n)), N = sides.reduce((a, s) => a + s.n, 0), xb = sides.some((s) => /X$|B$|crossbow|bow/.test(s.kit));
@@ -8267,6 +8865,24 @@ const SCENARIOS6 = {
   '4way': (seed) => customArena(seed, [{ n: 12, kit: 'mixedXB', race: 'mixed' }, { n: 12, kit: 'mixed', race: 'dwarf' }, { n: 12, kit: 'mixedB', race: 'elf' }, { n: 12, kit: 'mixed', race: 'orc', gear: 'champ' }], 2, 'ruins'),
   // v0.11 a giant against five men
   giant: (seed) => new Arena6(seed, { teams: [1, 5], gap: 7, sideKits: [['giant'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword']] }),
+  // v0.12 creatures
+  centaurs: (seed) => new Arena6(seed, { teams: [4, 6], gap: 10, sideKits: [['centaur+sword', 'centaur+bow', 'centaur+sword', 'centaur+bow'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round']] }),
+  centaur1: (seed) => new Arena6(seed, { teams: [1, 2], gap: 7, sideKits: [['centaur+sword'], ['sword', 'mace']] }),
+  scorpions: (seed) => new Arena6(seed, { teams: [3, 6], gap: 8, sideKits: [['scorpion'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round']] }),
+  spiders: (seed) => new Arena6(seed, { teams: [3, 6], gap: 8, sideKits: [['spider', 'spider+greatsword'], ['sword+round', 'lance', 'mace', 'greatsword', 'sword+great', 'mace+round']] }),
+  bestiary: (seed) => customArena(seed, [{ n: 6, kit: 'beasts' }, { n: 10, kit: 'mixedB' }]),
+  creatureFall: (seed, k = 0) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [[['centaur+sword', 'scorpion', 'spider'][k]], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) { f.puppet.fall('test', true); for (const b of Object.values(f.body.parts)) if (!b.hidden) b.vel = v3(b.vel.x + 2.5, b.vel.y, b.vel.z); } }; return A; },
+  // a scripted blow from a creature at a standing man (args: creature index, move index, distance)
+  lancerDuel: (seed) => customArena(seed, [{ n: 1, kit: 'centaur' }, { n: 1, kit: 'sword+round' }]),
+  stingDuel: (seed) => customArena(seed, [{ n: 1, kit: 'scorpion' }, { n: 1, kit: 'sword+round' }]),
+  creatureBlow: (seed, k = 0, mi = 0, dist = 1.4) => {
+    const A = new Arena6(seed, { teams: [1, 1], gap: dist, sideKits: [[['centaur+sword', 'scorpion', 'spider', 'sword', 'centaur'][k]], ['sword']], noBrain: true });
+    const [c, m] = A.fighters, mvN = ['thrust', 'cutHigh', 'cutLow', 'smash', 'hook', 'low'][mi];
+    c.opponent = m; m.opponent = c;
+    A.onStep = () => { if (Math.abs(A.time - 1) < 0.002) c.puppet.startMove(mvN, mi === 0 ? 'chest' : 'head'); };
+    return A;
+  },
+  creatureWalk: (seed, k = 0) => { const A = new Arena6(seed, { teams: [1, 1], gap: 30, sideKits: [[['centaur+sword', 'scorpion', 'spider'][k]], ['sword']], noBrain: true }); const f = A.fighters[0]; A.onStep = () => { f.puppet.wantV = A.time > 0.5 && A.time < 4 ? v3(0, 0, 2) : A.time < 6 ? v3(0, 0, 0.6) : v3(); f.puppet.wantYaw = A.time > 4 ? 1.2 : 0; }; return A; },
   // v0.11 obstacles
   ruins: (seed) => new Arena6(seed, { teams: [8, 8], gap: 9, lineKits: 'mixedXB', terrain: 'ruins' }),
   walls: (seed) => new Arena6(seed, { teams: [8, 8], gap: 10, lineKits: 'mixedX', terrain: 'walls' }),
@@ -8325,7 +8941,7 @@ renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
 
-let scenario = params.get('scenario') || 'heroes'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || 'bestiary'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -8625,7 +9241,8 @@ const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
-const kitName = (k) => LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
+const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club' };
+const kitName = (k) => KIT_NAMES[k] ? KIT_NAMES[k] : LINE_MIXES[k] ? LINE_MIXES[k] : k.replace('+', ' and ').replace('great', 'great shield').replace('round', 'round shield');
 const KIT_OPTS = [...Object.keys(LINE_MIXES), ...Object.keys(KITS)];
 function syncUrl() {
   const u = new URLSearchParams(location.search); u.set('scenario', scenario); u.delete('seed');

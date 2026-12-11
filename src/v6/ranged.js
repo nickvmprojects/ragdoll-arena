@@ -70,7 +70,7 @@ export class Bolts {
         // a quick reject: the segment's distance from his pelvis
         const pc = closestSegSeg(p0, p1, f.body.parts.pelvis.pos, f.body.parts.pelvis.pos);
         if (pc.d2 > 2.2 * 2.2) continue;
-        for (const pb of Object.values(f.body.parts)) { if (f.lost && f.lost.has(pb.userData.part)) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
+        for (const pb of Object.values(f.body.parts)) { if (pb.hidden || (f.lost && f.lost.has(pb.userData.part))) continue; const [q0, q1, r] = pb.segment(); test(q0, q1, r, { f, body: pb }); }
         if (f.shield) for (const [q0, q1, r] of f.shield.body.segments()) test(q0, q1, r, { f, body: f.shield.body, shield: true });
       }
       // v0.11 obstacles: a box in the way (nearest hit wins, like a body)
