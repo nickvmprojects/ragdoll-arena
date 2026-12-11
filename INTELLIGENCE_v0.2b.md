@@ -585,3 +585,8 @@ Half of the falls happen with no attack at all, during approach footwork.
 - "Miss distance" at the ground lies for lobbed shots: an arrow aimed at the chest lands ~1.5-2 m beyond its man.
 - Low long shafts (a dwarf's lance) meet animated legs: the same crush as feet on corpses (4t). Shafts skip kinematic legs.
 - Check every scenario path after changing spawn code: `range` (all crossbows on one side) had been NaN since v0.10b.
+
+### 4y. v0.11b giants lessons (Dec 11)
+- A big body falls from everything unless EVERY balance input scales with mass: footing, hit tiers, wound drain, and bumps. Bumps were the worst: an uncapped body-check impulse from a 520 kg mass knocked smaller men flying and the reverse impulse tipped the giant. Cap a bump at the lighter body's momentum.
+- Toughness has to reach bone too (thickness + breakJ), otherwise a giant's arm still snaps on the first mace blow.
+- Muscle loss per wound must shrink with size (woundK), or one cut lames the giant like a man.

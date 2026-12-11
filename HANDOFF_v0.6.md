@@ -427,3 +427,23 @@ Branch `claude/project-thread-gth56o`, PR 18 (draft, stacked on PR 17). Default 
   lying bodies; dropped shields never meet their own man.
 - Probes: `tools/v11_probe.mjs SIDES|scenario n secs` (env BY=team), `tools/v11_shot.mjs out.png query secs zoomClicks`.
 - Next: giants, creature system (centaur, scorpion-man, spider-man), charging beasts, carried mantlet shield wall.
+
+## v0.11b giants (Dec 11). Live "Ragdoll Arena v0.11b". Scenario `giant` (1 giant with a club vs 5 swordsmen)
+- Race `giant` (src/v6/races.js): 1.9x height, 520 kg, tough 3.2 (skin/fat/muscle AND bone thickness + breakJ scale in anatomy.makeHealth), woundK 3 (injury.js: part loss and pain divided), bloodK (bleed divided), aggro 3 (attack cooldown decays faster).
+- Weight: puppet.massK = max(1, mass/100) multiplies footing(); onHitStab tiers use J/massK; leg wound drain / sqrt(massK). Bumps capped in settleHits: Jb = min(Jr, min(massV,massA)*max(0.5,speed)) so a body-check can't exceed the lighter body's momentum.
+- WEAPONS.club (kindAs 'mace', 14 kg, reachAdd 0.55, damage feature 'club', blunt area 30, verb 'clubs'). moves.movesFor(f) scales reach with height.
+- Numbers (headless, 4 fights): giant wins 1/4, fights 15-34 s, 7 kills total. Single fights vary a lot (seed 7: dies in 10 s). Not tuned further on purpose (no 1v1-style balancing).
+- Known: a few glitches vs giant's kinematic thighs (weapon strikes), harmless.
+
+## NEXT: creature system (designed, NOT started). Fresh thread continues on branch claude/project-thread-gth56o / PR 18
+Order (easiest to hardest): centaur -> scorpion-man -> spider-man -> rhino charger -> dinosaur (only if confident) -> carried mantlet shield wall (OBST.mantlet already has carry {bearers 3, handles}; only after static obstacles are solid; Nick says they are fine so far).
+Design (new file src/v6/creatures.js, add to tools/build6.mjs ORDER after v6/races):
+- Data-driven CREATURES = {centaur, scorpion, spider}: lift (raise human pelvis, metres), barrel/abdomen parts (capsule sizes, mass), legs [{hip local point on barrel, segs [l1,l2(,l3)], r, mass, kneeHint}], gait groups (centaur diagonal trot pairs; spider alternating tetrapods; scorpion 4+4), stepT, stepH, thresh, speed, turn, tissue. Scorpion: tail later (sting = point feature).
+- Hide human legs: remove thighs/shins/feet and hip/knee/ankle joints from world.bodies/world.joints, keep them in body.parts with .hidden so render and bolt tests skip them.
+- Mount class: kinematic capsules in the fighter's collision group, userData {part, mount:true, owner:f}; Joints barrel-pelvis, hips, knees that only act once bodies go dynamic on fall.
+- mount.update(dt) after puppet.animateLegs: procedural stepping (plant feet, step when foot error > thresh, by gait group), 2-bone IK, velocity-driven kinematic poses. Skip human steps() for creatures.
+- puppet.js: add lift to buildPose pelvisPos y, to toW/toL y, and to block yMin/yMax clamps (~lines 276, 333).
+- sim6.onImpact ownerOf: check userData.mount; add health parts + PART_NAMES for creature parts (barrel, foreleg L/R, hindleg ...). Leg damage cuts speed; losing legs -> fall.
+- Fall: mount bodies go dynamic. Get-up for creatures: animated rise after a delay instead of technical stand-up.
+- Render mount parts (render.js); include them in ranged.js bolt tests.
+- Charging beasts later: no human torso, brain charge state (run up, impulse on contact via the bump cap with high massV), turning circle.
