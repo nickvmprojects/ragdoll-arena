@@ -612,3 +612,12 @@ Half of the falls happen with no attack at all, during approach footwork.
   new organ names (an unknown organ name silently fell back to 0.005 and made a 1800 kg beast immortal).
 - Probe first with a log trace of one fight (/tmp-style script printing e.text) before tuning numbers: each of the three rhino
   problems (no horn contact, one-stab brain kill, concussion KO) was obvious in the first 3 s of the log.
+
+### 4z3. v0.13a dinosaur lessons (Dec 11)
+- A natural weapon's energy must be capped by what the weapon really is: a lunging head (5 kg x 2 at 12 m/s, kinematic) made
+  720 J "bites" that fractured skulls through steel. Cap per feature (`maxE`) and give jaws little concussion (`concuss`).
+- Any kinematic part that moves fast and isn't the weapon (the raptor's neck) becomes a club: let it meet only weapons.
+- An animation that only runs inside a guard (`if (def.charge) updateGore`) silently never ends for a new creature kind: the bite
+  state stayed set forever and the raptor never bit again. Trace the brain state over time first (/tmp/trace2-style).
+- Cap the contact force of EVERY animated part, legs included, not just the heavy body: 600 N on legs removed nearly all
+  weapon-vs-leg solver glitches for all creatures.

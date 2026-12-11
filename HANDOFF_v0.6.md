@@ -501,3 +501,25 @@ Thread "Add centaurs, scorpion-men and spider-men", same branch / PR 18. New fil
 - Weak: men don't sidestep a charge (Brain6 dodge not built); rhinos aren't in the default bestiary; no dinosaurs yet.
 - NEXT: dinosaurs (reuse BeastBrain, bipedal legs: L2 with only hind legs + tail balance), then the carried mantlet shield wall
   (OBST.mantlet has carry {bearers 3, handles}).
+
+## v0.13a dinosaurs (Dec 11). Live "Ragdoll Arena v0.13a". Default scenario `dinos` (a triceratops and 4 raptors vs 10 men)
+Thread "Add dinosaurs and carried shield wall", branch `claude/project-thread-02ewgu` (continues claude/project-thread-gth56o / PR 18).
+- **Triceratops** (`CREATURES.triceratops`, beast, BeastBrain unchanged): 5000 kg, pelvisH 2.0, walk 1.2 m/s, charge ~4.4 m/s,
+  turn 0.24. Body capsule, head on a neck with two brow horns + nose horn (natural 'horn', toss about the neck: gore), a frill as
+  two splayed capsules (new part option `roll`), tail. Tissues `tri*` (skull 8 cm, organR 0.07). woundK 9, bloodK 8, concussK 0.06,
+  contactF 4000. Scenario `triceratops` (1 vs 8): dies in 30-45 s, ~2 kills per fight.
+- **Raptors** (`CREATURES.raptor`, beast + `hunt`): 180 kg biped (2 legs, gait groups 0/1), level body, neck rising to the head,
+  stiff tail, little clawed arms. **PackBrain** (creatures.js): circle at `hunt.ring` 2.7 m toward the prey's flank/back (each raptor
+  its own side), dart in when the wait is over / he looks away / he swings / he is down, slow the last strides (come in to bite, not
+  ram), bite, run out 3 m, circle again. Prey score: near, down, alone, already hunted by packmates (a pack works one man).
+  **Bite**: `Mount.updateGore` 'bite' mode (head and neck parts with `neck` draw back, lunge forward `reach` and dip to the bitten
+  part's height; `headPush`), natural 'bite', active 0.38-0.72 of T. FEATURES.bite: sharp 0.75, area 2, **maxE 80** (a squeeze of
+  the jaws, not the head's momentum), **concuss 0.2** (sim6 concussion multiplies by FEATURES[feature].concuss). Neck `noMen`
+  (meets only weapons). Scenarios `raptors` (5 vs 6), `raptor3` (3 vs 3), `raptorWalk`, `triWalk`.
+- Numbers (headless): 3 raptors vs 3 sword/mace men, 6 x 40 s: raptors 4 kills / 5 lost. 5 vs 6 mixed: 6 kills / 11 lost.
+  `dinos` 3 x 50 s: dinosaurs 14 kills / 12 lost.
+- **Creature legs push with at most 600 N** (`contactF` on every mount leg): weapons caught on animated legs spun up; bestiary
+  glitches 50 -> 0, triceratops 97 -> 6.
+- Tools: `tools/v13_sheet.mjs out.png "query" t1,t2,...` (sheet mode, `&cell=640x400`, `&focus=i&zoom=z&hcam=side`).
+- Weak: raptors knock men over often (each man falls ~3-4 times in 40 s); no sickle-claw kick yet; no tyrannosaur (would reuse
+  PackBrain with a big bite + BeastBrain's charge); the frill reads as two ears from some angles.
