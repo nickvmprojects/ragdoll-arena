@@ -183,7 +183,7 @@ export class Joint {
     this.passiveTorque = opts.passiveTorque ?? 2; // joint friction when muscles slack
     this.lambda = v3();                   // accumulated point impulse (warm start)
     this.motorLambda = v3();
-    this.limitLambda = { x: 0, y: 0, z: 0 };
+    this.limitLambda = new Float64Array(3); // x, y, z (v0.16 indexed: keyed stores of doubles boxed)
     this.lastMotorTorque = 0;
   }
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
@@ -492,20 +492,32 @@ export class World {
     a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB);
   }
   solveContact(c) {
-    const { a, b, n } = c;
+    // v0.16 scalar form of the v0.15 solve (same arithmetic, no temporaries)
+    const a = c.a, b = c.b, n = c.n, rA = c.rA, rB = c.rB, g = b.isGround;
+    let vx, vy, vz;
+    const rel = () => {
+      const av = a.vel, aw = a.angVel;
+      const pax = av.x + (aw.y * rA.z - aw.z * rA.y), pay = av.y + (aw.z * rA.x - aw.x * rA.z), paz = av.z + (aw.x * rA.y - aw.y * rA.x);
+      if (g) { vx = pax - 0; vy = pay - 0; vz = paz - 0; return; }
+      const bv = b.vel, bw = b.angVel;
+      vx = pax - (bv.x + (bw.y * rB.z - bw.z * rB.y)); vy = pay - (bv.y + (bw.z * rB.x - bw.x * rB.z)); vz = paz - (bv.z + (bw.x * rB.y - bw.y * rB.x));
+    };
+    rel();
     // friction first
-    let vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     const maxF = c.mu * c.ln;
-    for (const [t, mk, lk] of [[c.t1, 'mt1', 'lt1'], [c.t2, 'mt2', 'lt2']]) {
-      const vt = vdot(vrel, t);
-      let d = -vt * c[mk];
-      const old = c[lk]; c[lk] = clamp(old + d, -maxF, maxF); d = c[lk] - old;
-      if (d !== 0) { const J = vscale(t, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB)); }
+    for (let q = 0; q < 2; q++) {
+      const t = q ? c.t2 : c.t1;
+      const vt = vx * t.x + vy * t.y + vz * t.z;
+      let d = -vt * (q ? c.mt2 : c.mt1);
+      const old = q ? c.lt2 : c.lt1, nw = clamp(old + d, -maxF, maxF);
+      if (q) c.lt2 = nw; else c.lt1 = nw;
+      d = nw - old;
+      if (d !== 0) { const jx = t.x * d, jy = t.y * d, jz = t.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); rel(); }
     }
-    const vn = vdot(vrel, n);
+    const vn = vx * n.x + vy * n.y + vz * n.z;
     let d = (c.bias - vn) * c.mn;
     const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
-    if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
+    if (d !== 0) { const jx = n.x * d, jy = n.y * d, jz = n.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); }
   }
 
   // ---------------------------------------------------------------- joints
@@ -537,9 +549,9 @@ export class World {
         const e = j.axes[i];
         const keff = vdot(e, mMulV(a.invIw, e)) + vdot(e, mMulV(b.invIw, e));
         if (keff <= 0) return;
-        if (val > lim[1]) j.limRows.push({ k, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
-        else if (val < lim[0]) j.limRows.push({ k, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
-        else j.limitLambda[k] = 0;
+        if (val > lim[1]) j.limRows.push({ k, i, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
+        else if (val < lim[0]) j.limRows.push({ k, i, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
+        else j.limitLambda[i] = 0;
       });
     }
     // motor target -> desired relative angular velocity (world)
@@ -583,10 +595,10 @@ export class World {
       const e = r.e, ba = b.angVel, aa = a.angVel;
       const w = (ba.x - aa.x) * e.x + (ba.y - aa.y) * e.y + (ba.z - aa.z) * e.z;
       let d = (r.bias - w) * r.m;
-      const old = j.limitLambda[r.k];
+      const old = j.limitLambda[r.i];
       let nl = old + d;
       nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
-      d = nl - old; j.limitLambda[r.k] = nl;
+      d = nl - old; j.limitLambda[r.i] = nl;
       angImp(a, -e.x * d, -e.y * d, -e.z * d); angImp(b, e.x * d, e.y * d, e.z * d);
     }
     // point constraint (block)
