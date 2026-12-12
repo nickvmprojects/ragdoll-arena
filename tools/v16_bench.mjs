@@ -35,10 +35,10 @@ function once(key, sec) {
   for (let i = 0; i < WARM / A.dt; i++) A.step();
   const prof = new v8.GCProfiler(); prof.start();
   let peak = 0;
-  const t0 = performance.now();
+  const t0 = performance.now(), c0 = process.cpuUsage();
   const n = Math.round(sec / A.dt);
   for (let i = 0; i < n; i++) { A.step(); if ((i & 255) === 0) peak = Math.max(peak, process.memoryUsage().heapUsed); }
-  const ms = performance.now() - t0;
+  const ms = performance.now() - t0, cu = process.cpuUsage(c0), cpuMs = (cu.user + cu.system) / 1000;
   const g = prof.stop(); let gcMs = 0; const gcN = g.statistics.length;
   // allocated = heap growth between GCs: sum of (used before this GC - used after the previous one)
   let alloc = 0, prevAfter = null;
@@ -48,7 +48,7 @@ function once(key, sec) {
     if (prevAfter != null) alloc += Math.max(0, before - prevAfter);
     prevAfter = after;
   }
-  return { ms: ms / sec, gcMs: gcMs / sec, gcN: gcN / sec, allocMB: alloc / 1048576 / sec, peakMB: peak / 1048576, hash: stateHash(A), fighters: A.fighters.length, bodies: A.world.bodies.length };
+  return { ms: ms / sec, cpuMs: cpuMs / sec, gcMs: gcMs / sec, gcN: gcN / sec, allocMB: alloc / 1048576 / sec, peakMB: peak / 1048576, hash: stateHash(A), fighters: A.fighters.length, bodies: A.world.bodies.length };
 }
 
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
@@ -58,7 +58,7 @@ for (const key of Object.keys(SUITE)) {
   const runs = [];
   for (let r = 0; r < +reps; r++) runs.push(once(key, +secs));
   const row = { fighters: runs[0].fighters, bodies: runs[0].bodies };
-  for (const k of ['ms', 'gcMs', 'gcN', 'allocMB', 'peakMB']) row[k] = +med(runs.map((x) => x[k])).toFixed(k === 'gcN' ? 1 : 1);
+  for (const k of ['ms', 'cpuMs', 'gcMs', 'gcN', 'allocMB', 'peakMB']) row[k] = +med(runs.map((x) => x[k])).toFixed(k === 'gcN' ? 1 : 1);
   row.spread = +((Math.max(...runs.map((x) => x.ms)) - Math.min(...runs.map((x) => x.ms))) / row.ms * 100).toFixed(0); // % between fastest and slowest rep
   row.realtimeX = +(1000 / row.ms).toFixed(2);
   row.hash = runs[0].hash; row.stable = runs.every((x) => x.hash === row.hash);

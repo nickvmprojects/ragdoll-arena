@@ -189,6 +189,7 @@ export class Joint {
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
 }
 
+const mSubM = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3], a[4] - b[4], a[5] - b[5], a[6] - b[6], a[7] - b[7], a[8] - b[8]];
 // v0.8: allocation-light impulses for the joint solve (same arithmetic as Body.applyImpulse / applyAngImpulse)
 function angImp(B, lx, ly, lz) {
   if (B.invMass === 0) return;
@@ -511,8 +512,8 @@ export class World {
     const sA = mSkew(j.rA), sB = mSkew(j.rB);
     const m = a.invMass + b.invMass;
     let K = [m, 0, 0, 0, m, 0, 0, 0, m];
-    K = mAdd(K, mMul(mMul(sA, a.invIw), sA).map((x) => -x));
-    K = mAdd(K, mMul(mMul(sB, b.invIw), sB).map((x) => -x));
+    K = mSubM(K, mMul(mMul(sA, a.invIw), sA)); // (K + -x is K - x exactly)
+    K = mSubM(K, mMul(mMul(sB, b.invIw), sB));
     j.Kinv = mInv(K) || IDENT_M;
     j.Kang = mInv(mAdd(a.invIw, b.invIw)) || ZERO_M;
     // relative rotation vector in parent frame (for limits)
