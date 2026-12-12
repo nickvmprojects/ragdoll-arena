@@ -12,6 +12,7 @@ import { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOH
 import { SHIELDS, SH, dropShield, shieldQ } from './shields.js';
 import { XB, xbowNut } from './ranged.js';
 import { pushOut, OB } from './obstacles.js';
+import { TER, GROUNDS } from './terrain.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } from '../math.js';
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -135,7 +136,9 @@ export class Puppet {
       this.feet[s] = { p: v3(fp.pos.x, 0, fp.pos.z), yaw: Math.atan2(fz.x, fz.z), step: null, load: 0 };
       // the plant point is under the ankle, not the foot's centre
       this.feet[s].p = vsub(this.feet[s].p, qrot(qyaw(this.feet[s].yaw), vscale(v3(0, 0, 0.05), this.hs)));
+      this.feet[s].p.y = this.gh(this.feet[s].p);
     }
+    this.gy = this.gh(this.root.p); // v0.15 the ground under the pelvis (terrain.js; 0 on flat ground)
     this.wantV = v3(); this.wantYaw = this.root.yaw;
     this.move = null; this.lastQ = null;
     this.tone = { legs: 1, trunk: 1, armR: 1, armL: 1 };
@@ -168,8 +171,11 @@ export class Puppet {
   }
   guard() { if (this.carryGuard) return this.carryGuard; return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
-  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
-  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift + this.gy, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
+  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift + this.gy, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  // v0.15 terrain: ground height and kind at a point (flat: 0 and firm)
+  gh(p) { const T = this.f.world.terrain; return T ? T.h(p.x, p.z) : 0; }
+  gnd(p = this.root.p) { const T = this.f.world.terrain; return T ? T.ground(p.x, p.z) : GROUNDS[0]; }
   footOffset(s, st) {
     const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
@@ -237,11 +243,26 @@ export class Puppet {
     // v0.7c: a long base along the line holds a push better (why fencers stand long): planted span in H, 0.2 H -> x0.9, 0.4 H -> x1.05
     const span = sp ? 0 : vlen(vflat(vsub(this.feet.L.p, this.feet.R.p))) / (1.75 * this.hs);
     const base = P6.guard.on ? 1 + P6.guard.baseK * clamp(span - 0.35, -0.3, 0.15) : 1;
-    return this.massK * base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
+    return this.massK * base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina) * this.groundFoot();
+  }
+  // v0.15 footing from the ground: its kind (mud, scree) and how steep it is
+  groundFoot() {
+    const T = this.f.world.terrain; if (!T) return 1;
+    const p = this.root.p, g = T.grad(p.x, p.z);
+    return Math.max(TER.footMin, T.ground(p.x, p.z).foot * (1 - TER.slopeFoot * Math.min(1, Math.hypot(g.x, g.z))));
   }
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
     if (!(amount > 0) || this.f.down) return;
+    // v0.15 a push downhill takes more of the balance, one uphill less
+    const T = this.f.world.terrain;
+    if (T && dir && (src === 'hit' || src === 'clash' || src === 'push')) {
+      const g = T.grad(this.root.p.x, this.root.p.z), gm = Math.hypot(g.x, g.z), dl = Math.hypot(dir.x, dir.z);
+      if (gm > 0.04 && dl > 1e-6) { const a = -(dir.x * g.x + dir.z * g.z) / (gm * dl), s = Math.min(1, gm); amount *= a > 0 ? 1 + TER.downhillHit * a * s : 1 - TER.uphillHit * -a * s; }
+      // the high ground: standing above the man I fight, his blows and binds move me less (and more if I'm below)
+      const o = this.f.opponent;
+      if (o && !o.down && o.puppet) { const dh = clamp(this.gy - (o.puppet.gy ?? 0), -1, 1); if (Math.abs(dh) > 0.1) amount *= 1 - TER.highStab * dh; }
+    }
     this.stab -= amount; if (amount > (P6.stab.quietDrain ?? 0)) this.stabT = 0; this.drains[src] = (this.drains[src] ?? 0) + amount;
     if (dir) this.lastPush = vnorm(vflat(dir));
     const S = P6.stab;
@@ -276,7 +297,7 @@ export class Puppet {
     const fwd = qrot(R, Za), toO = vnorm(vflat(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)));
     out = vnorm(vadd(vscale(out, 0.6), vscale(vadd(fwd, toO), 0.3)));
     let C = vadd(T, vscale(out, B.standoff));
-    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift, B.yMax * this.hs + this.lift), C.z);
+    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift + this.gy, B.yMax * this.hs + this.lift + this.gy), C.z);
     // the hand within reach of the shoulder
     let hand = vsub(C, vscale(out, SH.grip));
     const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = B.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
@@ -333,7 +354,7 @@ export class Puppet {
     if (this.coverW > 0 && cv && !cv.from.out) {
       const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
       const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
-      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift, C.z);
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift + this.gy, C.z);
       let hand = vsub(C, vscale(out, SH.grip));
       const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
       const u = smooth(this.coverW);
@@ -639,7 +660,7 @@ export class Puppet {
     f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     if (f.mount) f.mount.onFall();
-    f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
+    f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, how: why === 'ledge' ? this.ledgeHow : undefined, text: why === 'ledge' ? `${f.name} tumbles off the edge!` : hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
   // ---------------------------------------------------------------- per step
   update(dt) {
@@ -719,6 +740,7 @@ export class Puppet {
   // ---------------------------------------------------------------- locomotion
   locomote(dt) {
     const W = P6.walk, root = this.root, f = this.f, pel = f.body.parts.pelvis;
+    const p0 = { ...root.p }; // (v0.15 where this step began: terrain bounds)
     // follow the physical pelvis: the body is pushed, the plan accepts it instead of fighting back
     const k = this.stagger > 0 ? P6.follow.stagger : P6.follow.stand;
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
@@ -747,18 +769,74 @@ export class Puppet {
     const bs = this.bash;
     if (bs && this.stagger <= 0 && bs.t < bs.def.active[1]) { const u = bs.t / bs.def.active[1]; want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), bs.def.adv / bs.def.active[1] * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     this.dodge = Math.max(0, (this.dodge ?? 0) - dt); this.rushT = Math.max(0, (this.rushT ?? 0) - dt);
+    const T = f.world.terrain;
+    if (T && this.stagger <= 0) want = vscale(want, this.terrainSpeed(want));
     const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc * (cr && cr.acc ? cr.acc : 1) + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
     const yr = this.agi * W.yawRate * (cr ? cr.turn : 1) * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
+    if (T && this.terrainBounds(p0, dt) === 'down') return;
     // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
     const obs = f.world.obstacles;
     // (v0.12 a creature: its rear is kept out of boxes too)
     if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
     if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs, f); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
+    if (T) this.updateGy(dt);
+  }
+  // ---------------------------------------------------------------- v0.15 terrain
+  // how fast the ground lets me go the way I want: uphill slower (a bank a slow scramble), downhill a little quicker,
+  // mud, rubble and scree slower
+  terrainSpeed(want) {
+    const T = this.f.world.terrain, sp = vlen(want); if (sp < 0.03) return 1;
+    const p = this.root.p, d = vscale(want, 1 / sp), gr = T.gradeAlong(p, d, 0.35);
+    const k = gr > 0 ? (gr > TER.walk ? TER.scrambleV : Math.max(TER.minSpeed, 1 - TER.upSlow * gr)) : 1 + TER.downFast * Math.min(-gr, 0.5);
+    return k * T.ground(p.x, p.z).speed;
+  }
+  // nobody walks up a ledge, creatures and beasts not up a bank (a charge ends against it); stepping off a ledge
+  // deeper than TER.dropFall is a fall; scree slides you down the slope
+  terrainBounds(p0, dt) {
+    const T = this.f.world.terrain, f = this.f, root = this.root, hs = this.hs;
+    const d = vflat(vsub(root.p, p0)), L = vlen(d);
+    const g = T.grad(root.p.x, root.p.z), gm = Math.hypot(g.x, g.z);
+    const gd = T.ground(root.p.x, root.p.z);
+    if (gd.slide && gm > 0.15) { const k = TER.slideK * gd.slide * Math.min(1, gm) * dt; root.p = v3(root.p.x - g.x / gm * k, 0, root.p.z - g.z / gm * k); }
+    if (L < 1e-6) return;
+    const dir = vscale(d, 1 / L), gr = T.gradeAlong(p0, dir, 0.3), beast = !!f.creature;
+    const lim = beast ? TER.beastClimb : TER.climb;
+    const block = (u) => { // take the part of the motion along u (horizontal unit) away, and the speed into it
+      const vu = vdot(d, u); if (vu > 0) root.p = vsub(root.p, vscale(u, vu));
+      const wv = vdot(root.v, u); if (wv > 0) root.v = vsub(root.v, vscale(u, wv));
+    };
+    if (gr > lim) {
+      const u = gm > 1e-4 ? v3(g.x / gm, 0, g.z / gm) : dir;
+      const fast = vlen(root.v);
+      block(u);
+      if (beast && fast > 2.2 && f.world.time - (this.bankT ?? -9) > 1.5) { this.bankT = f.world.time; this.drain(0.25, 'ground'); f.events.push({ t: f.world.time, type: 'bank', who: f.name, text: `${f.name}'s charge founders against the bank.`, cls: 'warn' }); }
+      return;
+    }
+    if (beast && gr < -TER.beastDown) { const u = gm > 1e-4 ? v3(-g.x / gm, 0, -g.z / gm) : dir; block(u); if (vlen(root.v) > 2.2 && f.world.time - (this.bankT ?? -9) > 1.5) { this.bankT = f.world.time; f.events.push({ t: f.world.time, type: 'bank', who: f.name, text: `${f.name} pulls up short at the edge.`, cls: 'warn' }); } return; }
+    if (gr < -TER.climb) {
+      const drop = T.profile(p0, v3(p0.x + dir.x * 0.9, 0, p0.z + dir.z * 0.9)).drop;
+      if (drop > TER.dropFall * hs) {
+        // nobody walks off a ledge of his own accord (the player may); driven over it (staggering, shoved), he falls
+        const driven = this.stagger > 0 || vlen(this.pushV) > 0.25;
+        if (beast || !(driven || this.f.player)) { const u = gm > 1e-4 ? v3(-g.x / gm, 0, -g.z / gm) : dir; block(u); return; }
+        this.ledgeHow = this.stagger > 0 ? 'stagger' : this.f.player ? 'player' : 'shoved'; this.fall('ledge', true); return 'down';
+      }
+    }
+  }
+  // the pelvis is carried over the lower foot (and never above the ground under it)
+  updateGy(dt) {
+    const f = this.f, hs = this.hs;
+    let low = Infinity, sum = 0, n = 0;
+    if (f.mount) { for (const g of f.mount.legs) { if (f.mount.lost(g)) continue; const y = g.step && g.step.to ? Math.min(g.step.from.y, g.step.to.y ?? g.step.from.y) : g.foot.y; sum += y; n++; low = Math.min(low, y); } }
+    else for (const s of ['L', 'R']) { const ft = this.feet[s], sp = ft.step, y = sp ? Math.min(sp.from.y, sp.to ? sp.to.y : sp.from.y) : ft.p.y; low = Math.min(low, y); }
+    const hr = this.gh(this.root.p);
+    const tgt = f.mount ? (n ? Math.min(hr + 0.15 * hs, sum / n + 0.1 * hs) : hr) : Math.min(hr, low + 0.12 * hs);
+    this.gy += (tgt - this.gy) * Math.min(1, dt * 10);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
   // v0.7c the guard is never still (reference §12: something every 0.3-0.5 s): a knee sink, a heel lift, a rear-foot
@@ -794,7 +872,7 @@ export class Puppet {
     const ideal = (s, ahead) => {
       const o = this.footOffset(s, st);
       const p = vadd(vadd(root.p, vscale(root.v, ahead)), qrot(R, vscale(o.p, hs)));
-      return { p: v3(p.x, 0, p.z), yaw: root.yaw + o.yaw };
+      return { p: v3(p.x, this.gh(p), p.z), yaw: root.yaw + o.yaw };
     };
     if (!busy && (this.time - (this.lastStepEnd ?? -1)) > 0.04) {
       const speed = vlen(root.v), thr = (speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle) * (this.unsteady() ? P6.stab.steadyThresh : 1);
@@ -816,6 +894,7 @@ export class Puppet {
         const uB = this.limbUse('leg' + best), uO = this.limbUse('leg' + (best === 'L' ? 'R' : 'L'));
         if (uO < 0.8 && uO < uB) T *= 1 - (1 - P6.wound.limpFast) * clamp((uB - uO) / 0.4, 0, 1);
         else if (uB < 0.8 && uB < uO) T *= 1 + (P6.wound.limpSlow - 1) * clamp((uO - uB) / 0.4, 0, 1);
+        T *= this.gnd(this.feet[best].p).stepT ?? 1; // (v0.15 mud holds the foot)
         if (best === this.adjustFoot) this.adjustFoot = null;
         this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw, entry: !!entry };
         this.stepCount++;
@@ -842,20 +921,29 @@ export class Puppet {
         let tgt = vadd(root.p, qrot(R, l));
         { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from), mS = W.maxStride * hs * (P6.wound.legStride + (1 - P6.wound.legStride) * this.limbUse('leg' + s)); if (vlen(d) > mS) tgt = vadd(sp.from, vscale(vnorm(d), mS));
-        sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
+        sp.to = v3(tgt.x, this.gh(tgt), tgt.z); sp.toYaw = id.yaw;
       }
       const s2 = smooth(u);
       const p = vlerp(sp.from, sp.to, s2);
-      p.y = Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vsub(sp.to, sp.from))) * hs;
+      p.y = sp.from.y + (sp.to.y - sp.from.y) * s2 + Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vflat(vsub(sp.to, sp.from)))) * hs;
+      if (this.f.world.terrain) p.y = Math.max(p.y, this.gh(p) + 0.03 * hs * Math.sin(Math.PI * u)); // (over a crest between)
       ft.p = p; ft.yaw = sp.fromYaw + wrapAngle(sp.toYaw - sp.fromYaw) * s2;
       ft.pitch = 0.25 * Math.sin(Math.PI * u);
-      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, 0, sp.to.z), yaw: sp.toYaw } : this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; this.landAmp = sp.entry || vlen(vsub(sp.to, sp.from)) > 0.3 * hs ? P6.gait.landBig : P6.gait.land; }
+      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, this.gh(sp.to), sp.to.z), yaw: sp.toYaw } : this.physPlant(s); this.landOn(pp.p); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; this.landAmp = sp.entry || vlen(vsub(sp.to, sp.from)) > 0.3 * hs ? P6.gait.landBig : P6.gait.land; }
     }
   }
   physPlant(s) {
     const fp = this.f.body.parts['foot' + s], fz = qrot(fp.q, Za), yaw = Math.atan2(fz.x, fz.z);
     const p = vsub(fp.pos, qrot(qyaw(yaw), vscale(v3(0, 0.035, 0.05), this.hs)));
-    return { p: v3(p.x, 0, p.z), yaw };
+    return { p: v3(p.x, this.gh(p), p.z), yaw };
+  }
+  // v0.15 a foot landing on rubble or scree at speed can turn: a little of the meter (a lot when running)
+  landOn(p) {
+    const T = this.f.world.terrain; if (!T || !this.anim) return;
+    const g = T.ground(p.x, p.z); if (!g.trip && !g.suck) return;
+    const v = vlen(vflat(this.root.v)) / P6.walk.vMax;
+    const a = (g.trip ?? 0) * v * v + (g.suck ?? 0);
+    if (a > 0.002) { this.drain(a, 'ground'); this.groundDrain = (this.groundDrain ?? 0) + a; }
   }
   // ---------------------------------------------------------------- the wanted pose
   buildPose(dt) {
@@ -898,7 +986,7 @@ export class Puppet {
     const land = this.anim && sinceLand < Gt.landT ? -(this.landAmp ?? Gt.land) * Math.sin(Math.PI * sinceLand / Gt.landT) : 0;
     const fg = this.fg, fgU = fg ? clamp(fg.t / fg.T, 0, 1) : 0, fgW = Math.sin(Math.PI * fgU);
     const sink = fg && fg.kind === 'sink' ? -fg.a * fgW : 0;
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + this.gy + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
     const hipOff = P6.guard.on ? P6.guard.hipOff : 0.25;
@@ -930,7 +1018,7 @@ export class Puppet {
       // a pivot on the ball of the foot: the heel swings, the toe stays
       let yaw = ft.yaw;
       if (!sp && fg && fg.kind === 'pivot' && fg.s === s) { const dy = fg.a * fgW, L = Sx.toe * hs, fw0 = v3(Math.sin(ft.yaw), 0, Math.cos(ft.yaw)); yaw = ft.yaw + dy; p = vadd(p, vscale(vsub(fw0, v3(Math.sin(yaw), 0, Math.cos(yaw))), L)); }
-      feet[s] = { p, yaw, pitch }; knee[s] = qrot(qyaw(yaw), Za);
+      feet[s] = { p, yaw, pitch, tilt: this.footTilt(p, sp) }; knee[s] = qrot(qyaw(yaw), Za);
     }
     // the weapon hand follows the keys (mirrored for the left hand); the other hand keeps its guard place, or hangs
     // if its arm is ruined; while switching hands the off hand reaches for the handle
@@ -965,6 +1053,13 @@ export class Puppet {
     this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
     return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
   }
+  // v0.15 a planted foot lies flat on the slope (a swinging one levels out in the air)
+  footTilt(p, sp) {
+    const T = this.f.world.terrain; if (!T) return null;
+    const n = T.normal(p.x, p.z), a = Math.acos(clamp(n.y, -1, 1)); if (a < 0.02) return null;
+    const k = sp ? 1 - Math.sin(Math.PI * clamp(sp.t / sp.T, 0, 1)) : 1;
+    return qaxis(v3(n.z, 0, -n.x), a * k);
+  }
   // the blow is re-aimed during the wind-up so the sweet spot meets the target (with a little lead)
   aim(mv) {
     const f = this.f, opp = mv.foe ?? f.opponent; if (!opp || !f.weapon) return;
@@ -982,7 +1077,8 @@ export class Puppet {
     const want = vsub(T, vscale(blade, f.weapon.def.sweet));
     const off = m(qrot(qconj(R), vsub(want, handW)));
     off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
-    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs, 0.35), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
+    const dh = opp.puppet ? (this.gy - (opp.puppet.gy ?? 0)) / this.hs : 0; // (v0.15 reaching down to a man below, up to one above)
+    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs - 0.6 * Math.max(0, dh), 0.35 + 0.3 * Math.max(0, -dh)), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
   }
   targetPoint(opp, name) {
     const [part] = TARGETS[name] || ['chest'];
@@ -1115,7 +1211,8 @@ export class Puppet {
     const tilt = Math.acos(clamp(qrot(P.pelvis.q, Y).y, -1, 1)), ct = Math.acos(clamp(qrot(P.chest.q, Y).y, -1, 1));
     const grounded = this.feet.L.load + this.feet.R.load > 50;
     this.air = grounded ? 0 : this.air + dt;
-    if (tilt > Fl.tilt || ct > Fl.chestTilt || P.pelvis.pos.y < Fl.lowH * this.hs || this.air > Fl.air) this.fall(tilt > Fl.tilt || ct > Fl.chestTilt ? 'tipped' : P.pelvis.pos.y < Fl.lowH * this.hs ? 'low' : 'air');
+    const py = P.pelvis.pos.y - this.gh(P.pelvis.pos);
+    if (tilt > Fl.tilt || ct > Fl.chestTilt || py < Fl.lowH * this.hs || this.air > Fl.air) this.fall(tilt > Fl.tilt || ct > Fl.chestTilt ? 'tipped' : py < Fl.lowH * this.hs ? 'low' : 'air');
   }
   // ---------------------------------------------------------------- down: ragdoll, then get up
   updateDown(dt) {
@@ -1149,11 +1246,12 @@ export class Puppet {
     for (const sd of ['L', 'R']) {
       const ft = pose.rig.feet[sd], f0 = gu.feet0[sd], d = vlen(vsub(ft.p, f0.p));
       if (d < 0.08 || ph.name === 'side' || ph.name === 'prone') continue;
-      const p = vlerp(f0.p, ft.p, stepU); p.y = Math.sin(Math.PI * clamp(u / 0.55, 0, 1)) * Math.min(0.12, 0.3 * d) * hs;
+      const p = vlerp(f0.p, ft.p, stepU); p.y = f0.p.y + (ft.p.y - f0.p.y) * stepU + Math.sin(Math.PI * clamp(u / 0.55, 0, 1)) * Math.min(0.12, 0.3 * d) * hs;
       pose.rig.feet[sd] = { ...ft, p };
     }
     const sP = ph.name === 'kneel' || ph.name === 'rise' ? smooth((u - 0.35) / 0.65) : s;
-    const tgtH = pose.h * hs;
+    this.gy = this.gh(this.root.p); // (v0.15 heights from the ground under him)
+    const tgtH = pose.h * hs + this.gy;
     this.rigPelvis = v3(this.root.p.x, gu.h0 + (tgtH - gu.h0) * sP, this.root.p.z);
     pose.rig.pelvisPos = this.rigPelvis;
     pose.rig.pelvisQ = qslerpS(gu.q0, pose.q, ph.name === 'rise' ? sP : s);
@@ -1165,7 +1263,7 @@ export class Puppet {
     this.measure(dt);
     // the rise waits (up to riseWait s) for the pelvis to come up before handing over to the stance
     const pTilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    const waitRise = ph.name === 'rise' && (pel.pos.y < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
+    const waitRise = ph.name === 'rise' && (pel.pos.y - this.gy < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
     if (u >= 1 && !waitRise) {
       gu.tAll += gu.t; gu.t = 0; gu.i++;
       gu.h0 = this.rigPelvis.y; gu.q0 = pose.q; gu.feet0 = null;
@@ -1175,9 +1273,10 @@ export class Puppet {
   getUpPose(name, R, fwd, left, st) {
     const hs = this.hs, g = this.guard(), L = (x, y, z) => this.toW(v3(x, y, z), R);
     const lie = (front) => { const Yb = fwd, Zb = front; return qfromBasis(vcross(Yb, Zb), Yb, Zb); };
-    const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, 0, p.z), yaw: this.root.yaw, pitch }; };
+    const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, this.gh(p), p.z), yaw: this.root.yaw, pitch }; };
     const kneeF = { L: vnorm(vadd(fwd, v3(0, -0.6, 0))), R: vnorm(vadd(fwd, v3(0, -0.6, 0))) };
-    const handsDown = (z) => ({ R: { p: L(-0.18, 0.06, z), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: L(0.18, 0.06, z), dir: fwd, pole: v3(0, 1, 0) } });
+    const onG = (p) => (this.f.world.terrain ? v3(p.x, this.gh(p) + 0.06 * hs, p.z) : p); // (v0.15 the palms on the ground where they are)
+    const handsDown = (z) => ({ R: { p: onG(L(-0.18, 0.06, z)), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: onG(L(0.18, 0.06, z)), dir: fwd, pole: v3(0, 1, 0) } });
     const guardHands = { R: { p: L(...g.h), blade: vnorm(qrot(R, arr(g.b))), pole: vnorm(qrot(R, arr(g.pole))) }, L: { p: L(0.18, 1.0, 0.25), dir: fwd, pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) } };
     const base = { lowerBack: qident(), upperBack: qident(), look: vnorm(vadd(fwd, v3(0, -0.4, 0))) };
     if (name === 'side') return { h: 0.14, q: lie(left), rig: { ...base, feet: { L: footAt(0.1, -0.85, 0.3), R: footAt(-0.1, -0.85, 0.3) }, knee: { L: fwd, R: fwd }, hands: handsDown(0.1) } };
@@ -1212,10 +1311,10 @@ export class Puppet {
     const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs, K = P6.getUp;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < K.okTilt && pel.pos.y > K.okH * hs) {
+    if (tilt < K.okTilt && pel.pos.y - this.gh(pel.pos) > K.okH * hs) {
       f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.settle = K.settle; this.stab = Math.max(this.stab, 0.6); this.stabT = 0; this.pushV = v3();
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
-      this.root.p = vflat(pel.pos);
+      this.root.p = vflat(pel.pos); this.gy = this.gh(this.root.p);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
     } else { // failed: lie back and try again
       f.events.push({ t: f.world.time, type: 'getupFail', who: f.name, hidden: true, tilt, h: pel.pos.y });

@@ -219,7 +219,7 @@ export class Play {
     // else the way I walk (third person, or no mouse yet)
     const me = vflat(f.body.parts.pelvis.pos), moving = vlen(mv) > 0.2;
     let face = null;
-    if (this.set.scheme === 'pc' && this.set.cam === 'follow' && this.mouse) { const g = this.ground(this.mouse.x, this.mouse.y, 0); if (g) { const d = vsub(vflat(g), me); if (vlen(d) > 0.25) face = Math.atan2(d.x, d.z); } }
+    if (this.set.scheme === 'pc' && this.set.cam === 'follow' && this.mouse) { const g = this.ground(this.mouse.x, this.mouse.y, f.puppet.gy ?? 0); if (g) { const d = vsub(vflat(g), me); if (vlen(d) > 0.25) face = Math.atan2(d.x, d.z); } }
     if (face == null && this.set.scheme === 'mobile' && this.P) { const t = this.P.autoTarget(moving ? vnorm(mv) : v3(Math.sin(f.puppet.root.yaw), 0, Math.cos(f.puppet.root.yaw))); if (t && vlen(vsub(bodyPoint(t, me), me)) < PLAYER.autoD) { const d = vsub(bodyPoint(t, me), me); face = Math.atan2(d.x, d.z); } }
     if (face == null && moving) face = Math.atan2(mv.x, mv.z);
     if (face == null && this.set.cam === 'tps' && this.set.scheme === 'pc' && !moving) face = this.lastFace; // (stand: keep facing)
@@ -280,7 +280,7 @@ export class Play {
       if (tgt && !tgt.out) { const t = vsub(bodyPoint(tgt, me), me); sep = vlen(t); if (sep < 8) { ahead = vscale(t, 0.4); const aL = vlen(ahead); if (aL > 1.2) ahead = vscale(ahead, 1.2 / aL); } }
       const narrow = Math.max(1, 0.8 * this.canvas.height / Math.max(1, this.canvas.width));
       const want = Math.max(6 + 0.7 * Math.min(near, 6) + (ranged ? 3 : 0) + (charge ? 4 : 0), sep < 8 ? 2 + 1.3 * sep : 0) * hs * z * narrow;
-      const goal = v3(me.x + ahead.x, 0.9 * hs, me.z + ahead.z);
+      const goal = v3(me.x + ahead.x, 0.9 * hs + (f.puppet.gy ?? 0), me.z + ahead.z);
       c.target = vadd(c.target, vscale(vsub(goal, c.target), Math.min(1, dt * 4)));
       c.dist += (want - c.dist) * Math.min(1, dt * 1.5);
     }
@@ -302,7 +302,8 @@ export class Play {
       }
     }
     // my own marker: a ring at the feet in my colour, an arrow the way I face
-    const p = f.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), yaw = f.puppet.root.yaw, a = proj(v3(p.x + Math.sin(yaw) * 0.7, 0.01, p.z + Math.cos(yaw) * 0.7));
+    const T = f.world.terrain, gh = (x, z) => 0.01 + (T ? T.h(x, z) : 0); // (v0.15 on the ground there)
+    const p = f.body.parts.pelvis.pos, g = proj(v3(p.x, gh(p.x, p.z), p.z)), yaw = f.puppet.root.yaw, ax = p.x + Math.sin(yaw) * 0.7, az = p.z + Math.cos(yaw) * 0.7, a = proj(v3(ax, gh(ax, az), az));
     if (g) { ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.42 * g.s, 0.19 * g.s, 0, 0, 7); ctx.stroke(); if (a) { ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(a.x, a.y); ctx.stroke(); } }
   }
 }

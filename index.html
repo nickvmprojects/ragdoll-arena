@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.14a</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer, or take him over and fight with keyboard and mouse or touch controls, with a follow camera or a third-person camera with lock-on targeting; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.15a</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, rugged land with hills, hillsides, ditches, raised terraces and patches of mud, rubble and scree that slow the step, steal footing and stop charges, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer, or take him over and fight with keyboard and mouse or touch controls, with a follow camera or a third-person camera with lock-on targeting; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -75,8 +75,8 @@
 <body>
 <div id="stage"><canvas id="view"></canvas></div>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.14a</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select><select id="land" title="the land (any scenario)"></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.15a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -308,6 +308,276 @@ function closestSegSeg(p1, q1, p2, q2) {
 __M.v3 = v3; __M.vcopy = vcopy; __M.vset = vset; __M.vadd = vadd; __M.vsub = vsub; __M.vscale = vscale; __M.vadds = vadds; __M.vdot = vdot; __M.vcross = vcross; __M.vlen = vlen; __M.vlen2 = vlen2; __M.vnorm = vnorm; __M.vlerp = vlerp; __M.vdist = vdist; __M.vflat = vflat; __M.qident = qident; __M.qcopy = qcopy; __M.qmul = qmul; __M.qconj = qconj; __M.qnorm = qnorm; __M.qaxis = qaxis; __M.qfromRotVec = qfromRotVec; __M.qtoRotVec = qtoRotVec; __M.qrot = qrot; __M.qinvrot = qinvrot; __M.qslerp = qslerp; __M.qbetween = qbetween; __M.qfromBasis = qfromBasis; __M.qyaw = qyaw; __M.mFromQuat = mFromQuat; __M.mMulV = mMulV; __M.mRDRt = mRDRt; __M.mAdd = mAdd; __M.mInv = mInv; __M.mSkew = mSkew; __M.mMul = mMul; __M.clamp = clamp; __M.lerp = lerp; __M.wrapAngle = wrapAngle; __M.makeRng = makeRng; __M.closestSegSeg = closestSegSeg;
 }
 
+// ===== v6/terrain.js =====
+{
+// v0.15 rugged terrain (Nick, Dec 12: "make terrain more rugged": slopes and hills, rough ground, ledges and ditches,
+// pathing that weighs slope and roughness).
+//
+// A height map (metres, a grid of TER.cell) with a ground kind per cell. Everything that used to stand on y = 0 asks
+// it instead: the physics' ground contacts (height and normal), the stepping feet (planted at the ground's height and
+// tilted to it), the pelvis (carried over the lower foot), get-ups, creature legs, bolts and arrows hitting the ground,
+// obstacles set on it, sight lines over hill crests, the renderer and the cameras. With no terrain (land 'flat') the
+// world has none and every fight runs exactly as before.
+//
+// Ground kinds: firm, mud (slow, poor footing), rubble (slow, a step on it at speed can trip), scree (loose stones:
+// poor footing, slides you downhill). Slopes: uphill is slower, downhill a little quicker; a blow that pushes a man
+// downhill takes more of his balance, one that pushes him uphill less; the higher man reaches a little further down.
+// Grades: up to TER.walk anything walks; banks up to TER.climb men scramble up slowly (creatures and charging beasts
+// can't: a bank stops a charge); anything steeper is a ledge: nobody climbs it, and stepping off one deeper than
+// TER.dropFall is a fall. The AI (brain6 / creatures.js) steers by cost and finds a way round with A* on a 1 m grid.
+const { v3, vadd, vsub, vscale, vlen, vnorm, vflat, clamp, makeRng } = __M;
+
+const TER = {
+  cell: 0.5, ext: 44, navCell: 1,
+  walk: 0.75, climb: 1.3, beastClimb: 0.55, beastDown: 0.8, dropFall: 0.55,
+  upSlow: 1.1, downFast: 0.3, minSpeed: 0.35, scrambleV: 0.3,
+  slopeFoot: 0.3, footMin: 0.62, downhillHit: 1.0, uphillHit: 0.45, highReach: 0.3, highStab: 0.45, highJ: 0.15, lowJ: 0.35,
+  look: 1.4, fan: [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8], bendD: 2.6,
+  pathEvery: 0.8, pathMax: 6000, slideK: 0.35,
+};
+if (typeof process !== 'undefined' && process.env && process.env.TER) Object.assign(TER, JSON.parse(process.env.TER));
+
+// ground kinds (index = the value in the kind grid)
+const GROUNDS = [
+  { key: 'firm', name: 'firm ground', speed: 1, foot: 1, cost: 0 },
+  { key: 'mud', name: 'mud', speed: 0.6, foot: 0.82, stepT: 1.3, suck: 0.006, cost: 1.4, color: '#3a2a1b' },
+  { key: 'rubble', name: 'rubble', speed: 0.72, foot: 0.88, trip: 0.03, cost: 1.0, color: '#625a52' },
+  { key: 'scree', name: 'scree', speed: 0.82, foot: 0.78, slide: 1, trip: 0.015, cost: 0.9, color: '#8a8478' },
+];
+const LANDS = { flat: 'flat ground', hills: 'rolling hills', hill: 'a hill in the middle', hillside: 'a hillside (one side above)', ditch: 'a ditch with crossings', ledge: 'a raised terrace with ramps', rough: 'mud, rubble and scree', rugged: 'rugged (all of it)' };
+
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function hash(i, j, s) { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function noise(x, z, s) {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), w = fz * fz * (3 - 2 * fz);
+  const a = hash(i, j, s), b = hash(i + 1, j, s), c = hash(i, j + 1, s), d = hash(i + 1, j + 1, s);
+  return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
+}
+const fbm = (x, z, s, o = 3) => { let t = 0, a = 1, n = 0; for (let k = 0; k < o; k++) { t += a * noise(x, z, s + k * 17); n += a; a *= 0.5; x *= 2.03; z *= 2.03; } return t / n; };
+
+class Terrain {
+  // kind: a LANDS key; o: { sides, gap, width, radius } as the arena lays its lines (two sides face along z)
+  constructor(kind, seed, o = {}) {
+    this.kind = kind; this.relief = kind !== 'rough'; this.seed = seed;
+    const c = TER.cell, E = TER.ext, N = Math.round(2 * E / c) + 1;
+    this.N = N; this.c = c; this.E = E;
+    this.H = new Float32Array(N * N); this.G = new Uint8Array(N * N);
+    const rng = makeRng(seed * 7919 + 13), S = (seed * 131 + 7) | 0;
+    const K = o.sides ?? 2, gap = o.gap ?? 4.5, wide = Math.max(6, (o.width ?? 10) / 2), R = o.radius ?? 0;
+    const hf = HEIGHTS[kind] ? HEIGHTS[kind](rng, S, { K, gap, wide, R }) : () => 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.H[j * N + i] = hf(-E + i * c, -E + j * c);
+    // ground kinds: by noise, by slope (scree on steep ground) and by hollows (mud), per land
+    const gf = GROUND_FN[kind] ? GROUND_FN[kind](rng, S, { K, gap, wide, R }) : null;
+    if (gf) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = -E + i * c, z = -E + j * c, g = this.gradAt(i, j); this.G[j * N + i] = gf(x, z, this.H[j * N + i], Math.hypot(g.x, g.z)); }
+    this.lo = Math.min(...this.H); this.hi = Math.max(...this.H);
+    this.nav = {};
+  }
+  gradAt(i, j) {
+    const N = this.N, H = this.H, c = this.c, i0 = Math.max(0, i - 1), i1 = Math.min(N - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(N - 1, j + 1);
+    return { x: (H[j * N + i1] - H[j * N + i0]) / ((i1 - i0) * c), z: (H[j1 * N + i] - H[j0 * N + i]) / ((j1 - j0) * c) };
+  }
+  // height at (x, z): bilinear in the cell
+  h(x, z) {
+    const N = this.N, c = this.c;
+    let fx = (x + this.E) / c, fz = (z + this.E) / c;
+    fx = fx < 0 ? 0 : fx > N - 1.001 ? N - 1.001 : fx; fz = fz < 0 ? 0 : fz > N - 1.001 ? N - 1.001 : fz;
+    const i = fx | 0, j = fz | 0, u = fx - i, w = fz - j, H = this.H, k = j * N + i;
+    return (H[k] * (1 - u) + H[k + 1] * u) * (1 - w) + (H[k + N] * (1 - u) + H[k + N + 1] * u) * w;
+  }
+  // the slope (dh/dx, dh/dz) at (x, z), over d m either side
+  grad(x, z, d = 0.25) { return { x: (this.h(x + d, z) - this.h(x - d, z)) / (2 * d), z: (this.h(x, z + d) - this.h(x, z - d)) / (2 * d) }; }
+  normal(x, z) { const g = this.grad(x, z, 0.2); return vnorm(v3(-g.x, 1, -g.z)); }
+  // ground kind at (x, z)
+  ground(x, z) {
+    const N = this.N, i = clamp(Math.round((x + this.E) / this.c), 0, N - 1), j = clamp(Math.round((z + this.E) / this.c), 0, N - 1);
+    return GROUNDS[this.G[j * N + i]];
+  }
+  // grade along a horizontal unit direction d from p, over L m (rise / run; + is uphill)
+  gradeAlong(p, d, L = 0.35) { return (this.h(p.x + d.x * L, p.z + d.z * L) - this.h(p.x, p.z)) / L; }
+  // the steepest climb and drop met walking from a to b (sampled every 0.25 m), and the deepest step down
+  profile(a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(L / 0.25));
+    let up = 0, down = 0, h0 = this.h(a.x, a.z), prev = h0, drop = 0, run = h0;
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, hk = this.h(a.x + dx * t, a.z + dz * t), g = (hk - prev) / (L / n);
+      if (g > up) up = g; if (-g > down) down = -g;
+      // a drop: how far the ground falls over a run of steep (ledge) cells
+      if (-g > TER.climb) { drop = Math.max(drop, run - hk); } else run = hk;
+      prev = hk;
+    }
+    return { up, down, drop, rise: prev - h0, L };
+  }
+  // can a walker of this kind ('man' or 'beast') go straight from a to b?
+  passable(a, b, who = 'man') {
+    const p = this.profile(a, b);
+    if (who === 'beast') return p.up <= TER.beastClimb && p.down <= TER.beastDown; // (a beast won't go down what it can't climb back)
+    return p.up <= TER.climb && !(p.drop > TER.dropFall);
+  }
+  // first t in (0, 1) where the segment a -> b goes under the ground (sight lines over crests), or null
+  ray(a, b, step = 0.5) {
+    if (!this.relief) return null;
+    const L = vlen(vflat(vsub(b, a))), n = Math.max(2, Math.ceil(L / step));
+    for (let k = 1; k < n; k++) { const t = k / n, p = vadd(a, vscale(vsub(b, a), t)); if (p.y < this.h(p.x, p.z) - 0.02) return t; }
+    return null;
+  }
+  // ---------------------------------------------------------------- pathing: A* on a coarse grid
+  // edges between neighbouring nav nodes: blocked (too steep up, or off a ledge) or a cost (length x slope and ground)
+  navFor(who) {
+    if (this.nav[who]) return this.nav[who];
+    const c = TER.navCell, E = this.E, M = Math.round(2 * E / c) + 1, D = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const cost = new Float32Array(M * M * 8);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const a = v3(-E + i * c, 0, -E + j * c);
+      for (let d = 0; d < 8; d++) {
+        const ii = i + D[d][0], jj = j + D[d][1], k = (j * M + i) * 8 + d;
+        if (ii < 0 || jj < 0 || ii >= M || jj >= M) { cost[k] = Infinity; continue; }
+        const b = v3(-E + ii * c, 0, -E + jj * c);
+        cost[k] = this.edgeCost(a, b, who);
+      }
+    }
+    return (this.nav[who] = { M, c, D, cost });
+  }
+  edgeCost(a, b, who) {
+    const p = this.profile(a, b);
+    if (who === 'beast' ? p.up > TER.beastClimb || p.down > TER.beastDown : p.up > TER.climb || p.drop > TER.dropFall) return Infinity;
+    const g = this.ground((a.x + b.x) / 2, (a.z + b.z) / 2);
+    let k = 1 + 1.5 * Math.max(0, p.rise / p.L) + 0.4 * Math.max(0, -p.rise / p.L) + g.cost;
+    if (p.up > TER.walk) k += 4; // a scramble up a bank
+    if (p.down > TER.climb) k += 3; // down a steep bank
+    return p.L * k;
+  }
+  // a path from a to b for a walker: an array of points (the first after a), or null when there is none
+  path(a, b, who = 'man') {
+    const nv = this.navFor(who), { M, c, D, cost } = nv, E = this.E;
+    const idx = (p) => clamp(Math.round((p.z + E) / c), 0, M - 1) * M + clamp(Math.round((p.x + E) / c), 0, M - 1);
+    const s = idx(a), t = idx(b);
+    if (s === t) return [b];
+    const g = new Float32Array(M * M).fill(Infinity), from = new Int32Array(M * M).fill(-1), shut = new Uint8Array(M * M);
+    const tx = t % M, tz = (t / M) | 0, hh = (k) => Math.hypot((k % M) - tx, ((k / M) | 0) - tz) * c;
+    // binary heap of [f, node]
+    const heap = []; const push = (f, k) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    g[s] = 0; push(hh(s), s);
+    let n = 0, found = false;
+    while (heap.length && n++ < TER.pathMax) {
+      const [, k] = pop(); if (shut[k]) continue; shut[k] = 1;
+      if (k === t) { found = true; break; }
+      const i = k % M, j = (k / M) | 0;
+      for (let d = 0; d < 8; d++) {
+        const e = cost[k * 8 + d]; if (e === Infinity) continue;
+        const kk = (j + D[d][1]) * M + i + D[d][0]; if (shut[kk]) continue;
+        const ng = g[k] + e; if (ng < g[kk]) { g[kk] = ng; from[kk] = k; push(ng + hh(kk), kk); }
+      }
+    }
+    if (!found) return null;
+    const pts = []; for (let k = t; k !== s && k >= 0; k = from[k]) pts.push(v3(-E + (k % M) * c, 0, -E + ((k / M) | 0) * c));
+    pts.reverse(); pts[pts.length - 1] = v3(b.x, 0, b.z);
+    return pts;
+  }
+}
+
+// ---------------------------------------------------------------- the lands
+// Two sides stand along x facing each other across z (side 0 at -z); 3-4 sides on a ring of radius R round (0, 0).
+const HEIGHTS = {
+  hills: (rng, S) => (x, z) => 2.4 * (fbm(x / 9 + 3.1, z / 9 - 1.7, S, 3) - 0.5) + 0.5 * (noise(x / 3.2, z / 3.2, S + 5) - 0.5),
+  hill: (rng, S) => { const h = rng.range(2.0, 2.4), r = rng.range(3.6, 4.2); return (x, z) => h * Math.exp(-(x * x + z * z) / (2 * r * r)) + 0.25 * (noise(x / 3, z / 3, S) - 0.5); },
+  // side 1 (+z) stands up the slope: 2.6 m higher over ~8 m (about 25 degrees in the middle)
+  hillside: (rng, S, o) => (x, z) => { if (o.K > 2) return HEIGHTS.hill(rng, S, o)(x, z); const zz = z + 0.6 * (noise(x / 6, 0.5, S) - 0.5); return 2.6 * smooth(-3.5, 4.5, zz) + 0.2 * (noise(x / 3, z / 3, S + 1) - 0.5); },
+  // a ditch across no man's land: 1.2 m deep, banks of about 48 degrees, crossings filled in
+  ditch: (rng, S, o) => {
+    const xs = [];
+    // (one crossing off to a side on a narrow field, so the ditch lies right between the lines; more on a wide one)
+    const n = o.K > 2 ? o.K : Math.max(1, Math.round(o.wide / 7));
+    for (let k = 0; k < n; k++) xs.push(o.K > 2 ? (2 * Math.PI * (k + 0.5)) / o.K : n === 1 ? (rng() < 0.5 ? -1 : 1) * o.wide * rng.range(0.5, 0.75) : -o.wide + (2 * o.wide) * (k + 0.5) / n + rng.range(-1, 1));
+    return (x, z) => {
+      let d, cross;
+      if (o.K > 2) { const r = Math.hypot(x, z), a = Math.atan2(-x, -z); d = Math.abs(r - Math.max(2.6, o.R * 0.55)); cross = Math.min(...xs.map((b) => { let q = Math.abs(a - b) % (2 * Math.PI); if (q > Math.PI) q = 2 * Math.PI - q; return q * r; })); }
+      else { d = Math.abs(z - 0.5 * (noise(x / 7, 0.3, S) - 0.5)); cross = Math.min(...xs.map((b) => Math.abs(x - b))); }
+      // (banks nearly straight: a smoothstep's middle would be half again as steep as its average, a ledge)
+      const bank = 0.75 * clamp((d - 0.6) / 1.25, 0, 1) + 0.25 * smooth(0.6, 1.85, d);
+      const depth = 1.2 * (1 - bank) * smooth(1.2, 2.2, cross);
+      return -depth + 0.12 * (noise(x / 2.5, z / 2.5, S + 2) - 0.5);
+    };
+  },
+  // a terrace 1.1 m up with a near-vertical face, reached by ramps (side 1 / the middle stands on it)
+  ledge: (rng, S, o) => {
+    const n = o.K > 2 ? o.K : 2, ramps = [];
+    for (let k = 0; k < n; k++) ramps.push(o.K > 2 ? (2 * Math.PI * k) / o.K : (k ? 1 : -1) * o.wide * rng.range(0.45, 0.7));
+    return (x, z) => {
+      let up, rampU = 0;
+      if (o.K > 2) {
+        const r = Math.hypot(x, z), a = Math.atan2(-x, -z), Rm = Math.max(2.4, o.R * 0.42);
+        up = r < Rm ? 1 : 0;
+        for (const b of ramps) { let q = Math.abs(a - b) % (2 * Math.PI); if (q > Math.PI) q = 2 * Math.PI - q; if (q * r < 1.5) rampU = Math.max(rampU, 1 - smooth(Rm, Rm + 4, r)); }
+      } else {
+        const zz = z - 0.9 - 0.4 * (noise(x / 5, 0.7, S) - 0.5);
+        up = zz > 0 ? 1 : 0; // (a sheer face: one cell of the height map)
+        for (const b of ramps) if (Math.abs(x - b) < 1.5) rampU = Math.max(rampU, smooth(-4.2, 0, zz));
+      }
+      return 1.25 * Math.max(up, rampU) + 0.08 * (noise(x / 2.5, z / 2.5, S + 3) - 0.5);
+    };
+  },
+  rough: (rng, S) => (x, z) => 0.1 * (noise(x / 2.2, z / 2.2, S) - 0.5),
+  rugged: (rng, S, o) => { const hl = HEIGHTS.hills(rng, S), dt = HEIGHTS.ditch(rng, S + 9, { ...o, wide: Math.min(o.wide, 7) }); return (x, z) => 0.7 * hl(x, z) + (o.K > 2 || Math.abs(x) < 7 ? dt(x, z) : 0); },
+};
+const GROUND_FN = {
+  hills: (rng, S) => (x, z, h, g) => (g > 0.42 ? 3 : h < -0.55 && noise(x / 3, z / 3, S + 8) > 0.45 ? 1 : 0),
+  hill: (rng, S) => (x, z, h, g) => (g > 0.38 && noise(x / 2.5, z / 2.5, S + 8) > 0.4 ? 3 : 0),
+  hillside: (rng, S) => (x, z, h, g) => (g > 0.4 && noise(x / 2.5, z / 2.5, S + 8) > 0.42 ? 3 : 0),
+  ditch: (rng, S) => (x, z, h, g) => (h < -0.95 && g < 0.5 ? 1 : 0),
+  ledge: (rng, S) => (x, z, h, g) => (g > 1.6 && noise(x / 1.5, z / 1.5, S + 4) > 0.45 ? 2 : 0), // (fallen stones at the foot)
+  rough: (rng, S) => (x, z) => (noise(x / 3.4, z / 3.4, S + 11) > 0.75 ? 1 : noise(x / 2.8, z / 2.8, S + 23) > 0.78 ? 2 : noise(x / 3, z / 3, S + 37) > 0.8 ? 3 : 0),
+  rugged: (rng, S) => (x, z, h, g) => (h < -0.95 && g < 0.5 ? 1 : g > 0.45 ? 3 : noise(x / 3.4, z / 3.4, S + 11) > 0.8 ? 1 : noise(x / 2.8, z / 2.8, S + 23) > 0.79 ? 2 : 0),
+};
+
+// helpers for code that may run with or without terrain
+const groundH = (world, x, z) => (world && world.terrain ? world.terrain.h(x, z) : 0);
+
+// ---------------------------------------------------------------- the AI's feet on rough land
+// Whatever the brain decided (want, m/s horizontal), go where the ground allows: toward a man across a ditch or below
+// a ledge, follow an A* path (refreshed every TER.pathEvery s); otherwise keep off edges and banks it can't take,
+// and, when not yet in the fight, bend round mud, rubble and steep ground. who: 'man' or 'beast'.
+const rotY = (d, a) => { const c = Math.cos(a), s = Math.sin(a); return v3(d.x * c + d.z * s, 0, -d.x * s + d.z * c); };
+function terrainSteer(f, want, mem, who = 'man', opp = f.opponent) {
+  const T = f.world.terrain, sp = Math.hypot(want.x, want.z); if (!T || sp < 0.05) return want;
+  const p = vflat(f.puppet.root.p), dir = v3(want.x / sp, 0, want.z / sp), now = f.world.time;
+  let D = 99;
+  if (opp && !opp.out) {
+    const op = vflat(opp.body.parts.pelvis.pos), to = vsub(op, p); D = vlen(to);
+    if (D > 2.2 && (to.x * dir.x + to.z * dir.z) / D > 0.3) {
+      if (mem.o !== opp || now - (mem.t ?? -9) > TER.pathEvery || vlen(vsub(mem.op, op)) > 1.5) {
+        mem.t = now; mem.o = opp; mem.op = op; mem.ok = T.passable(p, op, who);
+        mem.path = mem.ok ? null : T.path(p, op, who); if (!mem.ok) mem.paths = (mem.paths ?? 0) + 1;
+      }
+      if (!mem.ok && mem.path && mem.path.length) {
+        const P = mem.path;
+        while (P.length > 1 && vlen(vsub(P[0], p)) < 1.1) P.shift();
+        let tgt = P[0];
+        for (let k = 1; k < Math.min(5, P.length); k++) { if (T.passable(p, P[k], who)) tgt = P[k]; else break; }
+        const d = vsub(tgt, p), L = vlen(d);
+        if (L > 0.05) return vscale(d, sp / L);
+      }
+    }
+  }
+  // the fan: the wanted way first, then wider and wider; blocked ways are skipped; cost (bad ground, uphill) only
+  // matters away from the fight
+  const bend = D > TER.bendD;
+  let best = null, bc = Infinity;
+  for (const a of TER.fan) {
+    const d = rotY(dir, a), q = v3(p.x + d.x * TER.look, 0, p.z + d.z * TER.look);
+    if (!T.passable(p, q, who)) continue;
+    if (!bend) { best = a; break; }
+    const m = v3((p.x + q.x) / 2, 0, (p.z + q.z) / 2), up = Math.max(0, T.gradeAlong(p, d, TER.look));
+    const c = Math.abs(a) * 1.1 + 0.45 * (T.ground(m.x, m.z).cost + T.ground(q.x, q.z).cost) + 1.5 * up + (up > TER.walk ? 3 : 0);
+    if (c < bc) { bc = c; best = a; }
+  }
+  if (best == null) return v3();
+  return best === 0 ? want : vscale(rotY(dir, best), sp);
+}
+
+__M.TER = TER; __M.GROUNDS = GROUNDS; __M.LANDS = LANDS; __M.Terrain = Terrain; __M.groundH = groundH; __M.terrainSteer = terrainSteer;
+}
+
 // ===== physics.js =====
 {
 // Ragdoll Arena physics engine — written from scratch, no libraries.
@@ -518,6 +788,7 @@ class World {
     this.impactListeners = [];
     this.stats = { maxPen: 0, maxSpeed: 0 };
     this.obstacles = []; // v0.11
+    this.terrain = null; // v0.15 (src/v6/terrain.js): null is the flat y = 0 ground
   }
   addBody(b) { this.bodies.push(b); return b; }
   addJoint(j) { this.joints.push(j); return j; }
@@ -598,7 +869,13 @@ class World {
       else { c.ln = 0; c.lt1 = 0; c.lt2 = 0; }
       out.push(c);
     };
-    // ground
+    // ground (v0.15 a height map when the world has terrain: the contact's normal is the ground's)
+    const T = this.terrain;
+    const gc = (b, e, r, margin, key) => {
+      const g = T.h(e.x, e.z); if (e.y - r - g > margin + 0.05) return;
+      const n = T.normal(e.x, e.z), sep = (e.y - g) * n.y - r;
+      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(n, r)), n, sep, key));
+    };
     for (const b of bodies) {
       if (b.invMass === 0 || b.noGround) continue; // (kinematic bodies too: animation keeps them on the ground)
       const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
@@ -607,10 +884,12 @@ class World {
         for (let i = 0; i < 8; i++) {
           const lc = v3(i & 1 ? he.x : -he.x, i & 2 ? he.y : -he.y, i & 4 ? he.z : -he.z);
           const p = b.worldPoint(lc);
+          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const n = T.normal(p.x, p.z), sep = (p.y - g) * n.y; if (sep < margin) add(this.makeContact(b, GROUND, p, n, sep, `${b.id}_g_${i}`)); } continue; }
           if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
         }
       } else if (b.shape.type === 'multi') {
         b.segments().forEach(([p, q, r], k) => [p, q].forEach((e, i) => {
+          if (T) return gc(b, e, r, margin, `${b.id}_g_${k}_${i}`);
           const sep = e.y - r;
           if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${k}_${i}`));
         }));
@@ -618,6 +897,7 @@ class World {
         const [p, q, r] = b.segment();
         const ends = b.shape.hl > 0 ? [p, q] : [p];
         ends.forEach((e, i) => {
+          if (T) return gc(b, e, r, margin, `${b.id}_g_${i}`);
           const sep = e.y - r;
           if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
         });
@@ -4769,6 +5049,8 @@ class Camera {
   }
 }
 
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+let lit_k = 1;
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
@@ -4802,10 +5084,11 @@ class Renderer {
     const g = ctx.createLinearGradient(0, ry, 0, ry + h);
     g.addColorStop(0, '#1d1b22'); g.addColorStop(1, '#2c2620');
     ctx.fillStyle = g; ctx.fillRect(rx, ry, w, h);
-    // ground grid
+    // ground grid (v0.15 terrain: the land itself, below)
+    const T = arena.world.terrain;
     ctx.strokeStyle = 'rgba(200,180,150,0.12)'; ctx.lineWidth = 1;
     const c = cam.target;
-    for (let i = -8; i <= 8; i++) {
+    for (let i = -8; i <= 8 && !T; i++) {
       for (const [a, b] of [[v3(Math.round(c.x) + i, 0, c.z - 8), v3(Math.round(c.x) + i, 0, c.z + 8)], [v3(c.x - 8, 0, Math.round(c.z) + i), v3(c.x + 8, 0, Math.round(c.z) + i)]]) {
         // clip segment to the camera's near plane by subdividing
         const N = 16; let prev = null;
@@ -4818,7 +5101,7 @@ class Renderer {
         ctx.stroke();
       }
     }
-    if (this.underlay && !rect) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
+    if (this.underlay && !rect && !T) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
@@ -4839,14 +5122,28 @@ class Renderer {
     if (arena.bolts) for (const [p, q, ar] of arena.bolts.drawList()) { const seg = [p, q, ar ? 0.005 : 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: ar ? '#e0d2a8' : '#d8ccaa' }); }
     // v0.11 obstacles: boxes drawn face by face (only the faces turned to the camera), sorted with everything else
     for (const o of arena.world.obstacles || []) items.push({ b: { pos: o.pos, userData: {}, segment: () => [o.pos, o.pos, 0] }, obstacle: o });
+    // v0.15 terrain: the land as lit quads sorted with everything else, so a hill hides what is behind it. A quad
+    // counts as far as its farthest corner (+ a margin): what stands on it is drawn after it. Shadows and blood go
+    // on the ground as items just in front of the quad they lie on.
+    if (T) {
+      const near = [];
+      this.terrainItems(T, cam, proj, eye, fwd, near);
+      for (const q of near) items.push(q);
+      for (const it of items.slice()) {
+        if (it.obstacle || it.quad) continue;
+        const [p, q, r] = it.b.segment();
+        for (let k = 0; k <= 2; k += it.f ? 1 : 2) { const pt = vadd(p, vscale(vsub(q, p), k / 2)), g = T.h(pt.x, pt.z); items.push({ shadow: true, at: v3(pt.x, g, pt.z), r: r * (1 + Math.max(0, pt.y - g) * 0.15), b: { pos: v3(pt.x, g + 0.25, pt.z) } }); }
+      }
+      if (this.decalList && !rect) for (const d of this.decalList()) items.push({ decal: d, b: { pos: v3(d.x, (d.y ?? 0) + 0.25, d.z) } });
+    }
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    for (const o of arena.world.obstacles || []) {
+    for (const o of T ? [] : arena.world.obstacles || []) {
       const h = o.he, pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => proj(o.world(v3(x * h.x + 0.12, -h.y + 0.005, z * h.z + 0.08))));
       if (pts.every(Boolean)) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
     }
     for (const it of items) {
-      if (it.obstacle) continue;
+      if (it.obstacle || T) continue;
       const [p, q, r] = it.b.segment();
       for (let k = 0; k <= 2; k++) {
         const pt = vadd(p, vscale(vsub(q, p), k / 2));
@@ -4858,10 +5155,13 @@ class Renderer {
     }
     this.picks = rect ? null : [];
     // sort by depth of centre (far first)
-    for (const it of items) { const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
+    for (const it of items) { if (it.quad) continue; const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
     items.sort((a, b) => b.depth - a.depth);
     const light = vnorm(v3(0.4, 1, 0.3));
     for (const it of items) {
+      if (it.quad) { const P = it.pts; ctx.beginPath(); ctx.moveTo(P[0].x, P[0].y); ctx.lineTo(P[1].x, P[1].y); ctx.lineTo(P[2].x, P[2].y); ctx.lineTo(P[3].x, P[3].y); ctx.closePath(); ctx.fillStyle = it.fill; ctx.fill(); ctx.strokeStyle = it.edge; ctx.lineWidth = 1; ctx.stroke(); continue; }
+      if (it.shadow) { const sp = proj(it.at); if (sp) { const rr = it.r * sp.s; ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.fill(); } continue; }
+      if (it.decal) { const d = it.decal, sp = proj(v3(d.x, d.y ?? 0, d.z)); if (sp) { const rr = d.r * sp.s; ctx.fillStyle = 'rgba(80,8,12,0.45)'; ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, 7); ctx.fill(); } continue; }
       if (it.obstacle) { this.drawBox(it.obstacle, proj, eye, light); continue; }
       // v0.9a a shield: its outline as a filled board with a rim (and a boss), lit by how its face meets the light
       if (it.b.userData.outline) {
@@ -4984,6 +5284,39 @@ class Renderer {
     ctx.restore();
   }
   // v0.11 an obstacle box: each face turned to the camera, lit by how it meets the light; wood shows planks, stone courses
+  // v0.15 the terrain round the camera's target: quads of the height map (coarser when zoomed out), each lit by its
+  // slope, coloured by its ground kind (and a little by its height), stony grounds speckled
+  terrainItems(T, cam, proj, eye, fwd, out) {
+    const Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), cs = Math.max(0.5, Math.ceil(2 * Rr / 64 * 2) / 2), c = cam.target; // (at most ~64 x 64 quads)
+    const x0 = Math.floor((c.x - Rr) / cs) * cs, z0 = Math.floor((c.z - Rr) / cs) * cs, n = Math.ceil(2 * Rr / cs);
+    const L = vnorm(v3(0.4, 1, 0.3)), span = Math.max(0.5, T.hi - T.lo);
+    const row = []; // projected points of the previous row
+    const P = (x, z) => { const y = T.h(x, z), p = v3(x, y, z), s = proj(p); if (!s) return null; s.d = vdot(vsub(p, eye), fwd); s.y3 = y; return s; };
+    let prev = null;
+    for (let j = 0; j <= n; j++) {
+      const z = z0 + j * cs, cur = [];
+      for (let i = 0; i <= n; i++) cur.push(P(x0 + i * cs, z));
+      if (prev) for (let i = 0; i < n; i++) {
+        const a = prev[i], b = prev[i + 1], d = cur[i + 1], e = cur[i];
+        if (!a || !b || !d || !e) continue;
+        const x = x0 + (i + 0.5) * cs, zc = z - cs / 2;
+        const dx = (b.y3 + d.y3 - a.y3 - e.y3) / (2 * cs), dz = (e.y3 + d.y3 - a.y3 - b.y3) / (2 * cs);
+        const nn = vnorm(v3(-dx, 1, -dz)), lit = 0.5 + 0.6 * Math.max(0, vdot(nn, L));
+        const g = T.ground(x, zc), hk = ((a.y3 + d.y3) / 2 - T.lo) / span;
+        const steep = Math.hypot(dx, dz);
+        const soil = mix('#3f3a29', '#65634a', clamp01(hk));
+        // (the ground kind blended from the middle and the corners: patch edges soften, big zoomed-out quads don't flicker)
+        let base = g.color ? mix(soil, g.color, 0.4) : soil;
+        for (const [ox, oz] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { const gc = T.ground(x + ox * cs, zc + oz * cs); base = mix(base, gc.color ? mix(soil, gc.color, 0.75) : soil, 0.15); }
+        if (g.color) base = mix(base, g.color, 0.25);
+        const rock = steep > 0.8 ? clamp01((steep - 0.8) / 0.5) : 0;
+        if (rock) base = mix(base, '#6a6258', rock); // (banks and ledge faces: bare earth and rock)
+        if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.93 + 0.14 * (hsh - Math.floor(hsh)); } else lit_k = 1;
+        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)', b: null });
+      }
+      prev = cur;
+    }
+  }
   drawBox(o, proj, eye, light) {
     const ctx = this.ctx, h = o.he, base = o.def && o.def.color || '#777';
     const C = (x, y, z) => o.world(v3(x * h.x, y * h.y, z * h.z));
@@ -5033,10 +5366,12 @@ class Renderer {
     let c = v3(), n = 0;
     for (const f of alive) { c = vadd(c, f.body.parts.pelvis.pos); n++; }
     c = vscale(c, 1 / n); c.y = 0.9;
+    const T = arena.world.terrain, gy = (p) => (T ? T.h(p.x, p.z) : 0); // (v0.15 over the ground there)
+    c.y += gy(c);
     let spread = 0;
     for (const f of alive) spread = Math.max(spread, vlen(vsub(v3(f.body.parts.pelvis.pos.x, 0.9, f.body.parts.pelvis.pos.z), c)));
     // v0.10 zoom (view only: the simulation never reads the camera) and following one fighter
-    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9, p.z); spread = 1.5; }
+    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9 + gy(p), p.z); spread = 1.5; }
     const k = Math.min(1, dt * 2);
     this.cam.target = vadd(this.cam.target, vscale(vsub(c, this.cam.target), k));
     const wantDist = Math.max(4.5, spread * 2.4 + 3) * (this.zoom ?? 1);
@@ -5132,6 +5467,7 @@ class Rig {
       // legs: ankle from the foot plant, knee from IK
       const ft = pose.feet[s];
       Q['foot' + s] = qmul(qyaw(ft.yaw), qaxis(X, ft.pitch || 0));
+      if (ft.tilt) Q['foot' + s] = qmul(ft.tilt, Q['foot' + s]); // (v0.15 flat on the slope)
       const ankleRel = vscale(v3(0, JP['ankle' + s].y, 0), hs);
       const A = vadd(ft.p, qrot(Q['foot' + s], ankleRel));
       const H = this.anchor('pelvis', 'hip' + s);
@@ -5280,6 +5616,7 @@ const { MATERIALS } = __M;
 const { DRIVES } = __M;
 const { PART_NAMES } = __M;
 const { twoBone } = __M;
+const { terrainSteer } = __M;
 const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } = __M;
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
@@ -5581,7 +5918,7 @@ class Mount {
     // moving: the foot goes down ahead of its hip; turning: the feet away from the pelvis swing round
     p = vadd(p, vscale(vflat(pp.root.v), ahead));
     if (this.turn && ahead) { const rel = vsub(p, v3(fr.O.x, 0, fr.O.z)), a = this.turn * ahead; p = vadd(v3(fr.O.x, 0, fr.O.z), qrot(qyaw(a), rel)); }
-    return v3(p.x, 0, p.z);
+    return v3(p.x, pp.gh(p), p.z); // (v0.15 on the ground there)
   }
   // place everything on its standing pose at once (spawn)
   place() {
@@ -5620,9 +5957,9 @@ class Mount {
       sp.t += dt; const u = clamp(sp.t / sp.T, 0, 1);
       if (u < 0.7) sp.to = this.home(fr, g, Math.max(0, sp.T - sp.t) + G.lead * (speed > 0.05 ? 1 : 0));
       const p = vlerp(sp.from, sp.to, smooth(u));
-      p.y = Math.sin(Math.PI * u) * (G.stepH + 0.06 * vlen(vsub(sp.to, sp.from))) * hs;
+      p.y = sp.from.y + (sp.to.y - sp.from.y) * smooth(u) + Math.sin(Math.PI * u) * (G.stepH + 0.06 * vlen(vflat(vsub(sp.to, sp.from)))) * hs;
       g.foot = p; bob += Math.sin(Math.PI * u);
-      if (u >= 1) { g.foot = v3(sp.to.x, 0, sp.to.z); g.step = null; }
+      if (u >= 1) { g.foot = v3(sp.to.x, pp.gh(sp.to), sp.to.z); g.step = null; }
     }
     // the body rises a little with each step's push
     this.bob += ((live.length ? G.bob * hs * bob / Math.max(1, live.length / 2) : 0) - this.bob) * Math.min(1, dt * 10);
@@ -5869,7 +6206,8 @@ class Mount {
     for (const g of this.legs) if (!this.lost(g)) { keep(g.a); keep(g.b); }
     P.pelvis.setKinematic(true);
     p0.pelvis = { ...P.pelvis.pos }; q0.pelvis = { ...P.pelvis.q };
-    const pelvis = v3(pp.root.p.x, this.def.pelvisH * this.hs, pp.root.p.z);
+    pp.gy = pp.gh(pp.root.p);
+    const pelvis = v3(pp.root.p.x, this.def.pelvisH * this.hs + pp.gy, pp.root.p.z);
     pp.rigPelvis = pelvis;
     const fr = this.frame();
     for (const g of this.legs) { g.foot = this.home(fr, g); g.step = null; }
@@ -5926,7 +6264,9 @@ function makeCreature(f, key) {
 // Headings only change at the beast's turn rate, so it has a turning circle; it moves along its heading, never sideways.
 class BeastBrain {
   constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'seek'; this.t = 0; this.goreCool = 1; this.target = null; this.charges = 0; this.hits = 0; }
-  think(dt) {
+  // v0.15 terrain: seeking or recovering, a beast walks round what it can't cross (a charge commits: a bank ends it)
+  think(dt) { this.think0(dt); if (this.f.world.terrain && this.state !== 'charge') steerBeast(this.f, this.tmem ??= {}, this.target); }
+  think0(dt) {
     const f = this.f, pp = f.puppet, A = f.arena, C = f.creature.charge, hs = f.body.hs ?? 1;
     this.t += dt; this.goreCool -= dt;
     if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'seek'; return; }
@@ -5948,7 +6288,8 @@ class BeastBrain {
       pp.wantYaw = Math.atan2(dir.x, dir.z);
       // turning on the spot is slow and heavy: walk on a little while turning, faster once lined up
       pp.wantV = vscale(fwd, walk * (cos > 0.9 ? 0.8 : cos > 0.5 ? 0.45 : 0.25));
-      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos) {
+      const Tn = f.world.terrain, shy = Tn && f.world.time - (pp.bankT ?? -9) < 6 && !Tn.passable(me, tp, 'beast'); // (v0.15 once balked by a bank, not straight at it again)
+      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos && !shy) {
         const lead = clamp(D / (walk * f.creature.rush), 0, 1.5);
         this.aim = vadd(tp, vscale(vflat(tg.body.parts.pelvis.vel), lead * 0.6));
         this.state = 'charge'; this.t = 0; this.charges++;
@@ -5975,13 +6316,22 @@ class BeastBrain {
   }
 }
 
+// v0.15 steer a beast's heading round ground it can't take (terrain.js terrainSteer; it walks along its heading)
+function steerBeast(f, mem, tg) {
+  const pp = f.puppet, sp = vlen(pp.wantV); if (sp < 0.05 || f.down) return;
+  const want = v3(Math.sin(pp.wantYaw) * sp, 0, Math.cos(pp.wantYaw) * sp);
+  const sv = terrainSteer(f, want, mem, 'beast', tg), L = vlen(sv);
+  if (L < 0.05) { pp.wantV = v3(); return; }
+  const a = Math.atan2(sv.x, sv.z); if (Math.abs(wrapAngle(a - pp.wantYaw)) > 0.05) pp.wantYaw = a;
+}
 // v0.13 a pack hunter's mind (raptors). Circle: run round the prey at a ring out of his reach, toward his side or back
 // (each raptor takes its own side; packmates share a prey). Dart: when the wait is over, or he looks away, or he is
 // down, rush straight in and bite (Mount gore 'bite', aimed at his neck, arm or leg, or at whatever lies on the ground).
 // Out: run on past or away a few metres, then circle again. A raptor only ever moves along its heading (it turns fast).
 class PackBrain {
   constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'circle'; this.t = 0; this.biteCool = 0.5; this.target = null; this.side = rng() < 0.5 ? 1 : -1; this.wait = 1.5; this.darts = 0; this.bites = 0; }
-  think(dt) {
+  think(dt) { this.think0(dt); if (this.f.world.terrain) steerBeast(this.f, this.tmem ??= {}, this.target); }
+  think0(dt) {
     const f = this.f, pp = f.puppet, A = f.arena, H = f.creature.hunt, hs = f.body.hs ?? 1, rng = this.rng;
     this.t += dt; this.biteCool -= dt;
     if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'circle'; return; }
@@ -6175,11 +6525,18 @@ if (typeof process !== 'undefined' && process.env && process.env.OB) Object.assi
 
 function addObstacle(arena, kind, x, z, yaw = 0) {
   const T = OBST[kind], he = v3(...T.he);
-  const o = new Obstacle({ pos: v3(x, he.y, z), yaw, he, kind, mat: T.mat, def: T, hp: T.mat === 'wood' ? 1 : null });
+  const o = new Obstacle({ pos: v3(x, he.y + baseH(arena.world, x, z, he, yaw), z), yaw, he, kind, mat: T.mat, def: T, hp: T.mat === 'wood' ? 1 : null });
   arena.world.obstacles.push(o);
   return o;
 }
 
+// v0.15 on terrain a box sits on the lowest ground under its footprint (sunk into the rest)
+function baseH(world, x, z, he, yaw) {
+  const T = world.terrain; if (!T) return 0;
+  const c = Math.cos(yaw), s = Math.sin(yaw); let lo = T.h(x, z);
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) { const lx = a * he.x, lz = b * he.z; lo = Math.min(lo, T.h(x + lx * c + lz * s, z - lx * s + lz * c)); }
+  return lo;
+}
 // battlefield layouts. Placed in the gap between the lines (two sides face each other along z) or round the middle
 // (3-4 sides): rows of cover in no man's land, so each side has to come round or over them
 const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', carried: 'carried mantlets', rocks: 'rocks and crates' };
@@ -6229,13 +6586,15 @@ function pushOut(p, r, obstacles, f = null) {
 
 // is the sight line between two points clear of sight-blocking boxes?
 function seeLine(arena, a, b) {
+  const T = arena.world.terrain; if (T && T.relief && T.ray(a, b) != null) return false; // (v0.15 a hill crest between)
   const obs = arena.world.obstacles; if (!obs.length) return true;
   for (const o of obs) { if (!o.def.sight) continue; const t = o.ray(a, b); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
 }
 function canSee(arena, f, o) {
-  if (!arena.world.obstacles.length) return true;
-  const a = vadd(vflat(f.body.parts.pelvis.pos), v3(0, OB.sightH * f.body.hs, 0)), b = o.body.parts.chest.pos;
+  const T = arena.world.terrain;
+  if (!arena.world.obstacles.length && !(T && T.relief)) return true;
+  const a = vadd(vflat(f.body.parts.pelvis.pos), v3(0, OB.sightH * f.body.hs + f.puppet.gy, 0)), b = T && T.relief ? o.body.parts.head.pos : o.body.parts.chest.pos;
   return seeLine(arena, a, b);
 }
 // can an arrow be lobbed from a to b at elevation th? (two straight legs through the arc's top; tall boxes only)
@@ -6247,6 +6606,7 @@ function lobClear(arena, a, b, th) {
 }
 // a flat shot (crossbow, close bow shot): is the line clear of every box? (cover of any height stops a bolt)
 function shotClear(arena, a, b, ignore = null) {
+  const T = arena.world.terrain; if (T && T.relief && T.ray(a, b, 0.4) != null) return false; // (v0.15 the ground in the way)
   const obs = arena.world.obstacles; if (!obs.length) return true;
   for (const o of obs) { if (o === ignore) continue; const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
@@ -6303,7 +6663,7 @@ class MantletCrew {
     o.crewGroups = new Set([...bearers, ...followers].flatMap((f) => [f.body.parts.pelvis.group, ...(f.weapon ? f.weapon.bodies.map((b) => b.group) : []), ...(f.shield ? [f.shield.body.group] : [])]));
     for (const f of bearers) { f.crew = this; f.puppet.carryGuard = CARRY_GUARD; }
     for (const f of followers) f.crew = this;
-    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift, o.pos.z), o.yaw);
+    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift + baseH(arena.world, o.pos.x, o.pos.z, o.he, o.yaw), o.pos.z), o.yaw);
   }
   // a crew member's spot (ground point) behind the board
   slot(f) {
@@ -6345,13 +6705,13 @@ class MantletCrew {
     const nf = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const p = vadd(o.pos, vscale(nf, this.v * dt));
     o.vel = vscale(nf, this.v); o.angVel = v3(0, clamp(dy, -CARRY.turn, CARRY.turn), 0);
-    o.setPose(v3(p.x, o.he.y + CARRY.lift, p.z), this.yaw);
+    o.setPose(v3(p.x, o.he.y + CARRY.lift + baseH(this.A.world, p.x, p.z, o.he, this.yaw), p.z), this.yaw);
   }
   // the board goes down where it is (left standing as cover); the crew are free
   setDown(why, foe) {
     const o = this.o; this.state = 'set';
     o.carried = null; o.crewGroups = null; o.vel = v3(); o.angVel = v3();
-    o.setPose(v3(o.pos.x, o.he.y, o.pos.z), this.yaw);
+    o.setPose(v3(o.pos.x, o.he.y + baseH(this.A.world, o.pos.x, o.pos.z, o.he, this.yaw), o.pos.z), this.yaw);
     for (const f of [...this.bearers, ...this.followers]) { f.crew = null; f.puppet.carryGuard = null; if (f.brain) f.brain.t = 0; }
     const who = this.bearers[0];
     if (why === 'reached' || why === 'dropped') this.A.emit({ type: 'mantlet', who: who.name, text: why === 'reached' ? `${who.name}'s crew throw down their mantlet before ${foe.name} and charge!` : `${who.name}'s crew drop their mantlet: too few are left to carry it.`, cls: 'warn' });
@@ -6397,7 +6757,7 @@ function makeCrew(arena, team, n = 99) {
   return crew;
 }
 
-__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround; __M.CARRY = CARRY; __M.CARRY_GUARD = CARRY_GUARD; __M.MantletCrew = MantletCrew; __M.makeCrew = makeCrew;
+__M.OBST = OBST; __M.OB = OB; __M.addObstacle = addObstacle; __M.baseH = baseH; __M.TERRAIN = TERRAIN; __M.layTerrain = layTerrain; __M.pushOut = pushOut; __M.seeLine = seeLine; __M.canSee = canSee; __M.lobClear = lobClear; __M.shotClear = shotClear; __M.steerAround = steerAround; __M.CARRY = CARRY; __M.CARRY_GUARD = CARRY_GUARD; __M.MantletCrew = MantletCrew; __M.makeCrew = makeCrew;
 }
 
 // ===== v6/moves.js =====
@@ -6835,12 +7195,15 @@ class Bolts {
       // v0.11 obstacles: a box in the way (nearest hit wins, like a body)
       for (const o of A.world.obstacles) { const t = o.ray(p0, p1); if (t != null && (!best || t < best.s)) best = { s: t, obstacle: o }; }
       // the ground
-      if (p1.y <= 0 && (!best || (p0.y > 0 && p0.y / (p0.y - p1.y) < best.s))) best = { s: p0.y > 0 ? p0.y / (p0.y - p1.y) : 0, ground: true };
+      // (v0.15 the height of the ground under each end: a hillside in the way stops a flat shot)
+      const T = A.world.terrain, g0 = T ? T.h(p0.x, p0.z) : 0, g1 = T ? T.h(p1.x, p1.z) : 0, a0 = p0.y - g0, a1 = p1.y - g1;
+      if (a1 <= 0 && (!best || (a0 > 0 && a0 / (a0 - a1) < best.s))) best = { s: a0 > 0 ? a0 / (a0 - a1) : 0, ground: true };
       if (!best) { b.p = p1; if (b.age < 6) keep.push(b); continue; }
       const at = vadd(p0, vscale(vsub(p1, p0), best.s));
-      if (best.ground) { this.stick(b, null, v3(at.x, 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
+      const gAt = T ? T.h(at.x, at.z) : 0;
+      if (best.ground) { this.stick(b, null, v3(at.x, gAt + 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
       if (best.obstacle) { this.onObstacle(b, best.obstacle, at); continue; }
-      if (!b.live) { this.stick(b, null, v3(at.x, 0.01, at.z)); continue; } // a spent bolt just drops
+      if (!b.live) { this.stick(b, null, v3(at.x, gAt + 0.01, at.z)); continue; } // a spent bolt just drops
       const { f: victim, body, shield } = best.what;
       if (shield) { this.onShield(b, victim, body, at); continue; }
       this.onBody(b, victim, body, at, best);
@@ -6935,6 +7298,7 @@ __M.XB = XB; __M.xbowNut = xbowNut; __M.Bolts = Bolts;
 const { MOVES, TARGETS, movesFor } = __M;
 const { XB } = __M;
 const { steerAround, canSee, shotClear, lobClear } = __M;
+const { terrainSteer, TER } = __M;
 const { ARMOR_SETS } = __M;
 const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } = __M;
 
@@ -7024,6 +7388,8 @@ class Brain6 {
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
     const f = this.f, pp = f.puppet;
     if (f.world.obstacles.length && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {}, f);
+    // v0.15 rugged terrain: round ditches, ledges and bad ground (terrain.js)
+    if (f.world.terrain && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = terrainSteer(f, pp.wantV, this.tpath ??= {}, f.creature ? 'beast' : 'man');
   }
   decide() {
     const f = this.f;
@@ -7224,7 +7590,7 @@ class Brain6 {
         const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
         const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
           - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0)
-          + (A.world.obstacles.length && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
+          + ((A.world.obstacles.length || (A.world.terrain && A.world.terrain.relief)) && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
         if (sc < bs) { bs = sc; best = x.o; }
       }
       if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
@@ -7289,7 +7655,9 @@ class Brain6 {
       pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
       return;
     }
-    const set = this.moveSet(), om = opp.puppet.move, mm = pp.move;
+    let set = this.moveSet(); const om = opp.puppet.move, mm = pp.move;
+    // v0.15 the higher man reaches a little further down at the lower one (and the lower one falls short)
+    if (f.world.terrain && set) { const dh = clamp((pp.gy ?? 0) - (opp.puppet.gy ?? 0), -1, 1); if (Math.abs(dh) > 0.12) { const k = TER.highReach * dh, s2 = {}; for (const [n, m] of Object.entries(set)) s2[n] = m && m.reach ? { ...m, reach: Math.max(0.4, m.reach + k) } : m; set = s2; } }
     // v0.9a a feint: once his shield has gone to meet the blow (or anyway, half the time), turn it onto the other line
     const fm = pp.move, fe = this.feint;
     if (fe && fm && fm.id === fe.id && fm.phase === 'windup' && fm.t >= fe.at) {
@@ -7497,6 +7865,7 @@ const { gripPoint, dropWeapon, takeGrip, gripPoint2, takeGrip2, dropGrip2, TWOHA
 const { SHIELDS, SH, dropShield, shieldQ } = __M;
 const { XB, xbowNut } = __M;
 const { pushOut, OB } = __M;
+const { TER, GROUNDS } = __M;
 const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qident, qslerp, qfromBasis, qfromRotVec, clamp, wrapAngle } = __M;
 const qslerpS = (a, b, t) => qslerp(a, b, t);
 
@@ -7620,7 +7989,9 @@ class Puppet {
       this.feet[s] = { p: v3(fp.pos.x, 0, fp.pos.z), yaw: Math.atan2(fz.x, fz.z), step: null, load: 0 };
       // the plant point is under the ankle, not the foot's centre
       this.feet[s].p = vsub(this.feet[s].p, qrot(qyaw(this.feet[s].yaw), vscale(v3(0, 0, 0.05), this.hs)));
+      this.feet[s].p.y = this.gh(this.feet[s].p);
     }
+    this.gy = this.gh(this.root.p); // v0.15 the ground under the pelvis (terrain.js; 0 on flat ground)
     this.wantV = v3(); this.wantYaw = this.root.yaw;
     this.move = null; this.lastQ = null;
     this.tone = { legs: 1, trunk: 1, armR: 1, armL: 1 };
@@ -7653,8 +8024,11 @@ class Puppet {
   }
   guard() { if (this.carryGuard) return this.carryGuard; return GUARDS[this.f.weapon && !this.f.weapon.dropped ? this.f.weapon.kind : 'none']; }
   R() { return qyaw(this.root.yaw); }
-  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
-  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  toW(p, R = this.R()) { const hs = this.hs; return vadd(v3(this.root.p.x, this.lift + this.gy, this.root.p.z), qrot(R, v3(p.x * hs, p.y * hs, p.z * hs))); }
+  toL(w, R = this.R()) { const hs = this.hs; const l = qrot(qconj(R), vsub(w, v3(this.root.p.x, this.lift + this.gy, this.root.p.z))); return v3(l.x / hs, l.y / hs, l.z / hs); }
+  // v0.15 terrain: ground height and kind at a point (flat: 0 and firm)
+  gh(p) { const T = this.f.world.terrain; return T ? T.h(p.x, p.z) : 0; }
+  gnd(p = this.root.p) { const T = this.f.world.terrain; return T ? T.ground(p.x, p.z) : GROUNDS[0]; }
   footOffset(s, st) {
     const lead = st.lead === s, sx = s === 'L' ? 1 : -1;
     const z = lead ? st.stagger * st.rearWeight : -st.stagger * (1 - st.rearWeight);
@@ -7722,11 +8096,26 @@ class Puppet {
     // v0.7c: a long base along the line holds a push better (why fencers stand long): planted span in H, 0.2 H -> x0.9, 0.4 H -> x1.05
     const span = sp ? 0 : vlen(vflat(vsub(this.feet.L.p, this.feet.R.p))) / (1.75 * this.hs);
     const base = P6.guard.on ? 1 + P6.guard.baseK * clamp(span - 0.35, -0.3, 0.15) : 1;
-    return this.massK * base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina);
+    return this.massK * base * (1 - (1 - S.stepFoot) * stepping) * mv * (0.35 + 0.65 * legs) * (0.7 + 0.3 * this.stamina) * this.groundFoot();
+  }
+  // v0.15 footing from the ground: its kind (mud, scree) and how steep it is
+  groundFoot() {
+    const T = this.f.world.terrain; if (!T) return 1;
+    const p = this.root.p, g = T.grad(p.x, p.z);
+    return Math.max(TER.footMin, T.ground(p.x, p.z).foot * (1 - TER.slopeFoot * Math.min(1, Math.hypot(g.x, g.z))));
   }
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
     if (!(amount > 0) || this.f.down) return;
+    // v0.15 a push downhill takes more of the balance, one uphill less
+    const T = this.f.world.terrain;
+    if (T && dir && (src === 'hit' || src === 'clash' || src === 'push')) {
+      const g = T.grad(this.root.p.x, this.root.p.z), gm = Math.hypot(g.x, g.z), dl = Math.hypot(dir.x, dir.z);
+      if (gm > 0.04 && dl > 1e-6) { const a = -(dir.x * g.x + dir.z * g.z) / (gm * dl), s = Math.min(1, gm); amount *= a > 0 ? 1 + TER.downhillHit * a * s : 1 - TER.uphillHit * -a * s; }
+      // the high ground: standing above the man I fight, his blows and binds move me less (and more if I'm below)
+      const o = this.f.opponent;
+      if (o && !o.down && o.puppet) { const dh = clamp(this.gy - (o.puppet.gy ?? 0), -1, 1); if (Math.abs(dh) > 0.1) amount *= 1 - TER.highStab * dh; }
+    }
     this.stab -= amount; if (amount > (P6.stab.quietDrain ?? 0)) this.stabT = 0; this.drains[src] = (this.drains[src] ?? 0) + amount;
     if (dir) this.lastPush = vnorm(vflat(dir));
     const S = P6.stab;
@@ -7761,7 +8150,7 @@ class Puppet {
     const fwd = qrot(R, Za), toO = vnorm(vflat(vsub(opp.body.parts.chest.pos, f.body.parts.chest.pos)));
     out = vnorm(vadd(vscale(out, 0.6), vscale(vadd(fwd, toO), 0.3)));
     let C = vadd(T, vscale(out, B.standoff));
-    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift, B.yMax * this.hs + this.lift), C.z);
+    C = v3(C.x, clamp(C.y, B.yMin * this.hs + this.lift + this.gy, B.yMax * this.hs + this.lift + this.gy), C.z);
     // the hand within reach of the shoulder
     let hand = vsub(C, vscale(out, SH.grip));
     const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = B.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
@@ -7818,7 +8207,7 @@ class Puppet {
     if (this.coverW > 0 && cv && !cv.from.out) {
       const to = vnorm(vsub(cv.from.body.parts.chest.pos, f.body.parts.chest.pos)), toF = vnorm(vflat(to)), fwd = qrot(R, Za);
       const out = vnorm(vadd(toF, vscale(fwd, 0.4)));
-      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift, C.z);
+      let C = vadd(f.body.parts.chest.pos, vscale(out, 0.3)); C = v3(C.x, clamp(1.36 * this.hs, S.block.yMin * this.hs, S.block.yMax * this.hs) + this.lift + this.gy, C.z);
       let hand = vsub(C, vscale(out, SH.grip));
       const sh = f.body.parts.upperArmL.pos, dv = vsub(hand, sh), L = vlen(dv), mx = S.block.reach * this.hs; if (L > mx) hand = vadd(sh, vscale(dv, mx / L));
       const u = smooth(this.coverW);
@@ -8124,7 +8513,7 @@ class Puppet {
     f.down = true; this.state = 'down'; dropGrip2(f); if (this.xbow && this.xbow.state === 'aim') this.xbow.state = 'loaded'; this.downT = 0; this.move = null; this.block = null; this.bash = null; this.stagger = 0; this.getUp = null;
     this.setAnim(false); this.pushV = v3();
     if (f.mount) f.mount.onFall();
-    f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, text: hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
+    f.events.push({ t: f.world.time, type: 'fall', who: f.name, why, how: why === 'ledge' ? this.ledgeHow : undefined, text: why === 'ledge' ? `${f.name} tumbles off the edge!` : hit ? `${f.name} is knocked to the ground!` : `${f.name} falls over.`, cls: 'warn' });
   }
   // ---------------------------------------------------------------- per step
   update(dt) {
@@ -8204,6 +8593,7 @@ class Puppet {
   // ---------------------------------------------------------------- locomotion
   locomote(dt) {
     const W = P6.walk, root = this.root, f = this.f, pel = f.body.parts.pelvis;
+    const p0 = { ...root.p }; // (v0.15 where this step began: terrain bounds)
     // follow the physical pelvis: the body is pushed, the plan accepts it instead of fighting back
     const k = this.stagger > 0 ? P6.follow.stagger : P6.follow.stand;
     // (only the part of the error past a dead zone: small steady offsets are the assist's job, else the plan drifts)
@@ -8232,18 +8622,74 @@ class Puppet {
     const bs = this.bash;
     if (bs && this.stagger <= 0 && bs.t < bs.def.active[1]) { const u = bs.t / bs.def.active[1]; want = vadd(want, vscale(v3(Math.sin(root.yaw), 0, Math.cos(root.yaw)), bs.def.adv / bs.def.active[1] * 1.57 * Math.sin(Math.PI * u) * this.hs)); }
     this.dodge = Math.max(0, (this.dodge ?? 0) - dt); this.rushT = Math.max(0, (this.rushT ?? 0) - dt);
+    const T = f.world.terrain;
+    if (T && this.stagger <= 0) want = vscale(want, this.terrainSpeed(want));
     const dv = vsub(want, root.v), acc = (this.stagger > 0 ? 8 : W.acc * (cr && cr.acc ? cr.acc : 1) + ((mv && mv.def.adv) || bs ? 6 : 0) + (this.dodge > 0 ? W.dodgeAcc : 0)) * dt;
     root.v = vadd(root.v, clampLen(dv, acc));
     root.p = vadd(root.p, vscale(root.v, dt));
     const dy = wrapAngle(this.wantYaw - root.yaw);
     const yr = this.agi * W.yawRate * (cr ? cr.turn : 1) * (1 - (this.shieldDef()?.turn ?? 0));
     root.yaw = wrapAngle(root.yaw + clamp(dy, -yr * dt, yr * dt));
+    if (T && this.terrainBounds(p0, dt) === 'down') return;
     // v0.11 obstacles: the body can't walk into a box (pushed back out; the speed into it is lost)
     const obs = f.world.obstacles;
     // (v0.12 a creature: its rear is kept out of boxes too)
     if (obs.length && f.mount) { const fp = f.mount.footprint(), mid = vscale(vadd(fp.a, fp.b), 0.5); for (const q of [mid, fp.b]) { const r = pushOut(q, fp.r * 0.8, obs); if (r.pushed) root.p = vadd(root.p, r.pushed); } }
     if (obs.length) { const r = pushOut(root.p, OB.bodyR * this.hs, obs, f); if (r.pushed) { root.p = r.p; const L = vlen(r.pushed), n = vscale(r.pushed, 1 / L), vn = vdot(root.v, n); if (vn < 0) root.v = vsub(root.v, vscale(n, vn)); } }
     this.steps(dt);
+    if (T) this.updateGy(dt);
+  }
+  // ---------------------------------------------------------------- v0.15 terrain
+  // how fast the ground lets me go the way I want: uphill slower (a bank a slow scramble), downhill a little quicker,
+  // mud, rubble and scree slower
+  terrainSpeed(want) {
+    const T = this.f.world.terrain, sp = vlen(want); if (sp < 0.03) return 1;
+    const p = this.root.p, d = vscale(want, 1 / sp), gr = T.gradeAlong(p, d, 0.35);
+    const k = gr > 0 ? (gr > TER.walk ? TER.scrambleV : Math.max(TER.minSpeed, 1 - TER.upSlow * gr)) : 1 + TER.downFast * Math.min(-gr, 0.5);
+    return k * T.ground(p.x, p.z).speed;
+  }
+  // nobody walks up a ledge, creatures and beasts not up a bank (a charge ends against it); stepping off a ledge
+  // deeper than TER.dropFall is a fall; scree slides you down the slope
+  terrainBounds(p0, dt) {
+    const T = this.f.world.terrain, f = this.f, root = this.root, hs = this.hs;
+    const d = vflat(vsub(root.p, p0)), L = vlen(d);
+    const g = T.grad(root.p.x, root.p.z), gm = Math.hypot(g.x, g.z);
+    const gd = T.ground(root.p.x, root.p.z);
+    if (gd.slide && gm > 0.15) { const k = TER.slideK * gd.slide * Math.min(1, gm) * dt; root.p = v3(root.p.x - g.x / gm * k, 0, root.p.z - g.z / gm * k); }
+    if (L < 1e-6) return;
+    const dir = vscale(d, 1 / L), gr = T.gradeAlong(p0, dir, 0.3), beast = !!f.creature;
+    const lim = beast ? TER.beastClimb : TER.climb;
+    const block = (u) => { // take the part of the motion along u (horizontal unit) away, and the speed into it
+      const vu = vdot(d, u); if (vu > 0) root.p = vsub(root.p, vscale(u, vu));
+      const wv = vdot(root.v, u); if (wv > 0) root.v = vsub(root.v, vscale(u, wv));
+    };
+    if (gr > lim) {
+      const u = gm > 1e-4 ? v3(g.x / gm, 0, g.z / gm) : dir;
+      const fast = vlen(root.v);
+      block(u);
+      if (beast && fast > 2.2 && f.world.time - (this.bankT ?? -9) > 1.5) { this.bankT = f.world.time; this.drain(0.25, 'ground'); f.events.push({ t: f.world.time, type: 'bank', who: f.name, text: `${f.name}'s charge founders against the bank.`, cls: 'warn' }); }
+      return;
+    }
+    if (beast && gr < -TER.beastDown) { const u = gm > 1e-4 ? v3(-g.x / gm, 0, -g.z / gm) : dir; block(u); if (vlen(root.v) > 2.2 && f.world.time - (this.bankT ?? -9) > 1.5) { this.bankT = f.world.time; f.events.push({ t: f.world.time, type: 'bank', who: f.name, text: `${f.name} pulls up short at the edge.`, cls: 'warn' }); } return; }
+    if (gr < -TER.climb) {
+      const drop = T.profile(p0, v3(p0.x + dir.x * 0.9, 0, p0.z + dir.z * 0.9)).drop;
+      if (drop > TER.dropFall * hs) {
+        // nobody walks off a ledge of his own accord (the player may); driven over it (staggering, shoved), he falls
+        const driven = this.stagger > 0 || vlen(this.pushV) > 0.25;
+        if (beast || !(driven || this.f.player)) { const u = gm > 1e-4 ? v3(-g.x / gm, 0, -g.z / gm) : dir; block(u); return; }
+        this.ledgeHow = this.stagger > 0 ? 'stagger' : this.f.player ? 'player' : 'shoved'; this.fall('ledge', true); return 'down';
+      }
+    }
+  }
+  // the pelvis is carried over the lower foot (and never above the ground under it)
+  updateGy(dt) {
+    const f = this.f, hs = this.hs;
+    let low = Infinity, sum = 0, n = 0;
+    if (f.mount) { for (const g of f.mount.legs) { if (f.mount.lost(g)) continue; const y = g.step && g.step.to ? Math.min(g.step.from.y, g.step.to.y ?? g.step.from.y) : g.foot.y; sum += y; n++; low = Math.min(low, y); } }
+    else for (const s of ['L', 'R']) { const ft = this.feet[s], sp = ft.step, y = sp ? Math.min(sp.from.y, sp.to ? sp.to.y : sp.from.y) : ft.p.y; low = Math.min(low, y); }
+    const hr = this.gh(this.root.p);
+    const tgt = f.mount ? (n ? Math.min(hr + 0.15 * hs, sum / n + 0.1 * hs) : hr) : Math.min(hr, low + 0.12 * hs);
+    this.gy += (tgt - this.gy) * Math.min(1, dt * 10);
   }
   rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) >>> 0; return a + (b - a) * (this.rs / 4294967296); }
   // v0.7c the guard is never still (reference §12: something every 0.3-0.5 s): a knee sink, a heel lift, a rear-foot
@@ -8279,7 +8725,7 @@ class Puppet {
     const ideal = (s, ahead) => {
       const o = this.footOffset(s, st);
       const p = vadd(vadd(root.p, vscale(root.v, ahead)), qrot(R, vscale(o.p, hs)));
-      return { p: v3(p.x, 0, p.z), yaw: root.yaw + o.yaw };
+      return { p: v3(p.x, this.gh(p), p.z), yaw: root.yaw + o.yaw };
     };
     if (!busy && (this.time - (this.lastStepEnd ?? -1)) > 0.04) {
       const speed = vlen(root.v), thr = (speed > 0.15 || this.stagger > 0 ? W.thresh : W.threshIdle) * (this.unsteady() ? P6.stab.steadyThresh : 1);
@@ -8301,6 +8747,7 @@ class Puppet {
         const uB = this.limbUse('leg' + best), uO = this.limbUse('leg' + (best === 'L' ? 'R' : 'L'));
         if (uO < 0.8 && uO < uB) T *= 1 - (1 - P6.wound.limpFast) * clamp((uB - uO) / 0.4, 0, 1);
         else if (uB < 0.8 && uB < uO) T *= 1 + (P6.wound.limpSlow - 1) * clamp((uO - uB) / 0.4, 0, 1);
+        T *= this.gnd(this.feet[best].p).stepT ?? 1; // (v0.15 mud holds the foot)
         if (best === this.adjustFoot) this.adjustFoot = null;
         this.feet[best].step = { s: best, t: 0, T, from: { ...this.feet[best].p }, fromYaw: this.feet[best].yaw, entry: !!entry };
         this.stepCount++;
@@ -8327,20 +8774,29 @@ class Puppet {
         let tgt = vadd(root.p, qrot(R, l));
         { const d = vsub(tgt, vadd(root.p, vscale(root.v, Math.max(0, sp.T - sp.t)))); const L = vlen(vflat(d)); if (L > W.reach * hs) tgt = vadd(vsub(tgt, d), vscale(d, W.reach * hs / L)); }
         const d = vsub(tgt, sp.from), mS = W.maxStride * hs * (P6.wound.legStride + (1 - P6.wound.legStride) * this.limbUse('leg' + s)); if (vlen(d) > mS) tgt = vadd(sp.from, vscale(vnorm(d), mS));
-        sp.to = v3(tgt.x, 0, tgt.z); sp.toYaw = id.yaw;
+        sp.to = v3(tgt.x, this.gh(tgt), tgt.z); sp.toYaw = id.yaw;
       }
       const s2 = smooth(u);
       const p = vlerp(sp.from, sp.to, s2);
-      p.y = Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vsub(sp.to, sp.from))) * hs;
+      p.y = sp.from.y + (sp.to.y - sp.from.y) * s2 + Math.sin(Math.PI * u) * (W.stepH + 0.08 * vlen(vflat(vsub(sp.to, sp.from)))) * hs;
+      if (this.f.world.terrain) p.y = Math.max(p.y, this.gh(p) + 0.03 * hs * Math.sin(Math.PI * u)); // (over a crest between)
       ft.p = p; ft.yaw = sp.fromYaw + wrapAngle(sp.toYaw - sp.fromYaw) * s2;
       ft.pitch = 0.25 * Math.sin(Math.PI * u);
-      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, 0, sp.to.z), yaw: sp.toYaw } : this.physPlant(s); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; this.landAmp = sp.entry || vlen(vsub(sp.to, sp.from)) > 0.3 * hs ? P6.gait.landBig : P6.gait.land; }
+      if (u >= 1) { ft.step = null; const pp = this.anim ? { p: v3(sp.to.x, this.gh(sp.to), sp.to.z), yaw: sp.toYaw } : this.physPlant(s); this.landOn(pp.p); ft.p = pp.p; ft.yaw = pp.yaw; ft.pitch = 0; this.lastStep = s; this.lastStepEnd = this.time; this.landAmp = sp.entry || vlen(vsub(sp.to, sp.from)) > 0.3 * hs ? P6.gait.landBig : P6.gait.land; }
     }
   }
   physPlant(s) {
     const fp = this.f.body.parts['foot' + s], fz = qrot(fp.q, Za), yaw = Math.atan2(fz.x, fz.z);
     const p = vsub(fp.pos, qrot(qyaw(yaw), vscale(v3(0, 0.035, 0.05), this.hs)));
-    return { p: v3(p.x, 0, p.z), yaw };
+    return { p: v3(p.x, this.gh(p), p.z), yaw };
+  }
+  // v0.15 a foot landing on rubble or scree at speed can turn: a little of the meter (a lot when running)
+  landOn(p) {
+    const T = this.f.world.terrain; if (!T || !this.anim) return;
+    const g = T.ground(p.x, p.z); if (!g.trip && !g.suck) return;
+    const v = vlen(vflat(this.root.v)) / P6.walk.vMax;
+    const a = (g.trip ?? 0) * v * v + (g.suck ?? 0);
+    if (a > 0.002) { this.drain(a, 'ground'); this.groundDrain = (this.groundDrain ?? 0) + a; }
   }
   // ---------------------------------------------------------------- the wanted pose
   buildPose(dt) {
@@ -8383,7 +8839,7 @@ class Puppet {
     const land = this.anim && sinceLand < Gt.landT ? -(this.landAmp ?? Gt.land) * Math.sin(Math.PI * sinceLand / Gt.landT) : 0;
     const fg = this.fg, fgU = fg ? clamp(fg.t / fg.T, 0, 1) : 0, fgW = Math.sin(Math.PI * fgU);
     const sink = fg && fg.kind === 'sink' ? -fg.a * fgW : 0;
-    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
+    const pelvisPos = vadd(vadd(v3(root.p.x, (st.depth + tall - k.dp + bob + stepBob + land + sink) * hs + this.lift + this.gy + (f.mount ? f.mount.bob : 0), root.p.z), shift), vscale(fwdV, sh * hs));
     this.rigPelvis = pelvisPos;
     const twS = this.wh === 'L' ? -1 : 1;
     const hipOff = P6.guard.on ? P6.guard.hipOff : 0.25;
@@ -8415,7 +8871,7 @@ class Puppet {
       // a pivot on the ball of the foot: the heel swings, the toe stays
       let yaw = ft.yaw;
       if (!sp && fg && fg.kind === 'pivot' && fg.s === s) { const dy = fg.a * fgW, L = Sx.toe * hs, fw0 = v3(Math.sin(ft.yaw), 0, Math.cos(ft.yaw)); yaw = ft.yaw + dy; p = vadd(p, vscale(vsub(fw0, v3(Math.sin(yaw), 0, Math.cos(yaw))), L)); }
-      feet[s] = { p, yaw, pitch }; knee[s] = qrot(qyaw(yaw), Za);
+      feet[s] = { p, yaw, pitch, tilt: this.footTilt(p, sp) }; knee[s] = qrot(qyaw(yaw), Za);
     }
     // the weapon hand follows the keys (mirrored for the left hand); the other hand keeps its guard place, or hangs
     // if its arm is ruined; while switching hands the off hand reaches for the handle
@@ -8450,6 +8906,13 @@ class Puppet {
     this.last = { blade, tw: k.tw, ln: k.ln - (st.lean ?? 0) * (mv ? 0.5 : 1), dp: k.dp };
     return { pelvisPos, pelvisQ, lowerBack, upperBack, look, feet, knee, hands };
   }
+  // v0.15 a planted foot lies flat on the slope (a swinging one levels out in the air)
+  footTilt(p, sp) {
+    const T = this.f.world.terrain; if (!T) return null;
+    const n = T.normal(p.x, p.z), a = Math.acos(clamp(n.y, -1, 1)); if (a < 0.02) return null;
+    const k = sp ? 1 - Math.sin(Math.PI * clamp(sp.t / sp.T, 0, 1)) : 1;
+    return qaxis(v3(n.z, 0, -n.x), a * k);
+  }
   // the blow is re-aimed during the wind-up so the sweet spot meets the target (with a little lead)
   aim(mv) {
     const f = this.f, opp = mv.foe ?? f.opponent; if (!opp || !f.weapon) return;
@@ -8467,7 +8930,8 @@ class Puppet {
     const want = vsub(T, vscale(blade, f.weapon.def.sweet));
     const off = m(qrot(qconj(R), vsub(want, handW)));
     off.x /= this.hs; off.y /= this.hs; off.z /= this.hs;
-    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs, 0.35), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
+    const dh = opp.puppet ? (this.gy - (opp.puppet.gy ?? 0)) / this.hs : 0; // (v0.15 reaching down to a man below, up to one above)
+    mv.aimOff = v3(clamp(off.x, -0.3, 0.3), clamp(off.y, -0.45 - 0.6 * this.lift / this.hs - 0.6 * Math.max(0, dh), 0.35 + 0.3 * Math.max(0, -dh)), clamp(off.z, -0.35, 0.3)); // (v0.12 a creature leans down to strike a man)
   }
   targetPoint(opp, name) {
     const [part] = TARGETS[name] || ['chest'];
@@ -8600,7 +9064,8 @@ class Puppet {
     const tilt = Math.acos(clamp(qrot(P.pelvis.q, Y).y, -1, 1)), ct = Math.acos(clamp(qrot(P.chest.q, Y).y, -1, 1));
     const grounded = this.feet.L.load + this.feet.R.load > 50;
     this.air = grounded ? 0 : this.air + dt;
-    if (tilt > Fl.tilt || ct > Fl.chestTilt || P.pelvis.pos.y < Fl.lowH * this.hs || this.air > Fl.air) this.fall(tilt > Fl.tilt || ct > Fl.chestTilt ? 'tipped' : P.pelvis.pos.y < Fl.lowH * this.hs ? 'low' : 'air');
+    const py = P.pelvis.pos.y - this.gh(P.pelvis.pos);
+    if (tilt > Fl.tilt || ct > Fl.chestTilt || py < Fl.lowH * this.hs || this.air > Fl.air) this.fall(tilt > Fl.tilt || ct > Fl.chestTilt ? 'tipped' : py < Fl.lowH * this.hs ? 'low' : 'air');
   }
   // ---------------------------------------------------------------- down: ragdoll, then get up
   updateDown(dt) {
@@ -8634,11 +9099,12 @@ class Puppet {
     for (const sd of ['L', 'R']) {
       const ft = pose.rig.feet[sd], f0 = gu.feet0[sd], d = vlen(vsub(ft.p, f0.p));
       if (d < 0.08 || ph.name === 'side' || ph.name === 'prone') continue;
-      const p = vlerp(f0.p, ft.p, stepU); p.y = Math.sin(Math.PI * clamp(u / 0.55, 0, 1)) * Math.min(0.12, 0.3 * d) * hs;
+      const p = vlerp(f0.p, ft.p, stepU); p.y = f0.p.y + (ft.p.y - f0.p.y) * stepU + Math.sin(Math.PI * clamp(u / 0.55, 0, 1)) * Math.min(0.12, 0.3 * d) * hs;
       pose.rig.feet[sd] = { ...ft, p };
     }
     const sP = ph.name === 'kneel' || ph.name === 'rise' ? smooth((u - 0.35) / 0.65) : s;
-    const tgtH = pose.h * hs;
+    this.gy = this.gh(this.root.p); // (v0.15 heights from the ground under him)
+    const tgtH = pose.h * hs + this.gy;
     this.rigPelvis = v3(this.root.p.x, gu.h0 + (tgtH - gu.h0) * sP, this.root.p.z);
     pose.rig.pelvisPos = this.rigPelvis;
     pose.rig.pelvisQ = qslerpS(gu.q0, pose.q, ph.name === 'rise' ? sP : s);
@@ -8650,7 +9116,7 @@ class Puppet {
     this.measure(dt);
     // the rise waits (up to riseWait s) for the pelvis to come up before handing over to the stance
     const pTilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    const waitRise = ph.name === 'rise' && (pel.pos.y < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
+    const waitRise = ph.name === 'rise' && (pel.pos.y - this.gy < K.standH * hs || pTilt > K.okTilt) && gu.t < ph.T + K.riseWait;
     if (u >= 1 && !waitRise) {
       gu.tAll += gu.t; gu.t = 0; gu.i++;
       gu.h0 = this.rigPelvis.y; gu.q0 = pose.q; gu.feet0 = null;
@@ -8660,9 +9126,10 @@ class Puppet {
   getUpPose(name, R, fwd, left, st) {
     const hs = this.hs, g = this.guard(), L = (x, y, z) => this.toW(v3(x, y, z), R);
     const lie = (front) => { const Yb = fwd, Zb = front; return qfromBasis(vcross(Yb, Zb), Yb, Zb); };
-    const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, 0, p.z), yaw: this.root.yaw, pitch }; };
+    const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, this.gh(p), p.z), yaw: this.root.yaw, pitch }; };
     const kneeF = { L: vnorm(vadd(fwd, v3(0, -0.6, 0))), R: vnorm(vadd(fwd, v3(0, -0.6, 0))) };
-    const handsDown = (z) => ({ R: { p: L(-0.18, 0.06, z), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: L(0.18, 0.06, z), dir: fwd, pole: v3(0, 1, 0) } });
+    const onG = (p) => (this.f.world.terrain ? v3(p.x, this.gh(p) + 0.06 * hs, p.z) : p); // (v0.15 the palms on the ground where they are)
+    const handsDown = (z) => ({ R: { p: onG(L(-0.18, 0.06, z)), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: onG(L(0.18, 0.06, z)), dir: fwd, pole: v3(0, 1, 0) } });
     const guardHands = { R: { p: L(...g.h), blade: vnorm(qrot(R, arr(g.b))), pole: vnorm(qrot(R, arr(g.pole))) }, L: { p: L(0.18, 1.0, 0.25), dir: fwd, pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) } };
     const base = { lowerBack: qident(), upperBack: qident(), look: vnorm(vadd(fwd, v3(0, -0.4, 0))) };
     if (name === 'side') return { h: 0.14, q: lie(left), rig: { ...base, feet: { L: footAt(0.1, -0.85, 0.3), R: footAt(-0.1, -0.85, 0.3) }, knee: { L: fwd, R: fwd }, hands: handsDown(0.1) } };
@@ -8697,10 +9164,10 @@ class Puppet {
     const f = this.f, P = f.body.parts, pel = P.pelvis, hs = this.hs, K = P6.getUp;
     for (const k in this.tone) this.tone[k] = 1;
     const tilt = Math.acos(clamp(qrot(pel.q, Y).y, -1, 1));
-    if (tilt < K.okTilt && pel.pos.y > K.okH * hs) {
+    if (tilt < K.okTilt && pel.pos.y - this.gh(pel.pos) > K.okH * hs) {
       f.down = false; this.state = 'stand'; this.getUp = null; this.poise = 0.6; this.settle = K.settle; this.stab = Math.max(this.stab, 0.6); this.stabT = 0; this.pushV = v3();
       for (const s of ['L', 'R']) { const pp = this.physPlant(s); this.feet[s].p = pp.p; this.feet[s].yaw = pp.yaw; this.feet[s].pitch = 0; this.feet[s].step = null; }
-      this.root.p = vflat(pel.pos);
+      this.root.p = vflat(pel.pos); this.gy = this.gh(this.root.p);
       f.events.push({ t: f.world.time, type: 'getup', who: f.name, text: `${f.name} gets back up.`, cls: 'good' });
     } else { // failed: lie back and try again
       f.events.push({ t: f.world.time, type: 'getupFail', who: f.name, hidden: true, tilt, h: pel.pos.y });
@@ -8752,6 +9219,7 @@ const { Bolts, XB } = __M;
 const { RACES, raceStats, RACE_MIX } = __M;
 const { preHit, postHit, clashK, gearFor, giveGear } = __M;
 const { layTerrain, makeCrew } = __M;
+const { Terrain, LANDS, groundH, TER } = __M;
 const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } = __M;
 const { TISSUE, ARMOR_SETS } = __M;
 
@@ -8878,6 +9346,8 @@ class Fighter6 {
 
 // v0.10: names repeat past 10 a side; a numeral keeps them apart (the log and the fighter panel go by name)
 const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+// v0.15 the land every new arena is laid on unless its options say otherwise (page: ?land=, probes: env LAND)
+const LAND = { kind: typeof process !== 'undefined' && process.env && process.env.LAND || 'flat' };
 class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
@@ -8888,6 +9358,7 @@ class Arena6 {
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
+    this.lay(opts, { sides: 2, gap: 2.8, width: 6 });
     const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
     for (let i = 0; i < count; i++) {
       // v0.9a: opts.kits = ['sword+buckler', 'mace'] gives the duellists other kits (names and stats stay)
@@ -8896,13 +9367,21 @@ class Arena6 {
       this.fighters.push(new Fighter6(this.world, {
         race: opts.races && opts.races[i], name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, shield: opts.unarmed ? null : r.shield, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
-        pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
+        pos: this.onGround(s.pos.x + jit.x, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
     this.listen();
     if (opts.terrain) layTerrain(this, opts.terrain, { sides: 2, gap: 2.8, width: 4 });
     for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
+  // v0.15 rugged terrain (terrain.js): the land is made before anyone is placed on it (its own random stream, so a
+  // flat field runs exactly as before)
+  lay(opts, o) {
+    const land = opts.land ?? LAND.kind; // (the page's / probe's choice applies to every scenario)
+    this.land = land && land !== 'flat' && LANDS[land] ? land : 'flat';
+    if (this.land !== 'flat') this.world.terrain = new Terrain(this.land, this.seed, o);
+  }
+  onGround(x, z) { return v3(x, groundH(this.world, x, z), z); }
   listen() {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
@@ -8917,6 +9396,7 @@ class Arena6 {
     // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
     // don't touch at the ends and their fronts are gap apart)
     const maxN = Math.max(...opts.teams), R = K <= 2 ? 0 : Math.max(gap / 2 / Math.sin(Math.PI / K), ((maxN - 1) * space / 2 + 2.5) / Math.tan(Math.PI / K));
+    this.lay(opts, { sides: K, gap, width: (Math.ceil(maxN / Math.max(1, opts.ranks ?? 1)) - 1) * space + 3, radius: R });
     for (let t = 0; t < K; t++) {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
@@ -8941,7 +9421,7 @@ class Arena6 {
         const f = new Fighter6(this.world, {
           race, creature: kit.creature, name: bn ? bn[(i + t * 3) % bn.length] : T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
-          pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+          pos: this.onGround(cx + o * rx + back * bx + jit.x, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
         giveGear(f, gearFor(opts.sideGear && opts.sideGear[t], i));
         f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
@@ -9160,6 +9640,11 @@ class Arena6 {
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const sk = preHit(h); // v0.11 special gear
+      // v0.15 striking down from above carries the body's weight; striking up at a man above is weaker
+      if (this.world.terrain && h.attacker && h.victim && h.attacker !== h.victim && !h.ground && !h.bolt && h.attacker.puppet && h.victim.puppet) {
+        const dh = clamp((h.attacker.puppet.gy ?? 0) - (h.victim.puppet.gy ?? 0), -1, 1);
+        if (Math.abs(dh) > 0.1) sk.eK = (sk.eK ?? 1) * (dh > 0 ? 1 + TER.highJ * dh : 1 + TER.lowJ * dh);
+      }
       const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : h.couched ? { strikerMass: h.attacker.weapon.bodies.reduce((m, b) => m + b.mass, 0) + 1.5 + h.couched } : {}), energyK: sk.eK });
       if (h.couched && r && h.attacker.brain && h.attacker.brain.lc) h.attacker.brain.lc.hits++;
       if (h.bolt) this.bolts.boltSettled(h, r);
@@ -9467,7 +9952,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.LAND = LAND; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/player.js =====
@@ -9887,7 +10372,7 @@ class Play {
     // else the way I walk (third person, or no mouse yet)
     const me = vflat(f.body.parts.pelvis.pos), moving = vlen(mv) > 0.2;
     let face = null;
-    if (this.set.scheme === 'pc' && this.set.cam === 'follow' && this.mouse) { const g = this.ground(this.mouse.x, this.mouse.y, 0); if (g) { const d = vsub(vflat(g), me); if (vlen(d) > 0.25) face = Math.atan2(d.x, d.z); } }
+    if (this.set.scheme === 'pc' && this.set.cam === 'follow' && this.mouse) { const g = this.ground(this.mouse.x, this.mouse.y, f.puppet.gy ?? 0); if (g) { const d = vsub(vflat(g), me); if (vlen(d) > 0.25) face = Math.atan2(d.x, d.z); } }
     if (face == null && this.set.scheme === 'mobile' && this.P) { const t = this.P.autoTarget(moving ? vnorm(mv) : v3(Math.sin(f.puppet.root.yaw), 0, Math.cos(f.puppet.root.yaw))); if (t && vlen(vsub(bodyPoint(t, me), me)) < PLAYER.autoD) { const d = vsub(bodyPoint(t, me), me); face = Math.atan2(d.x, d.z); } }
     if (face == null && moving) face = Math.atan2(mv.x, mv.z);
     if (face == null && this.set.cam === 'tps' && this.set.scheme === 'pc' && !moving) face = this.lastFace; // (stand: keep facing)
@@ -9948,7 +10433,7 @@ class Play {
       if (tgt && !tgt.out) { const t = vsub(bodyPoint(tgt, me), me); sep = vlen(t); if (sep < 8) { ahead = vscale(t, 0.4); const aL = vlen(ahead); if (aL > 1.2) ahead = vscale(ahead, 1.2 / aL); } }
       const narrow = Math.max(1, 0.8 * this.canvas.height / Math.max(1, this.canvas.width));
       const want = Math.max(6 + 0.7 * Math.min(near, 6) + (ranged ? 3 : 0) + (charge ? 4 : 0), sep < 8 ? 2 + 1.3 * sep : 0) * hs * z * narrow;
-      const goal = v3(me.x + ahead.x, 0.9 * hs, me.z + ahead.z);
+      const goal = v3(me.x + ahead.x, 0.9 * hs + (f.puppet.gy ?? 0), me.z + ahead.z);
       c.target = vadd(c.target, vscale(vsub(goal, c.target), Math.min(1, dt * 4)));
       c.dist += (want - c.dist) * Math.min(1, dt * 1.5);
     }
@@ -9970,7 +10455,8 @@ class Play {
       }
     }
     // my own marker: a ring at the feet in my colour, an arrow the way I face
-    const p = f.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), yaw = f.puppet.root.yaw, a = proj(v3(p.x + Math.sin(yaw) * 0.7, 0.01, p.z + Math.cos(yaw) * 0.7));
+    const T = f.world.terrain, gh = (x, z) => 0.01 + (T ? T.h(x, z) : 0); // (v0.15 on the ground there)
+    const p = f.body.parts.pelvis.pos, g = proj(v3(p.x, gh(p.x, p.z), p.z)), yaw = f.puppet.root.yaw, ax = p.x + Math.sin(yaw) * 0.7, az = p.z + Math.cos(yaw) * 0.7, a = proj(v3(ax, gh(ax, az), az));
     if (g) { ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.42 * g.s, 0.19 * g.s, 0, 0, 7); ctx.stroke(); if (a) { ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(a.x, a.y); ctx.stroke(); } }
   }
 }
@@ -9986,7 +10472,8 @@ __M.Play = Play;
 // v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
 // (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
 // the simulation never reads the camera, the zoom, the selection or the effects.
-const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } = __M;
+const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } = __M;
+const { LANDS } = __M;
 const { Renderer } = __M;
 const { renderBody } = __M;
 const { RACES, RACE_KEYS } = __M;
@@ -10009,7 +10496,7 @@ renderer.zoom = 1;
 const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
 window.__play = play; window.__renderer = renderer; // (automated checks)
 
-let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || '8v8x'; // (v0.15: on rugged land when the page opens with no query) // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -10148,11 +10635,13 @@ function stepFx(dt) {
     if (q.v) {
       if (q.kind === 'dust') { q.v.x *= 0.92; q.v.z *= 0.92; q.v.y = 0.15; } else q.v.y -= 9.8 * dt;
       q.p.x += q.v.x * dt; q.p.y += q.v.y * dt; q.p.z += q.v.z * dt;
-      if (q.p.y < 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
+      const gH = arena && arena.world.terrain ? arena.world.terrain.h(q.p.x, q.p.z) : 0; // (v0.15 the ground there)
+      if (q.p.y < gH + 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, y: gH + 0.004, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
     }
     if (q.t >= q.life) fx.splice(i, 1);
   }
 }
+renderer.decalList = () => decals; // (v0.15 on terrain: drawn sorted with the land)
 renderer.underlay = (ctx, proj) => {
   ctx.fillStyle = 'rgba(80,8,12,0.45)';
   for (const d of decals) { const s = proj(v3(d.x, 0, d.z)); if (!s) continue; const r = d.r * s.s; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.45, 0, 0, 7); ctx.fill(); }
@@ -10171,7 +10660,7 @@ renderer.overlay = (ctx, proj) => {
   play.overlay(ctx, proj);
   // the picked fighter: a ring at his feet and his name over his head
   if (sel && sel !== play.f) {
-    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
+    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01 + (arena.world.terrain ? arena.world.terrain.h(p.x, p.z) : 0), p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
     if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
     if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
   }
@@ -10200,7 +10689,7 @@ function sheet(times) {
     renderer.follow(arena, 10);
     if (params.get('focus')) {
       const fp = arena.fighters[+params.get('focus')].body.parts.pelvis.pos;
-      renderer.cam.target = { x: fp.x, y: 0.8, z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
+      renderer.cam.target = { x: fp.x, y: 0.8 + (arena.world.terrain ? arena.world.terrain.h(fp.x, fp.z) : 0), z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
     }
     if (params.get('cam')) setCam(params.get('cam'));
     // hside / hfront: camera relative to the focused fighter's heading (get-up checks)
@@ -10314,6 +10803,12 @@ $('tabKills').onclick = () => setTab('kills');
 // ---- scenario menu and the battle setter ----
 const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
+// v0.15 the land under any scenario (?land=): hills, a hillside, a ditch, a terrace, rough ground...
+LAND.kind = LANDS[params.get('land')] ? params.get('land') : params.get('scenario') ? 'flat' : 'rugged';
+const landSel = $('land');
+landSel.innerHTML = Object.entries(LANDS).map(([k, v]) => `<option value="${k}">${k === 'flat' ? 'land: flat' : v}</option>`).join('');
+landSel.value = LAND.kind;
+landSel.onchange = () => { LAND.kind = landSel.value; syncUrl(); start(); };
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
 const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros', triceratops: 'triceratops', raptor: 'raptor pack' };
@@ -10324,6 +10819,7 @@ function syncUrl() {
   if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}${(s.race && s.race !== 'human') || (s.gear && s.gear !== 'none') ? ':' + (s.race || 'human') : ''}${s.gear && s.gear !== 'none' ? ':' + s.gear : ''}`).join(',')); else u.delete('sides');
   if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
   if (scenario === 'custom' && terrain !== 'open') u.set('terrain', terrain); else u.delete('terrain');
+  if (LAND.kind !== 'flat') u.set('land', LAND.kind); else u.delete('land');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {

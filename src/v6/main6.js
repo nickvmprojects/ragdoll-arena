@@ -4,7 +4,8 @@
 // v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
 // (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
 // the simulation never reads the camera, the zoom, the selection or the effects.
-import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena } from './sim6.js';
+import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } from './sim6.js';
+import { LANDS } from './terrain.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
 import { RACES, RACE_KEYS } from './races.js';
@@ -27,7 +28,7 @@ renderer.zoom = 1;
 const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
 window.__play = play; window.__renderer = renderer; // (automated checks)
 
-let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || '8v8x'; // (v0.15: on rugged land when the page opens with no query) // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -166,11 +167,13 @@ function stepFx(dt) {
     if (q.v) {
       if (q.kind === 'dust') { q.v.x *= 0.92; q.v.z *= 0.92; q.v.y = 0.15; } else q.v.y -= 9.8 * dt;
       q.p.x += q.v.x * dt; q.p.y += q.v.y * dt; q.p.z += q.v.z * dt;
-      if (q.p.y < 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
+      const gH = arena && arena.world.terrain ? arena.world.terrain.h(q.p.x, q.p.z) : 0; // (v0.15 the ground there)
+      if (q.p.y < gH + 0.005) { if (q.kind === 'blood' && rand() < 0.35) { if (decals.length >= 250) decals.shift(); decals.push({ x: q.p.x, y: gH + 0.004, z: q.p.z, r: 0.012 + rand() * 0.025 }); } q.t = q.life; }
     }
     if (q.t >= q.life) fx.splice(i, 1);
   }
 }
+renderer.decalList = () => decals; // (v0.15 on terrain: drawn sorted with the land)
 renderer.underlay = (ctx, proj) => {
   ctx.fillStyle = 'rgba(80,8,12,0.45)';
   for (const d of decals) { const s = proj(v3(d.x, 0, d.z)); if (!s) continue; const r = d.r * s.s; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.45, 0, 0, 7); ctx.fill(); }
@@ -189,7 +192,7 @@ renderer.overlay = (ctx, proj) => {
   play.overlay(ctx, proj);
   // the picked fighter: a ring at his feet and his name over his head
   if (sel && sel !== play.f) {
-    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
+    const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01 + (arena.world.terrain ? arena.world.terrain.h(p.x, p.z) : 0), p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
     if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
     if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
   }
@@ -218,7 +221,7 @@ function sheet(times) {
     renderer.follow(arena, 10);
     if (params.get('focus')) {
       const fp = arena.fighters[+params.get('focus')].body.parts.pelvis.pos;
-      renderer.cam.target = { x: fp.x, y: 0.8, z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
+      renderer.cam.target = { x: fp.x, y: 0.8 + (arena.world.terrain ? arena.world.terrain.h(fp.x, fp.z) : 0), z: fp.z }; renderer.cam.dist = +(params.get('zoom') || 2.6);
     }
     if (params.get('cam')) setCam(params.get('cam'));
     // hside / hfront: camera relative to the focused fighter's heading (get-up checks)
@@ -332,6 +335,12 @@ $('tabKills').onclick = () => setTab('kills');
 // ---- scenario menu and the battle setter ----
 const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
+// v0.15 the land under any scenario (?land=): hills, a hillside, a ditch, a terrace, rough ground...
+LAND.kind = LANDS[params.get('land')] ? params.get('land') : params.get('scenario') ? 'flat' : 'rugged';
+const landSel = $('land');
+landSel.innerHTML = Object.entries(LANDS).map(([k, v]) => `<option value="${k}">${k === 'flat' ? 'land: flat' : v}</option>`).join('');
+landSel.value = LAND.kind;
+landSel.onchange = () => { LAND.kind = landSel.value; syncUrl(); start(); };
 scnSel.value = scenario;
 scnSel.onchange = () => { if (scnSel.value === 'custom') return openSetup(); scenario = scnSel.value; syncUrl(); start(); };
 const KIT_NAMES = { centaur: 'centaur lancer', 'centaur+bow': 'centaur archer', 'centaur+sword': 'centaur, sword and shield', scorpion: 'scorpion-man, mace and shield', spider: 'spider-man, sword and buckler', 'spider+greatsword': 'spider-man, greatsword', giant: 'hill giant, club', rhino: 'rhinoceros', triceratops: 'triceratops', raptor: 'raptor pack' };
@@ -342,6 +351,7 @@ function syncUrl() {
   if (scenario === 'custom') u.set('sides', sides.map((s) => `${s.n}:${s.kit}${(s.race && s.race !== 'human') || (s.gear && s.gear !== 'none') ? ':' + (s.race || 'human') : ''}${s.gear && s.gear !== 'none' ? ':' + s.gear : ''}`).join(',')); else u.delete('sides');
   if (scenario === 'custom' && ranks) u.set('ranks', ranks); else u.delete('ranks');
   if (scenario === 'custom' && terrain !== 'open') u.set('terrain', terrain); else u.delete('terrain');
+  if (LAND.kind !== 'flat') u.set('land', LAND.kind); else u.delete('land');
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* (sandboxed frames) */ }
 }
 function sideRows() {

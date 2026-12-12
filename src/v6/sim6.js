@@ -16,6 +16,7 @@ import { Bolts, XB } from './ranged.js';
 import { RACES, raceStats, RACE_MIX } from './races.js';
 import { preHit, postHit, clashK, gearFor, giveGear } from './special.js';
 import { layTerrain, makeCrew } from './obstacles.js';
+import { Terrain, LANDS, groundH, TER } from './terrain.js';
 import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBrain } from './creatures.js';
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
@@ -142,6 +143,8 @@ export class Fighter6 {
 
 // v0.10: names repeat past 10 a side; a numeral keeps them apart (the log and the fighter panel go by name)
 const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+// v0.15 the land every new arena is laid on unless its options say otherwise (page: ?land=, probes: env LAND)
+export const LAND = { kind: typeof process !== 'undefined' && process.env && process.env.LAND || 'flat' };
 export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
@@ -152,6 +155,7 @@ export class Arena6 {
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
+    this.lay(opts, { sides: 2, gap: 2.8, width: 6 });
     const spots = [{ pos: v3(0, 0, -1.4), yaw: 0 }, { pos: v3(0, 0, 1.4), yaw: Math.PI }, { pos: v3(4, 0, -1.4), yaw: 0 }, { pos: v3(4, 0, 1.4), yaw: Math.PI }];
     for (let i = 0; i < count; i++) {
       // v0.9a: opts.kits = ['sword+buckler', 'mace'] gives the duellists other kits (names and stats stay)
@@ -160,13 +164,21 @@ export class Arena6 {
       this.fighters.push(new Fighter6(this.world, {
         race: opts.races && opts.races[i], name: r.name, stats: r.stats, color: r.color, forceColor: r.forceColor, group: i + 1, armor: opts.noArmor ? null : r.armor,
         weapon: opts.unarmed ? null : r.weapon, shield: opts.unarmed ? null : r.shield, rng: opts.noBrain ? null : makeRng(seed * 31 + i * 7),
-        pos: v3(s.pos.x + jit.x, 0, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
+        pos: this.onGround(s.pos.x + jit.x, s.pos.z + jit.z), yaw: s.yaw + this.rng.range(-0.3, 0.3),
       }));
     }
     this.listen();
     if (opts.terrain) layTerrain(this, opts.terrain, { sides: 2, gap: 2.8, width: 4 });
     for (let i = 0; i < count; i += 2) if (this.fighters[i + 1]) { this.fighters[i].opponent = this.fighters[i + 1]; this.fighters[i + 1].opponent = this.fighters[i]; }
   }
+  // v0.15 rugged terrain (terrain.js): the land is made before anyone is placed on it (its own random stream, so a
+  // flat field runs exactly as before)
+  lay(opts, o) {
+    const land = opts.land ?? LAND.kind; // (the page's / probe's choice applies to every scenario)
+    this.land = land && land !== 'flat' && LANDS[land] ? land : 'flat';
+    if (this.land !== 'flat') this.world.terrain = new Terrain(this.land, this.seed, o);
+  }
+  onGround(x, z) { return v3(x, groundH(this.world, x, z), z); }
   listen() {
     this.world.impactListeners.push((c) => this.onImpact(c));
     this.world.impactListeners.push((c, h) => this.recordForce(c, h));
@@ -181,6 +193,7 @@ export class Arena6 {
     // v0.8b: three or more sides stand on a circle round the middle, each line facing in (radius so the lines
     // don't touch at the ends and their fronts are gap apart)
     const maxN = Math.max(...opts.teams), R = K <= 2 ? 0 : Math.max(gap / 2 / Math.sin(Math.PI / K), ((maxN - 1) * space / 2 + 2.5) / Math.tan(Math.PI / K));
+    this.lay(opts, { sides: K, gap, width: (Math.ceil(maxN / Math.max(1, opts.ranks ?? 1)) - 1) * space + 3, radius: R });
     for (let t = 0; t < K; t++) {
       const n = opts.teams[t], T = TEAMS[t % TEAMS.length];
       const ang = (2 * Math.PI * t) / K, cx = K <= 2 ? 0 : -R * Math.sin(ang), cz = K <= 2 ? (t === 0 ? -gap / 2 : gap / 2) : -R * Math.cos(ang);
@@ -205,7 +218,7 @@ export class Arena6 {
         const f = new Fighter6(this.world, {
           race, creature: kit.creature, name: bn ? bn[(i + t * 3) % bn.length] : T.names[i % T.names.length] + (i >= T.names.length ? ' ' + ROMAN[Math.floor(i / T.names.length) + 1] : ''), stats: kit.stats, color: T.colors[i % T.colors.length], forceColor: T.force[i % T.force.length], group: ++gi,
           armor: opts.noArmor ? null : kit.armor, weapon: opts.unarmed ? null : kit.weapon, shield: opts.unarmed ? null : kit.shield, rng: opts.noBrain ? null : makeRng(this.seed * 31 + gi * 7),
-          pos: v3(cx + o * rx + back * bx + jit.x, 0, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
+          pos: this.onGround(cx + o * rx + back * bx + jit.x, cz + o * rz + back * bz + jit.z), yaw: yaw + this.rng.range(-0.2, 0.2),
         });
         giveGear(f, gearFor(opts.sideGear && opts.sideGear[t], i));
         f.team = t; f.arena = this; f.rear = rear; f.rank = rank; f.reserve = rank > 0; f.idx = this.fighters.length; this.fighters.push(f);
@@ -424,6 +437,11 @@ export class Arena6 {
       if (h.ground && FallDmg.perCool && this.time - (this.lastHit.get('gf:' + h.victim.name) ?? -99) < FallDmg.perCool) continue;
       h.victim.hitT = this.time; if (h.victim.puppet.calm) h.victim.puppet.setCalm(false);
       const sk = preHit(h); // v0.11 special gear
+      // v0.15 striking down from above carries the body's weight; striking up at a man above is weaker
+      if (this.world.terrain && h.attacker && h.victim && h.attacker !== h.victim && !h.ground && !h.bolt && h.attacker.puppet && h.victim.puppet) {
+        const dh = clamp((h.attacker.puppet.gy ?? 0) - (h.victim.puppet.gy ?? 0), -1, 1);
+        if (Math.abs(dh) > 0.1) sk.eK = (sk.eK ?? 1) * (dh > 0 ? 1 + TER.highJ * dh : 1 + TER.lowJ * dh);
+      }
       const r = resolveHit({ ...h, t: h.t0 }, { ...(h.ground ? { strikerMass: 1e6, targetK: FallDmg.massK } : h.bolt ? { strikerMass: h.boltMass, targetK: 1e4 } : h.couched ? { strikerMass: h.attacker.weapon.bodies.reduce((m, b) => m + b.mass, 0) + 1.5 + h.couched } : {}), energyK: sk.eK });
       if (h.couched && r && h.attacker.brain && h.attacker.brain.lc) h.attacker.brain.lc.hits++;
       if (h.bolt) this.bolts.boltSettled(h, r);

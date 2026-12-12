@@ -46,6 +46,7 @@ export class Rig {
       // legs: ankle from the foot plant, knee from IK
       const ft = pose.feet[s];
       Q['foot' + s] = qmul(qyaw(ft.yaw), qaxis(X, ft.pitch || 0));
+      if (ft.tilt) Q['foot' + s] = qmul(ft.tilt, Q['foot' + s]); // (v0.15 flat on the slope)
       const ankleRel = vscale(v3(0, JP['ankle' + s].y, 0), hs);
       const A = vadd(ft.p, qrot(Q['foot' + s], ankleRel));
       const H = this.anchor('pelvis', 'hip' + s);

@@ -649,3 +649,18 @@ Half of the falls happen with no attack at all, during approach footwork.
   determinism check must give every camera the same lock, not let each camera pick its own.
 - The renderer's canvas camera (yaw/pitch/dist/target) was enough for a third-person view: eye at yaw = fighter yaw + π,
   target shifted along the view's right vector for the shoulder. Portrait phones need the distance scaled by aspect.
+
+### 4z7. v0.15a terrain lessons (Dec 12)
+- Make the new world optional at the root (no `world.terrain` = old code path) and prove it with a bit-identical replay
+  against the previous commit: a single `qrot`-vs-direct rounding difference (1e-17 in a get-up hand target) was enough to
+  make 4 of 6 scenarios diverge after 5 s. Trace per-frame hashes to the first differing fighter and frame.
+- A smoothstep's steepest point is 1.5x its average: ditch banks designed at 1.1 grade had 1.6 in the middle and counted as
+  ledges (men "fell" walking in). Use near-linear ramps where a slope class matters, and sheer steps (one cell) for ledges.
+- "Can't climb back" must also mean "won't go down": beasts walked down ditch banks they couldn't leave and died trapped.
+- Don't let the walking AI fall off things at all; falls should come from being driven (stagger, shove). 8 walk-off falls
+  in 2 fights read as stupidity, not danger.
+- Footing penalties multiply: mud x steep bank x hit took footing to 0.43 and tripled falls. Put a floor on the product.
+- Measure the spec claim directly (uphill side vs downhill side), not just "it runs": the first hillside run had the
+  downhill side winning 3-0.
+- In a painter's renderer, terrain quads can join the sorted list if each counts as far as its farthest corner (+ margin);
+  then shadows and decals must be items too, or the quads paint over them.
