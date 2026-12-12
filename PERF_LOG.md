@@ -148,3 +148,18 @@ Feel and correctness:
 **Next, by expected return:** the worker's sim is now the ceiling (25v25 at 0.93x real time in the container). The
 rig/puppet vector code still allocates heavily; bit-identical work there speeds every battle. A second worker
 (splitting the sim) is not worth it: the physics couples every body each step.
+
+### After the worker: the sim inside it (paired A/B against the v0.17a worktree, 3 rounds x 4 sim s)
+
+CPU profile (8v8x, Node): flat. Physics step/solver/collide ~30% self, GC 10%, puppet update/drive/rig ~20%, the rest
+spread over small vector helpers. `--trace-generalization` shows no field turning into boxed values (the v0.16 trap).
+
+| # | Pathway | Mid-scenario speed gain | Memory / GC | Feel | Hours | Kept? | Notes |
+|---|---|---|---|---|---|---|---|
+| 12 | Ground contacts bucketed by body once per step (each fighter walked the whole contact list in `readLoads`), taken back in list order | 5v5 -7.6%, 8v8x +0.8%, bestiary +3.6%, 25v25 -4.4% (noise) | unchanged | Replays bit-identical | 0.2 | Dropped | The contact list is short enough that the walk was never the cost |
+| 13 | `closestSegSeg` in scalar form with a reused result in the collision pass | 5v5 +4.5%, 8v8x +1.9%, bestiary +3.5%, 25v25 -10% (noise) | alloc -2 to -5% | Replays bit-identical | 0.2 | Dropped | Under the 5% bar |
+
+Conclusion: what is left in the sim is spread thin (no function over ~11% self). Further bit-identical work would be
+many small rewrites of vector code at well under 10% per hour, so per the rule this pathway stops here. Bigger sim
+gains would need changes that alter motion (fewer steps or passes, which the wobble metric already rejected) or a
+different physics engine, which is a design decision for Nick, not a perf tweak.
