@@ -249,7 +249,7 @@ export class Puppet {
   groundFoot() {
     const T = this.f.world.terrain; if (!T) return 1;
     const p = this.root.p, g = T.grad(p.x, p.z);
-    return T.ground(p.x, p.z).foot * (1 - TER.slopeFoot * Math.min(1, Math.hypot(g.x, g.z)));
+    return Math.max(TER.footMin, T.ground(p.x, p.z).foot * (1 - TER.slopeFoot * Math.min(1, Math.hypot(g.x, g.z))));
   }
   // take stability; src for the metrics; dir (world, horizontal) is where the push goes
   drain(amount, src, dir = null) {
@@ -1275,7 +1275,7 @@ export class Puppet {
     const lie = (front) => { const Yb = fwd, Zb = front; return qfromBasis(vcross(Yb, Zb), Yb, Zb); };
     const footAt = (x, z, pitch) => { const p = L(x, 0, z); return { p: v3(p.x, this.gh(p), p.z), yaw: this.root.yaw, pitch }; };
     const kneeF = { L: vnorm(vadd(fwd, v3(0, -0.6, 0))), R: vnorm(vadd(fwd, v3(0, -0.6, 0))) };
-    const onG = (p) => v3(p.x, this.gh(p) + 0.06 * hs, p.z); // (v0.15 the palms on the ground where they are)
+    const onG = (p) => (this.f.world.terrain ? v3(p.x, this.gh(p) + 0.06 * hs, p.z) : p); // (v0.15 the palms on the ground where they are)
     const handsDown = (z) => ({ R: { p: onG(L(-0.18, 0.06, z)), blade: vnorm(vadd(fwd, vscale(left, -0.6))), pole: vnorm(v3(0, 1, 0)) }, L: { p: onG(L(0.18, 0.06, z)), dir: fwd, pole: v3(0, 1, 0) } });
     const guardHands = { R: { p: L(...g.h), blade: vnorm(qrot(R, arr(g.b))), pole: vnorm(qrot(R, arr(g.pole))) }, L: { p: L(0.18, 1.0, 0.25), dir: fwd, pole: vnorm(qrot(R, v3(0.7, -1, -0.2))) } };
     const base = { lowerBack: qident(), upperBack: qident(), look: vnorm(vadd(fwd, v3(0, -0.4, 0))) };

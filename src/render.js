@@ -276,7 +276,7 @@ export class Renderer {
   // v0.15 the terrain round the camera's target: quads of the height map (coarser when zoomed out), each lit by its
   // slope, coloured by its ground kind (and a little by its height), stony grounds speckled
   terrainItems(T, cam, proj, eye, fwd, out) {
-    const cs = cam.dist > 22 ? 1 : 0.5, Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), c = cam.target;
+    const Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), cs = Math.max(0.5, Math.ceil(2 * Rr / 64 * 2) / 2), c = cam.target; // (at most ~64 x 64 quads)
     const x0 = Math.floor((c.x - Rr) / cs) * cs, z0 = Math.floor((c.z - Rr) / cs) * cs, n = Math.ceil(2 * Rr / cs);
     const L = vnorm(v3(0.4, 1, 0.3)), span = Math.max(0.5, T.hi - T.lo);
     const row = []; // projected points of the previous row
@@ -293,10 +293,14 @@ export class Renderer {
         const nn = vnorm(v3(-dx, 1, -dz)), lit = 0.5 + 0.6 * Math.max(0, vdot(nn, L));
         const g = T.ground(x, zc), hk = ((a.y3 + d.y3) / 2 - T.lo) / span;
         const steep = Math.hypot(dx, dz);
-        let base = g.color ? mix('#4d4731', g.color, 0.75) : mix('#3f3a29', '#65634a', clamp01(hk));
+        const soil = mix('#3f3a29', '#65634a', clamp01(hk));
+        // (the ground kind blended from the middle and the corners: patch edges soften, big zoomed-out quads don't flicker)
+        let base = g.color ? mix(soil, g.color, 0.4) : soil;
+        for (const [ox, oz] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { const gc = T.ground(x + ox * cs, zc + oz * cs); base = mix(base, gc.color ? mix(soil, gc.color, 0.75) : soil, 0.15); }
+        if (g.color) base = mix(base, g.color, 0.25);
         const rock = steep > 0.8 ? clamp01((steep - 0.8) / 0.5) : 0;
         if (rock) base = mix(base, '#6a6258', rock); // (banks and ledge faces: bare earth and rock)
-        if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.85 + 0.3 * (hsh - Math.floor(hsh)); } else lit_k = 1;
+        if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.93 + 0.14 * (hsh - Math.floor(hsh)); } else lit_k = 1;
         out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)', b: null });
       }
       prev = cur;

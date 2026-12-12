@@ -28,7 +28,7 @@ renderer.zoom = 1;
 const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
 window.__play = play; window.__renderer = renderer; // (automated checks)
 
-let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
+let scenario = params.get('scenario') || '8v8x'; // (v0.15: on rugged land when the page opens with no query) // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
@@ -336,7 +336,7 @@ $('tabKills').onclick = () => setTab('kills');
 const scnSel = $('scn');
 scnSel.insertAdjacentHTML('afterbegin', '<option value="custom">custom (setup…)</option>');
 // v0.15 the land under any scenario (?land=): hills, a hillside, a ditch, a terrace, rough ground...
-LAND.kind = LANDS[params.get('land')] ? params.get('land') : 'flat';
+LAND.kind = LANDS[params.get('land')] ? params.get('land') : params.get('scenario') ? 'flat' : 'rugged';
 const landSel = $('land');
 landSel.innerHTML = Object.entries(LANDS).map(([k, v]) => `<option value="${k}">${k === 'flat' ? 'land: flat' : v}</option>`).join('');
 landSel.value = LAND.kind;

@@ -19,7 +19,7 @@ export const TER = {
   cell: 0.5, ext: 44, navCell: 1,
   walk: 0.75, climb: 1.3, beastClimb: 0.55, beastDown: 0.8, dropFall: 0.55,
   upSlow: 1.1, downFast: 0.3, minSpeed: 0.35, scrambleV: 0.3,
-  slopeFoot: 0.45, downhillHit: 1.0, uphillHit: 0.45, highReach: 0.3, highStab: 0.45, highJ: 0.15, lowJ: 0.35,
+  slopeFoot: 0.3, footMin: 0.62, downhillHit: 1.0, uphillHit: 0.45, highReach: 0.3, highStab: 0.45, highJ: 0.15, lowJ: 0.35,
   look: 1.4, fan: [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8], bendD: 2.6,
   pathEvery: 0.8, pathMax: 6000, slideK: 0.35,
 };
@@ -28,9 +28,9 @@ if (typeof process !== 'undefined' && process.env && process.env.TER) Object.ass
 // ground kinds (index = the value in the kind grid)
 export const GROUNDS = [
   { key: 'firm', name: 'firm ground', speed: 1, foot: 1, cost: 0 },
-  { key: 'mud', name: 'mud', speed: 0.6, foot: 0.72, stepT: 1.3, suck: 0.012, cost: 1.4, color: '#3a2a1b' },
-  { key: 'rubble', name: 'rubble', speed: 0.72, foot: 0.85, trip: 0.035, cost: 1.0, color: '#625a52' },
-  { key: 'scree', name: 'scree', speed: 0.82, foot: 0.68, slide: 1, trip: 0.02, cost: 0.9, color: '#8a8478' },
+  { key: 'mud', name: 'mud', speed: 0.6, foot: 0.82, stepT: 1.3, suck: 0.006, cost: 1.4, color: '#3a2a1b' },
+  { key: 'rubble', name: 'rubble', speed: 0.72, foot: 0.88, trip: 0.03, cost: 1.0, color: '#625a52' },
+  { key: 'scree', name: 'scree', speed: 0.82, foot: 0.78, slide: 1, trip: 0.015, cost: 0.9, color: '#8a8478' },
 ];
 export const LANDS = { flat: 'flat ground', hills: 'rolling hills', hill: 'a hill in the middle', hillside: 'a hillside (one side above)', ditch: 'a ditch with crossings', ledge: 'a raised terrace with ramps', rough: 'mud, rubble and scree', rugged: 'rugged (all of it)' };
 
@@ -212,10 +212,10 @@ const GROUND_FN = {
   hills: (rng, S) => (x, z, h, g) => (g > 0.42 ? 3 : h < -0.55 && noise(x / 3, z / 3, S + 8) > 0.45 ? 1 : 0),
   hill: (rng, S) => (x, z, h, g) => (g > 0.38 && noise(x / 2.5, z / 2.5, S + 8) > 0.4 ? 3 : 0),
   hillside: (rng, S) => (x, z, h, g) => (g > 0.4 && noise(x / 2.5, z / 2.5, S + 8) > 0.42 ? 3 : 0),
-  ditch: (rng, S) => (x, z, h) => (h < -0.85 ? 1 : 0),
+  ditch: (rng, S) => (x, z, h, g) => (h < -0.95 && g < 0.5 ? 1 : 0),
   ledge: (rng, S) => (x, z, h, g) => (g > 1.6 && noise(x / 1.5, z / 1.5, S + 4) > 0.45 ? 2 : 0), // (fallen stones at the foot)
   rough: (rng, S) => (x, z) => (noise(x / 3.4, z / 3.4, S + 11) > 0.75 ? 1 : noise(x / 2.8, z / 2.8, S + 23) > 0.78 ? 2 : noise(x / 3, z / 3, S + 37) > 0.8 ? 3 : 0),
-  rugged: (rng, S) => (x, z, h, g) => (h < -0.85 ? 1 : g > 0.45 ? 3 : noise(x / 3.4, z / 3.4, S + 11) > 0.8 ? 1 : noise(x / 2.8, z / 2.8, S + 23) > 0.79 ? 2 : 0),
+  rugged: (rng, S) => (x, z, h, g) => (h < -0.95 && g < 0.5 ? 1 : g > 0.45 ? 3 : noise(x / 3.4, z / 3.4, S + 11) > 0.8 ? 1 : noise(x / 2.8, z / 2.8, S + 23) > 0.79 ? 2 : 0),
 };
 
 // helpers for code that may run with or without terrain

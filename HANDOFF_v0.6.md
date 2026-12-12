@@ -589,3 +589,57 @@ Branch `claude/project-thread-j5c62l`, stacked on PR 19 (v0.13c).
   arena, follow, third-person and locked cameras: identical fights).
 - Weak / next: no pointer lock in some frames (then the mouse turns the view only while over it); the third-person view
   can be blocked by walls (no camera collision); player can't control beasts; no stamina cost for running.
+
+## v0.15a rugged terrain (Dec 12, Nick: "make terrain more rugged once the obstacle collisions and its effect on pathing [work]"; scope: slopes and hills, rough ground, ledges and ditches, slope-aware pathing). Live "Ragdoll Arena v0.15a"
+Branch `claude/project-thread-9gvys4`, stacked on v0.14a (PR 20). Page opens on `8v8x` on `rugged` land when there is no query.
+- **Land** (`src/v6/terrain.js`, build ORDER right after `math`): `Terrain` = height map (0.5 m cells, ±44 m) + ground kind
+  per cell. `h(x,z)` bilinear, `grad`, `normal`, `ground` (GROUNDS: firm, mud, rubble, scree), `gradeAlong`, `profile(a,b)`
+  (steepest climb/drop, ledge drop depth), `passable(a,b,who)`, `ray(a,b)` (sight over crests), `path(a,b,who)` (A* on a
+  1 m grid, edge costs cached per walker kind). Lands (`LANDS`): hills, hill, hillside (side 1 stands 2.6 m higher), ditch
+  (1.2 m deep, ~45° banks, crossings filled; 3-4 sides: a ring), ledge (a 1.25 m sheer terrace with two ramps; 3-4 sides: a
+  central mesa), rough (flat, mud/rubble/scree patches), rugged (hills x0.7 + a ditch across the middle third + patches).
+  Its own random stream: with land `flat` the world has no terrain and every fight replays bit-identically to v0.14a
+  (checked: duel, 8v8x, rhino, pavise, bestiary, ruins, 12 s, same log and head positions).
+- **Choosing it**: `sim6 LAND.kind` applies to every scenario (page select next to the scenario list, URL `&land=`, probes
+  env `LAND=`); `Arena6.lay()` builds it before anyone is placed; `onGround()` spawns on it.
+- **Physics** (`physics.js` ground contacts): with `world.terrain`, every capsule end / box corner meets the height map with
+  its normal (`gc`). Down bodies, get-ups, fall damage and dropped weapons need nothing else.
+- **Standing** (puppet.js): `gy` = ground under the pelvis, carried over the lower planted foot (`updateGy`), added to
+  `toW/toL`, the pelvis pose and the block clamps (like a creature's `lift`). Feet plant at `h` (ideal, step target, landing,
+  `physPlant`), swing from height to height over any crest, lie flat on the slope (`footTilt` -> rig `ft.tilt`). Get-ups
+  use heights from the ground (`tgtH`, `standH`, `okH`, palms `onG`); `checkFall` low pelvis is relative to the ground.
+  Creatures: `Mount.home` feet on `h`, steps between heights, the rise to `pelvisH + gy`.
+- **Going over it** (`terrainSpeed`, `terrainBounds`): uphill slower (1 - 1.1 x grade, banks over `TER.walk` 0.75 a 0.3x
+  scramble), downhill up to 15% quicker, ground kind speed (mud 0.6, rubble 0.72, scree 0.82). Nobody climbs a ledge (grade
+  > `climb` 1.3); creatures and beasts don't go up or down a bank (> 0.55 up / 0.8 down): a charge "founders against the
+  bank" (event `bank`, meter drain). A man is only taken over a ledge deeper than `dropFall` 0.55 m when driven (staggering,
+  shoved) or as the player: `fall('ledge')`, "tumbles off the edge". Scree slides you downhill (`slideK`).
+- **Balance**: `groundFoot()` (kind x slope, floor `footMin` 0.62) multiplies `footing()`; mud holds the foot (step time
+  x1.3); a foot landing on rubble/scree at speed drains the meter (`landOn`, trip x speed²), mud a little each step. In
+  `drain()` for hit/clash/push: a push downhill x(1 + grade), uphill x(1 - 0.45 grade); standing above the man you fight
+  x(1 - 0.45 dh) (`highStab`). Blows from above +15%/m energy, from below -35%/m (sim6 settleHits `eK`). The higher man's
+  brain reach +0.3 m/m (`highReach`); `aim()` may reach 0.6 x dh lower / 0.3 x dh higher.
+- **AI** (`terrainSteer`, after `steerAround` in `Brain6.think`; `steerBeast` for BeastBrain (not while charging) and
+  PackBrain): toward a foe that the straight line can't reach (ledge, bank for a beast), follow an A* path (refreshed 0.8 s,
+  look-ahead to the furthest straight-passable waypoint); else a fan of directions skips blocked ones and, away from the
+  fight (> 2.6 m), weighs mud/rubble/scree and climbs. A beast balked by a bank won't charge straight at it again for 6 s.
+  Sight: `seeLine`/`canSee` and flat shots (`shotClear`) are blocked by a crest (`Terrain.ray`); the hidden-foe target
+  penalty applies on relief too.
+- **Obstacles** sit on the lowest ground under their footprint (`baseH`), carried mantlets follow the ground.
+- **Bolts/arrows** stop where they meet the height map, and lie on it.
+- **Render** (`render.js terrainItems`): up to 64x64 lit quads round the camera target, coloured by height and ground kind
+  (blended with the corners), banks and ledge faces in rock, rubble/scree speckled; sorted with the bodies (a quad counts as
+  far as its farthest corner + 0.6 m) so hills hide what's behind them; shadows and blood decals are items on the ground.
+  Cameras (follow, third person, page follow, sheet focus), selection rings and the player's mouse plane use the ground height.
+- **Numbers** (headless; tools/v15_probe.mjs, 8v8x / rhinos, 2 fights x 30 s per land): see the table at the end of this
+  section. Planted feet sit 0.3-2 cm from the ground on average. CPU: the terrain code costs ~2% (profile: rugged 1.24 vs
+  flat 1.21 s per sim s); browser 25v25 in 2 ranks ~0.4x on rugged vs ~0.5x flat (busier fights).
+- **High ground** (5v5 hillside, 8 fights): the uphill side falls less (stability falls 1 vs 5 in a 3-fight sample) and gets
+  about as many knock-outs, but the downhill side lands more wounds overall (mostly on the uphill men's hands and forearms,
+  which sit at their face height). Left there: Nick asked not to balance 1v1-style outcomes.
+- **Probes**: `tools/v15_probe.mjs SCENARIO lands n secs` (ends, falls by cause incl. `ledge:stagger/shoved/player`, bank
+  stops, glitches, CPU, foot error, get-ups, path searches, stuck men, ground drains).
+- **Weak / next**: blocky ground-kind patches when zoomed out (one colour per quad); creature bodies stay level on slopes
+  (legs reach, the body doesn't pitch); no climbing animation (a bank is just slow); ledge falls are rare now that the AI
+  never walks off (only shoves and staggers); mantlet crews carry straight at banks; rugged land ~2x the meter falls of flat
+  in 8v8 (mostly in the muddy ditch).
