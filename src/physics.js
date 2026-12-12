@@ -210,6 +210,7 @@ export class World {
     this.impactListeners = [];
     this.stats = { maxPen: 0, maxSpeed: 0 };
     this.obstacles = []; // v0.11
+    this.terrain = null; // v0.15 (src/v6/terrain.js): null is the flat y = 0 ground
   }
   addBody(b) { this.bodies.push(b); return b; }
   addJoint(j) { this.joints.push(j); return j; }
@@ -290,7 +291,13 @@ export class World {
       else { c.ln = 0; c.lt1 = 0; c.lt2 = 0; }
       out.push(c);
     };
-    // ground
+    // ground (v0.15 a height map when the world has terrain: the contact's normal is the ground's)
+    const T = this.terrain;
+    const gc = (b, e, r, margin, key) => {
+      const g = T.h(e.x, e.z); if (e.y - r - g > margin + 0.05) return;
+      const n = T.normal(e.x, e.z), sep = (e.y - g) * n.y - r;
+      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(n, r)), n, sep, key));
+    };
     for (const b of bodies) {
       if (b.invMass === 0 || b.noGround) continue; // (kinematic bodies too: animation keeps them on the ground)
       const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
@@ -299,10 +306,12 @@ export class World {
         for (let i = 0; i < 8; i++) {
           const lc = v3(i & 1 ? he.x : -he.x, i & 2 ? he.y : -he.y, i & 4 ? he.z : -he.z);
           const p = b.worldPoint(lc);
+          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const n = T.normal(p.x, p.z), sep = (p.y - g) * n.y; if (sep < margin) add(this.makeContact(b, GROUND, p, n, sep, `${b.id}_g_${i}`)); } continue; }
           if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
         }
       } else if (b.shape.type === 'multi') {
         b.segments().forEach(([p, q, r], k) => [p, q].forEach((e, i) => {
+          if (T) return gc(b, e, r, margin, `${b.id}_g_${k}_${i}`);
           const sep = e.y - r;
           if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${k}_${i}`));
         }));
@@ -310,6 +319,7 @@ export class World {
         const [p, q, r] = b.segment();
         const ends = b.shape.hl > 0 ? [p, q] : [p];
         ends.forEach((e, i) => {
+          if (T) return gc(b, e, r, margin, `${b.id}_g_${i}`);
           const sep = e.y - r;
           if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
         });

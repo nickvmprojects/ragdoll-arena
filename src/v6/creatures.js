@@ -13,6 +13,7 @@ import { MATERIALS } from '../anatomy.js';
 import { DRIVES } from '../injury.js';
 import { PART_NAMES } from '../combat.js';
 import { twoBone } from './rig.js';
+import { terrainSteer } from './terrain.js';
 import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } from '../math.js';
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
@@ -314,7 +315,7 @@ export class Mount {
     // moving: the foot goes down ahead of its hip; turning: the feet away from the pelvis swing round
     p = vadd(p, vscale(vflat(pp.root.v), ahead));
     if (this.turn && ahead) { const rel = vsub(p, v3(fr.O.x, 0, fr.O.z)), a = this.turn * ahead; p = vadd(v3(fr.O.x, 0, fr.O.z), qrot(qyaw(a), rel)); }
-    return v3(p.x, 0, p.z);
+    return v3(p.x, pp.gh(p), p.z); // (v0.15 on the ground there)
   }
   // place everything on its standing pose at once (spawn)
   place() {
@@ -353,9 +354,9 @@ export class Mount {
       sp.t += dt; const u = clamp(sp.t / sp.T, 0, 1);
       if (u < 0.7) sp.to = this.home(fr, g, Math.max(0, sp.T - sp.t) + G.lead * (speed > 0.05 ? 1 : 0));
       const p = vlerp(sp.from, sp.to, smooth(u));
-      p.y = Math.sin(Math.PI * u) * (G.stepH + 0.06 * vlen(vsub(sp.to, sp.from))) * hs;
+      p.y = sp.from.y + (sp.to.y - sp.from.y) * smooth(u) + Math.sin(Math.PI * u) * (G.stepH + 0.06 * vlen(vflat(vsub(sp.to, sp.from)))) * hs;
       g.foot = p; bob += Math.sin(Math.PI * u);
-      if (u >= 1) { g.foot = v3(sp.to.x, 0, sp.to.z); g.step = null; }
+      if (u >= 1) { g.foot = v3(sp.to.x, pp.gh(sp.to), sp.to.z); g.step = null; }
     }
     // the body rises a little with each step's push
     this.bob += ((live.length ? G.bob * hs * bob / Math.max(1, live.length / 2) : 0) - this.bob) * Math.min(1, dt * 10);
@@ -602,7 +603,8 @@ export class Mount {
     for (const g of this.legs) if (!this.lost(g)) { keep(g.a); keep(g.b); }
     P.pelvis.setKinematic(true);
     p0.pelvis = { ...P.pelvis.pos }; q0.pelvis = { ...P.pelvis.q };
-    const pelvis = v3(pp.root.p.x, this.def.pelvisH * this.hs, pp.root.p.z);
+    pp.gy = pp.gh(pp.root.p);
+    const pelvis = v3(pp.root.p.x, this.def.pelvisH * this.hs + pp.gy, pp.root.p.z);
     pp.rigPelvis = pelvis;
     const fr = this.frame();
     for (const g of this.legs) { g.foot = this.home(fr, g); g.step = null; }
@@ -659,7 +661,9 @@ export function makeCreature(f, key) {
 // Headings only change at the beast's turn rate, so it has a turning circle; it moves along its heading, never sideways.
 export class BeastBrain {
   constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'seek'; this.t = 0; this.goreCool = 1; this.target = null; this.charges = 0; this.hits = 0; }
-  think(dt) {
+  // v0.15 terrain: seeking or recovering, a beast walks round what it can't cross (a charge commits: a bank ends it)
+  think(dt) { this.think0(dt); if (this.f.world.terrain && this.state !== 'charge') steerBeast(this.f, this.tmem ??= {}, this.target); }
+  think0(dt) {
     const f = this.f, pp = f.puppet, A = f.arena, C = f.creature.charge, hs = f.body.hs ?? 1;
     this.t += dt; this.goreCool -= dt;
     if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'seek'; return; }
@@ -681,7 +685,8 @@ export class BeastBrain {
       pp.wantYaw = Math.atan2(dir.x, dir.z);
       // turning on the spot is slow and heavy: walk on a little while turning, faster once lined up
       pp.wantV = vscale(fwd, walk * (cos > 0.9 ? 0.8 : cos > 0.5 ? 0.45 : 0.25));
-      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos) {
+      const Tn = f.world.terrain, shy = Tn && f.world.time - (pp.bankT ?? -9) < 6 && !Tn.passable(me, tp, 'beast'); // (v0.15 once balked by a bank, not straight at it again)
+      if (D > C.minD * hs && D < C.maxD * hs && cos > C.aimCos && !shy) {
         const lead = clamp(D / (walk * f.creature.rush), 0, 1.5);
         this.aim = vadd(tp, vscale(vflat(tg.body.parts.pelvis.vel), lead * 0.6));
         this.state = 'charge'; this.t = 0; this.charges++;
@@ -708,13 +713,22 @@ export class BeastBrain {
   }
 }
 
+// v0.15 steer a beast's heading round ground it can't take (terrain.js terrainSteer; it walks along its heading)
+function steerBeast(f, mem, tg) {
+  const pp = f.puppet, sp = vlen(pp.wantV); if (sp < 0.05 || f.down) return;
+  const want = v3(Math.sin(pp.wantYaw) * sp, 0, Math.cos(pp.wantYaw) * sp);
+  const sv = terrainSteer(f, want, mem, 'beast', tg), L = vlen(sv);
+  if (L < 0.05) { pp.wantV = v3(); return; }
+  const a = Math.atan2(sv.x, sv.z); if (Math.abs(wrapAngle(a - pp.wantYaw)) > 0.05) pp.wantYaw = a;
+}
 // v0.13 a pack hunter's mind (raptors). Circle: run round the prey at a ring out of his reach, toward his side or back
 // (each raptor takes its own side; packmates share a prey). Dart: when the wait is over, or he looks away, or he is
 // down, rush straight in and bite (Mount gore 'bite', aimed at his neck, arm or leg, or at whatever lies on the ground).
 // Out: run on past or away a few metres, then circle again. A raptor only ever moves along its heading (it turns fast).
 export class PackBrain {
   constructor(f, rng) { this.f = f; this.rng = rng; this.state = 'circle'; this.t = 0; this.biteCool = 0.5; this.target = null; this.side = rng() < 0.5 ? 1 : -1; this.wait = 1.5; this.darts = 0; this.bites = 0; }
-  think(dt) {
+  think(dt) { this.think0(dt); if (this.f.world.terrain) steerBeast(this.f, this.tmem ??= {}, this.target); }
+  think0(dt) {
     const f = this.f, pp = f.puppet, A = f.arena, H = f.creature.hunt, hs = f.body.hs ?? 1, rng = this.rng;
     this.t += dt; this.biteCool -= dt;
     if (f.down || f.out || !A) { pp.wantV = v3(); this.state = 'circle'; return; }

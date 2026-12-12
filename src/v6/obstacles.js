@@ -33,11 +33,18 @@ if (typeof process !== 'undefined' && process.env && process.env.OB) Object.assi
 
 export function addObstacle(arena, kind, x, z, yaw = 0) {
   const T = OBST[kind], he = v3(...T.he);
-  const o = new Obstacle({ pos: v3(x, he.y, z), yaw, he, kind, mat: T.mat, def: T, hp: T.mat === 'wood' ? 1 : null });
+  const o = new Obstacle({ pos: v3(x, he.y + baseH(arena.world, x, z, he, yaw), z), yaw, he, kind, mat: T.mat, def: T, hp: T.mat === 'wood' ? 1 : null });
   arena.world.obstacles.push(o);
   return o;
 }
 
+// v0.15 on terrain a box sits on the lowest ground under its footprint (sunk into the rest)
+export function baseH(world, x, z, he, yaw) {
+  const T = world.terrain; if (!T) return 0;
+  const c = Math.cos(yaw), s = Math.sin(yaw); let lo = T.h(x, z);
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) { const lx = a * he.x, lz = b * he.z; lo = Math.min(lo, T.h(x + lx * c + lz * s, z - lx * s + lz * c)); }
+  return lo;
+}
 // battlefield layouts. Placed in the gap between the lines (two sides face each other along z) or round the middle
 // (3-4 sides): rows of cover in no man's land, so each side has to come round or over them
 export const TERRAIN = { open: 'open field', walls: 'walls', ruins: 'ruins', mantlets: 'mantlets', carried: 'carried mantlets', rocks: 'rocks and crates' };
@@ -87,13 +94,15 @@ export function pushOut(p, r, obstacles, f = null) {
 
 // is the sight line between two points clear of sight-blocking boxes?
 export function seeLine(arena, a, b) {
+  const T = arena.world.terrain; if (T && T.relief && T.ray(a, b) != null) return false; // (v0.15 a hill crest between)
   const obs = arena.world.obstacles; if (!obs.length) return true;
   for (const o of obs) { if (!o.def.sight) continue; const t = o.ray(a, b); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
 }
 export function canSee(arena, f, o) {
-  if (!arena.world.obstacles.length) return true;
-  const a = vadd(vflat(f.body.parts.pelvis.pos), v3(0, OB.sightH * f.body.hs, 0)), b = o.body.parts.chest.pos;
+  const T = arena.world.terrain;
+  if (!arena.world.obstacles.length && !(T && T.relief)) return true;
+  const a = vadd(vflat(f.body.parts.pelvis.pos), v3(0, OB.sightH * f.body.hs + f.puppet.gy, 0)), b = T && T.relief ? o.body.parts.head.pos : o.body.parts.chest.pos;
   return seeLine(arena, a, b);
 }
 // can an arrow be lobbed from a to b at elevation th? (two straight legs through the arc's top; tall boxes only)
@@ -105,6 +114,7 @@ export function lobClear(arena, a, b, th) {
 }
 // a flat shot (crossbow, close bow shot): is the line clear of every box? (cover of any height stops a bolt)
 export function shotClear(arena, a, b, ignore = null) {
+  const T = arena.world.terrain; if (T && T.relief && T.ray(a, b, 0.4) != null) return false; // (v0.15 the ground in the way)
   const obs = arena.world.obstacles; if (!obs.length) return true;
   for (const o of obs) { if (o === ignore) continue; const t = o.ray(a, b, 0.05); if (t != null && t > 0.02 && t < 0.98) return false; }
   return true;
@@ -161,7 +171,7 @@ export class MantletCrew {
     o.crewGroups = new Set([...bearers, ...followers].flatMap((f) => [f.body.parts.pelvis.group, ...(f.weapon ? f.weapon.bodies.map((b) => b.group) : []), ...(f.shield ? [f.shield.body.group] : [])]));
     for (const f of bearers) { f.crew = this; f.puppet.carryGuard = CARRY_GUARD; }
     for (const f of followers) f.crew = this;
-    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift, o.pos.z), o.yaw);
+    o.setPose(v3(o.pos.x, o.he.y + CARRY.lift + baseH(arena.world, o.pos.x, o.pos.z, o.he, o.yaw), o.pos.z), o.yaw);
   }
   // a crew member's spot (ground point) behind the board
   slot(f) {
@@ -203,13 +213,13 @@ export class MantletCrew {
     const nf = v3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const p = vadd(o.pos, vscale(nf, this.v * dt));
     o.vel = vscale(nf, this.v); o.angVel = v3(0, clamp(dy, -CARRY.turn, CARRY.turn), 0);
-    o.setPose(v3(p.x, o.he.y + CARRY.lift, p.z), this.yaw);
+    o.setPose(v3(p.x, o.he.y + CARRY.lift + baseH(this.A.world, p.x, p.z, o.he, this.yaw), p.z), this.yaw);
   }
   // the board goes down where it is (left standing as cover); the crew are free
   setDown(why, foe) {
     const o = this.o; this.state = 'set';
     o.carried = null; o.crewGroups = null; o.vel = v3(); o.angVel = v3();
-    o.setPose(v3(o.pos.x, o.he.y, o.pos.z), this.yaw);
+    o.setPose(v3(o.pos.x, o.he.y + baseH(this.A.world, o.pos.x, o.pos.z, o.he, this.yaw), o.pos.z), this.yaw);
     for (const f of [...this.bearers, ...this.followers]) { f.crew = null; f.puppet.carryGuard = null; if (f.brain) f.brain.t = 0; }
     const who = this.bearers[0];
     if (why === 'reached' || why === 'dropped') this.A.emit({ type: 'mantlet', who: who.name, text: why === 'reached' ? `${who.name}'s crew throw down their mantlet before ${foe.name} and charge!` : `${who.name}'s crew drop their mantlet: too few are left to carry it.`, cls: 'warn' });

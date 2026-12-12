@@ -38,6 +38,8 @@ export class Camera {
   }
 }
 
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+let lit_k = 1;
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
@@ -71,10 +73,11 @@ export class Renderer {
     const g = ctx.createLinearGradient(0, ry, 0, ry + h);
     g.addColorStop(0, '#1d1b22'); g.addColorStop(1, '#2c2620');
     ctx.fillStyle = g; ctx.fillRect(rx, ry, w, h);
-    // ground grid
+    // ground grid (v0.15 terrain: the land itself, below)
+    const T = arena.world.terrain;
     ctx.strokeStyle = 'rgba(200,180,150,0.12)'; ctx.lineWidth = 1;
     const c = cam.target;
-    for (let i = -8; i <= 8; i++) {
+    for (let i = -8; i <= 8 && !T; i++) {
       for (const [a, b] of [[v3(Math.round(c.x) + i, 0, c.z - 8), v3(Math.round(c.x) + i, 0, c.z + 8)], [v3(c.x - 8, 0, Math.round(c.z) + i), v3(c.x + 8, 0, Math.round(c.z) + i)]]) {
         // clip segment to the camera's near plane by subdividing
         const N = 16; let prev = null;
@@ -87,7 +90,7 @@ export class Renderer {
         ctx.stroke();
       }
     }
-    if (this.underlay && !rect) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
+    if (this.underlay && !rect && !T) this.underlay(ctx, proj); // v0.10 blood on the ground (page effects)
     // collect drawables
     const items = [];
     for (const fighter of arena.fighters) {
@@ -108,14 +111,28 @@ export class Renderer {
     if (arena.bolts) for (const [p, q, ar] of arena.bolts.drawList()) { const seg = [p, q, ar ? 0.005 : 0.007]; items.push({ b: { pos: vscale(vadd(p, q), 0.5), userData: {}, segment: () => seg }, color: ar ? '#e0d2a8' : '#d8ccaa' }); }
     // v0.11 obstacles: boxes drawn face by face (only the faces turned to the camera), sorted with everything else
     for (const o of arena.world.obstacles || []) items.push({ b: { pos: o.pos, userData: {}, segment: () => [o.pos, o.pos, 0] }, obstacle: o });
+    // v0.15 terrain: the land as lit quads sorted with everything else, so a hill hides what is behind it. A quad
+    // counts as far as its farthest corner (+ a margin): what stands on it is drawn after it. Shadows and blood go
+    // on the ground as items just in front of the quad they lie on.
+    if (T) {
+      const near = [];
+      this.terrainItems(T, cam, proj, eye, fwd, near);
+      for (const q of near) items.push(q);
+      for (const it of items.slice()) {
+        if (it.obstacle || it.quad) continue;
+        const [p, q, r] = it.b.segment();
+        for (let k = 0; k <= 2; k += it.f ? 1 : 2) { const pt = vadd(p, vscale(vsub(q, p), k / 2)), g = T.h(pt.x, pt.z); items.push({ shadow: true, at: v3(pt.x, g, pt.z), r: r * (1 + Math.max(0, pt.y - g) * 0.15), b: { pos: v3(pt.x, g + 0.25, pt.z) } }); }
+      }
+      if (this.decalList && !rect) for (const d of this.decalList()) items.push({ decal: d, b: { pos: v3(d.x, (d.y ?? 0) + 0.25, d.z) } });
+    }
     // shadows
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    for (const o of arena.world.obstacles || []) {
+    for (const o of T ? [] : arena.world.obstacles || []) {
       const h = o.he, pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => proj(o.world(v3(x * h.x + 0.12, -h.y + 0.005, z * h.z + 0.08))));
       if (pts.every(Boolean)) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill(); }
     }
     for (const it of items) {
-      if (it.obstacle) continue;
+      if (it.obstacle || T) continue;
       const [p, q, r] = it.b.segment();
       for (let k = 0; k <= 2; k++) {
         const pt = vadd(p, vscale(vsub(q, p), k / 2));
@@ -127,10 +144,13 @@ export class Renderer {
     }
     this.picks = rect ? null : [];
     // sort by depth of centre (far first)
-    for (const it of items) { const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
+    for (const it of items) { if (it.quad) continue; const d = vsub(it.b.pos, eye); it.depth = vdot(d, fwd); }
     items.sort((a, b) => b.depth - a.depth);
     const light = vnorm(v3(0.4, 1, 0.3));
     for (const it of items) {
+      if (it.quad) { const P = it.pts; ctx.beginPath(); ctx.moveTo(P[0].x, P[0].y); ctx.lineTo(P[1].x, P[1].y); ctx.lineTo(P[2].x, P[2].y); ctx.lineTo(P[3].x, P[3].y); ctx.closePath(); ctx.fillStyle = it.fill; ctx.fill(); ctx.strokeStyle = it.edge; ctx.lineWidth = 1; ctx.stroke(); continue; }
+      if (it.shadow) { const sp = proj(it.at); if (sp) { const rr = it.r * sp.s; ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, Math.PI * 2); ctx.fill(); } continue; }
+      if (it.decal) { const d = it.decal, sp = proj(v3(d.x, d.y ?? 0, d.z)); if (sp) { const rr = d.r * sp.s; ctx.fillStyle = 'rgba(80,8,12,0.45)'; ctx.beginPath(); ctx.ellipse(sp.x, sp.y, rr, rr * 0.45, 0, 0, 7); ctx.fill(); } continue; }
       if (it.obstacle) { this.drawBox(it.obstacle, proj, eye, light); continue; }
       // v0.9a a shield: its outline as a filled board with a rim (and a boss), lit by how its face meets the light
       if (it.b.userData.outline) {
@@ -253,6 +273,35 @@ export class Renderer {
     ctx.restore();
   }
   // v0.11 an obstacle box: each face turned to the camera, lit by how it meets the light; wood shows planks, stone courses
+  // v0.15 the terrain round the camera's target: quads of the height map (coarser when zoomed out), each lit by its
+  // slope, coloured by its ground kind (and a little by its height), stony grounds speckled
+  terrainItems(T, cam, proj, eye, fwd, out) {
+    const cs = cam.dist > 22 ? 1 : 0.5, Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), c = cam.target;
+    const x0 = Math.floor((c.x - Rr) / cs) * cs, z0 = Math.floor((c.z - Rr) / cs) * cs, n = Math.ceil(2 * Rr / cs);
+    const L = vnorm(v3(0.4, 1, 0.3)), span = Math.max(0.5, T.hi - T.lo);
+    const row = []; // projected points of the previous row
+    const P = (x, z) => { const y = T.h(x, z), p = v3(x, y, z), s = proj(p); if (!s) return null; s.d = vdot(vsub(p, eye), fwd); s.y3 = y; return s; };
+    let prev = null;
+    for (let j = 0; j <= n; j++) {
+      const z = z0 + j * cs, cur = [];
+      for (let i = 0; i <= n; i++) cur.push(P(x0 + i * cs, z));
+      if (prev) for (let i = 0; i < n; i++) {
+        const a = prev[i], b = prev[i + 1], d = cur[i + 1], e = cur[i];
+        if (!a || !b || !d || !e) continue;
+        const x = x0 + (i + 0.5) * cs, zc = z - cs / 2;
+        const dx = (b.y3 + d.y3 - a.y3 - e.y3) / (2 * cs), dz = (e.y3 + d.y3 - a.y3 - b.y3) / (2 * cs);
+        const nn = vnorm(v3(-dx, 1, -dz)), lit = 0.5 + 0.6 * Math.max(0, vdot(nn, L));
+        const g = T.ground(x, zc), hk = ((a.y3 + d.y3) / 2 - T.lo) / span;
+        const steep = Math.hypot(dx, dz);
+        let base = g.color ? mix('#4d4731', g.color, 0.75) : mix('#3f3a29', '#65634a', clamp01(hk));
+        const rock = steep > 0.8 ? clamp01((steep - 0.8) / 0.5) : 0;
+        if (rock) base = mix(base, '#6a6258', rock); // (banks and ledge faces: bare earth and rock)
+        if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.85 + 0.3 * (hsh - Math.floor(hsh)); } else lit_k = 1;
+        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)', b: null });
+      }
+      prev = cur;
+    }
+  }
   drawBox(o, proj, eye, light) {
     const ctx = this.ctx, h = o.he, base = o.def && o.def.color || '#777';
     const C = (x, y, z) => o.world(v3(x * h.x, y * h.y, z * h.z));
@@ -302,10 +351,12 @@ export class Renderer {
     let c = v3(), n = 0;
     for (const f of alive) { c = vadd(c, f.body.parts.pelvis.pos); n++; }
     c = vscale(c, 1 / n); c.y = 0.9;
+    const T = arena.world.terrain, gy = (p) => (T ? T.h(p.x, p.z) : 0); // (v0.15 over the ground there)
+    c.y += gy(c);
     let spread = 0;
     for (const f of alive) spread = Math.max(spread, vlen(vsub(v3(f.body.parts.pelvis.pos.x, 0.9, f.body.parts.pelvis.pos.z), c)));
     // v0.10 zoom (view only: the simulation never reads the camera) and following one fighter
-    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9, p.z); spread = 1.5; }
+    if (this.followF && !this.followF.removed) { const p = this.followF.body.parts.pelvis.pos; c = v3(p.x, 0.9 + gy(p), p.z); spread = 1.5; }
     const k = Math.min(1, dt * 2);
     this.cam.target = vadd(this.cam.target, vscale(vsub(c, this.cam.target), k));
     const wantDist = Math.max(4.5, spread * 2.4 + 3) * (this.zoom ?? 1);

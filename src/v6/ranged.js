@@ -76,12 +76,15 @@ export class Bolts {
       // v0.11 obstacles: a box in the way (nearest hit wins, like a body)
       for (const o of A.world.obstacles) { const t = o.ray(p0, p1); if (t != null && (!best || t < best.s)) best = { s: t, obstacle: o }; }
       // the ground
-      if (p1.y <= 0 && (!best || (p0.y > 0 && p0.y / (p0.y - p1.y) < best.s))) best = { s: p0.y > 0 ? p0.y / (p0.y - p1.y) : 0, ground: true };
+      // (v0.15 the height of the ground under each end: a hillside in the way stops a flat shot)
+      const T = A.world.terrain, g0 = T ? T.h(p0.x, p0.z) : 0, g1 = T ? T.h(p1.x, p1.z) : 0, a0 = p0.y - g0, a1 = p1.y - g1;
+      if (a1 <= 0 && (!best || (a0 > 0 && a0 / (a0 - a1) < best.s))) best = { s: a0 > 0 ? a0 / (a0 - a1) : 0, ground: true };
       if (!best) { b.p = p1; if (b.age < 6) keep.push(b); continue; }
       const at = vadd(p0, vscale(vsub(p1, p0), best.s));
-      if (best.ground) { this.stick(b, null, v3(at.x, 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
+      const gAt = T ? T.h(at.x, at.z) : 0;
+      if (best.ground) { this.stick(b, null, v3(at.x, gAt + 0.01, at.z)); if (b.live) this.stats.ground++; continue; }
       if (best.obstacle) { this.onObstacle(b, best.obstacle, at); continue; }
-      if (!b.live) { this.stick(b, null, v3(at.x, 0.01, at.z)); continue; } // a spent bolt just drops
+      if (!b.live) { this.stick(b, null, v3(at.x, gAt + 0.01, at.z)); continue; } // a spent bolt just drops
       const { f: victim, body, shield } = best.what;
       if (shield) { this.onShield(b, victim, body, at); continue; }
       this.onBody(b, victim, body, at, best);

@@ -7,6 +7,7 @@
 import { MOVES, TARGETS, movesFor } from './moves.js';
 import { XB } from './ranged.js';
 import { steerAround, canSee, shotClear, lobClear } from './obstacles.js';
+import { terrainSteer, TER } from './terrain.js';
 import { ARMOR_SETS } from '../anatomy.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot, clamp, qrot } from '../math.js';
 
@@ -96,6 +97,8 @@ export class Brain6 {
     // v0.11 obstacles: whatever was decided, walk round boxes in the way (wall following, obstacles.js)
     const f = this.f, pp = f.puppet;
     if (f.world.obstacles.length && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = steerAround(f.arena || { world: f.world }, vflat(f.body.parts.pelvis.pos), pp.wantV, this.around ??= {}, f);
+    // v0.15 rugged terrain: round ditches, ledges and bad ground (terrain.js)
+    if (f.world.terrain && !f.down && !f.crew && vlen(pp.wantV) > 0.05) pp.wantV = terrainSteer(f, pp.wantV, this.tpath ??= {}, f.creature ? 'beast' : 'man');
   }
   decide() {
     const f = this.f;
@@ -296,7 +299,7 @@ export class Brain6 {
         const taken = allies.filter((a) => a.opponent === x.o && !a.down).length;
         const sc = x.d + G6.behindW * (1 - x.cos) / 2 - (x.o === f.opponent ? G6.stick : 0) + G6.crowdW * taken
           - (x.o.opponent === f && !x.o.down ? G6.threatW : 0) - (x.o.down && x.d < 2 ? G6.downW : 0) + (x.o.down && x.d >= 2 ? 1.5 : 0)
-          + (A.world.obstacles.length && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
+          + ((A.world.obstacles.length || (A.world.terrain && A.world.terrain.relief)) && x.d > 2 && !canSee(A, f, x.o) ? G6.hiddenW : 0); // v0.11 a foe out of sight behind a wall
         if (sc < bs) { bs = sc; best = x.o; }
       }
       if (best !== f.opponent) { this.lastD = null; this.switches = (this.switches ?? 0) + 1; }
@@ -361,7 +364,9 @@ export class Brain6 {
       pp.wantV = vadd(d < keep ? vscale(dir, -B6.walkV) : v3(), vscale(side, this.circle * B6.circleV * 2));
       return;
     }
-    const set = this.moveSet(), om = opp.puppet.move, mm = pp.move;
+    let set = this.moveSet(); const om = opp.puppet.move, mm = pp.move;
+    // v0.15 the higher man reaches a little further down at the lower one (and the lower one falls short)
+    if (f.world.terrain && set) { const dh = clamp((pp.gy ?? 0) - (opp.puppet.gy ?? 0), -1, 1); if (Math.abs(dh) > 0.12) { const k = TER.highReach * dh, s2 = {}; for (const [n, m] of Object.entries(set)) s2[n] = m && m.reach ? { ...m, reach: Math.max(0.4, m.reach + k) } : m; set = s2; } }
     // v0.9a a feint: once his shield has gone to meet the blow (or anyway, half the time), turn it onto the other line
     const fm = pp.move, fe = this.feint;
     if (fe && fm && fm.id === fe.id && fm.phase === 'windup' && fm.t >= fe.at) {
