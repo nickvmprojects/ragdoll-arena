@@ -70,6 +70,17 @@
   #pad #bPick { right: 150px; bottom: 80px; width: 56px; height: 56px; }
   #pad #bLock { right: 80px; bottom: 146px; width: 50px; height: 50px; }
   #pad #bLock.on { background: rgba(220,80,50,0.6); }
+  /* v0.16b takeover: the menu below the view hides (M or "menu" brings it back); body outlines for me and the foe I hit */
+  body.playing:not(.menu) #bar, body.playing:not(.menu) #tabs, body.playing:not(.menu) #pane { display: none; }
+  body.playing:not(.menu) #view { height: 100vh; height: 100dvh; }
+  #hRow { display: flex; gap: 8px; align-items: flex-start; } #hMain { min-width: 0; }
+  #hFig { flex: none; text-align: center; font-size: 10px; opacity: 0.95; } #hFig canvas, #foeBox canvas { display: block; width: 64px; height: 119px; margin: 0 auto 2px; }
+  #foeBox { position: absolute; right: 8px; top: 8px; width: 120px; z-index: 3; pointer-events: none; text-align: center; font-size: 11px; line-height: 1.3;
+    background: rgba(10,9,12,0.45); border: 1px solid rgba(90,70,50,0.6); border-radius: 6px; padding: 5px 4px; transition: opacity 0.15s; }
+  #foeBox #fName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
+  #foeBox .dmg { color: #ffd070; font-weight: 600; } #foeBox .bad, #hFig .bad { color: #ff6a5a; } #foeBox .warn, #hFig .warn { color: #f0c060; }
+  #stage.mobile #hFig canvas { width: 44px; height: 82px; } #stage.mobile #hHelp { display: none; }
+  #stage.mobile #hud { max-width: calc(100% - 150px); } #stage.mobile #foeBox { width: 96px; } #stage.mobile #foeBox canvas { width: 46px; height: 86px; }
   #perfHud { position: absolute; left: 8px; top: 8px; display: none; font: 11px/1.35 monospace; color: #d8d0c0; background: rgba(10,10,10,0.6); padding: 5px 8px; border-radius: 4px; pointer-events: none; white-space: pre; }
   #perfHud.on { display: block; }
 </style>
@@ -102,7 +113,7 @@
   <div class="row"><label><input type="checkbox" id="pSlow"> half speed while I play</label></div>
   <div class="note"><b>PC</b>: WASD move (relative to the view) · mouse aims (follow) or turns the view (third person) · left click stabs, a drag up / sideways / down cuts high / side / low (or keys 1-4) · hold right button: shield up, or a parry without one (also R) · Space sidestep · Shift run · Z lock on (Q too), Tab next foe · F aim and shoot (again: lower) · E pick up your dropped weapon · C switch camera · ← → turn the view. Shield up + click: shield bash.</div>
   <div class="note"><b>Mobile</b>: left stick moves (to the rim: run) · strike: tap stabs, swipe cuts · shield / parry · dodge · shoot · lock · tap a foe to lock on him · drag the view to turn it.</div>
-  <div class="note">Your fighter has the same body, strength, stamina and wounds as the AI's: nothing is boosted. Tap a fighter and use "take over" in his panel to pick someone in particular.</div>
+  <div class="note">Your fighter has the same body, strength, stamina and wounds as the AI's: nothing is boosted. Tap a fighter and use "take over" in his panel to pick someone in particular, or triple-click (triple-tap) him to take him over at once. While you play, the menu and log below are hidden: M or the "menu" button brings them back.</div>
   <div class="row"><button id="pWho">take over</button><button id="pClose">close</button></div>
 </div></div>
 <script>
