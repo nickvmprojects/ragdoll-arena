@@ -58,4 +58,20 @@ What the baseline says:
 | 2 | Collision broadphase: each body's own box test against the other group's box before pairing (looser than the exact pair test by 1 cm, so nothing that would collide is dropped); cheapest distance test first | Cumulative with 1: 5v5 ~30-39%, 8v8x ~24-39%, 25v25 ~33-36% | Pair sort mostly gone from the profile | Replays bit-identical | 0.3 | Kept | The best return so far, about 50-60% per hour |
 | 3 | Scalar contact solve (no temporaries); joint-limit impulses in a typed array (a keyed store of doubles boxed every write) | Within A/B noise on top of 2; alloc 1.25 GB -> 0.78 GB per sim s on 5v5 | GC ms per sim s about halved on 5v5 | Replays bit-identical | 0.3 | Kept | Cheap; mostly memory |
 | 4 | 120 Hz physics step (motion-changing) | ~2x fewer steps | | **Fails:** crossbow hits drop from 11.5 to 1.5 per 8v8x fight (z -8), and parries rise (z +3.8). The stock wobbles too much to settle on the aim line. | 0.2 | Dropped | Big battles (over 18 a side) already run at 120 Hz, so **their crossbows were mostly missing before v0.16** |
-| 5 | 10 solver passes instead of 14 | Expected ~5% (the solve loop is about 20% of the time) | | Every key stat within 1.5 standard errors | 0.1 | Pending a timing check | |
+| 5 | 10 solver passes instead of 14 | Expected ~5% (the solve loop is about 20% of the time) | | Every key stat within 1.5 standard errors, **but** the new wobble metric (`shake`, how much the chest's and head's spin changes between screen frames) rises 8-11% (z +2.5 to +4.5 in all four scenarios) | 0.2 | Dropped | The solver sits close to its stability limit; fewer passes show as visible jitter |
+| 6 | 180 Hz physics step | ~25% fewer steps | | Stats hold; shake +8-11% (z +2.5 to +6.5); crossbow hits drop in the bestiary (z -2.6) | 0.3 | Dropped | Same story as 5. 200 Hz keeps crossbow hits but would likely shake too. |
+| 7 | New metric: `shake` (visible wobble) added to the feel check after 5 and 6 passed every older stat | | | | 0.2 | Kept (tool) | The stats alone would have let a visibly shakier build through |
+| 8 | Page steps at the arena's own step (bug fix) | Crowd battles (over 18 a side, 120 Hz) were stepped every 1/240 s of real time, so they ran at **double speed** whenever the CPU kept up, and used twice the CPU | | Big battles now play at true speed | 0.1 | Kept | Found while setting up 120 Hz tests |
+| 9 | Terrain cell colours cached in the renderer | Rugged draw time 10.4 -> 7.1 and 14.5 -> 8.9 ms per frame (paired browser runs) | | Identical picture | 0.2 | Kept | |
+| 10 | In-page perf readout (perf button or `?perf=1`) | | | | 0.2 | Kept (tool) | fps, slowest 5% of frames, sim and draw ms per frame, sim speed, Hz, heap |
+
+### Crossbows in big battles (finding, not fixed here)
+Battles over 18 a side step at 120 Hz (since v0.8b). At 120 Hz the crossbow stock never settles on the aim line: in 8v8x at 120 Hz, all 17 loosed bolts were "hurried" at an aim error of 0.113 rad, against 0 of 31 at 240 Hz (0.004 rad). Bolt hits on bodies fall from 11 to 0. So crossbows in 25v25 have mostly been missing. Options: fix the aim check for coarse steps, or run big battles at 240 Hz now that the core is faster. This is for Nick to choose.
+
+### Browser, paired runs (v0.15a page vs the current page, back to back)
+| Scenario | fps old -> new | Sim ms/frame | Draw ms/frame | Sim speed |
+|---|---|---|---|---|
+| 8v8x-rugged (round 1) | 14.4 -> 19.9 | 48.2 -> 31.9 | 10.4 -> 7.1 | 0.72 -> 0.90 |
+| 8v8x-rugged (round 2) | 10.2 -> 15.0 | 68.0 -> 43.2 | 14.5 -> 8.9 | 0.52 -> 0.74 |
+| 25v25 (round 1) | 6.9 -> 10.8 | 129.9 -> 69.1 | 6.2 -> 8.3 | 0.71 -> 0.55 (old page ran it at double speed) |
+| 25v25 (round 2) | 5.9 -> 16.7 | 149.5 -> 44.1 | 7.7 -> 5.8 | 0.62 -> 0.78 |

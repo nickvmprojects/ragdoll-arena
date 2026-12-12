@@ -7991,7 +7991,8 @@ if (typeof process !== 'undefined' && process.env && process.env.P6) {
   for (const [k, v] of Object.entries(o)) { if (typeof v === 'object' && P6[k]) Object.assign(P6[k], v); else P6[k] = v; }
 }
 const LOWER = ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
-const REGION = (n) => /hip|knee|ankle/.test(n) ? 'legs' : /Back|neck/.test(n) ? 'trunk' : /R$/.test(n) ? 'armR' : 'armL';
+const REGION0 = (n) => /hip|knee|ankle/.test(n) ? 'legs' : /Back|neck/.test(n) ? 'trunk' : /R$/.test(n) ? 'armR' : 'armL';
+const REGIONS = new Map(), REGION = (n) => { let r = REGIONS.get(n); if (r === undefined) REGIONS.set(n, r = REGION0(n)); return r; }; // (v0.16 memo: regexes per joint per step)
 let MOVE_ID = 0;
 
 // a move in progress: key poses in the root frame, sampled every step
