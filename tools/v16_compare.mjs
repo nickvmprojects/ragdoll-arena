@@ -30,7 +30,7 @@ if (B0 && B1) {
 }
 const F0 = load(`perf/fid-${a}.json`), F1 = load(`perf/fid-${b}.json`);
 if (F0 && F1) {
-  console.log('FEEL (experience stats, z = difference in standard errors; |z| >= 2 flagged)');
+  console.log('FEEL (experience stats, z = difference in standard errors; |z| >= 2 flagged; with ~70 stats tested, 2-3 flags are expected by chance, so a flag on a key stat or |z| >= 3 is what counts)');
   for (const k of Object.keys(F1.rows)) {
     const x = F0.rows[k], y = F1.rows[k]; if (!x) continue;
     const moved = [];
@@ -40,6 +40,8 @@ if (F0 && F1) {
       if (Math.abs(z) >= 2) moved.push(`${m} ${x[m].mean}->${y[m].mean} (z ${z.toFixed(1)})`);
     }
     const same = JSON.stringify(x.raw.map((r) => [r.seed, r.tEnd, r.falls, r.wounds])) === JSON.stringify(y.raw.map((r) => [r.seed, r.tEnd, r.falls, r.wounds]));
-    console.log(' ' + k.padEnd(12), same ? 'every fight identical' : moved.length ? 'MOVED: ' + moved.join('; ') : 'fights differ, stats the same');
+    // the stats a player notices most, always shown with their z
+    const key = ['tEnd', 'falls', 'wounds', 'kills', 'glitches', 'move', 'parries', 'shake'].map((m) => { if (!x[m]) return ''; const se = Math.hypot(x[m].se, y[m].se), z = se ? (y[m].mean - x[m].mean) / se : 0; return `${m} ${x[m].mean}->${y[m].mean} (${z >= 0 ? '+' : ''}${z.toFixed(1)})`; }).join(', ');
+    console.log(' ' + k.padEnd(12), same ? 'every fight identical' : moved.length ? 'MOVED: ' + moved.join('; ') : 'fights differ, stats the same', '\n   ' + key);
   }
 }

@@ -70,12 +70,14 @@
   #pad #bPick { right: 150px; bottom: 80px; width: 56px; height: 56px; }
   #pad #bLock { right: 80px; bottom: 146px; width: 50px; height: 50px; }
   #pad #bLock.on { background: rgba(220,80,50,0.6); }
+  #perfHud { position: absolute; left: 8px; top: 8px; display: none; font: 11px/1.35 monospace; color: #d8d0c0; background: rgba(10,10,10,0.6); padding: 5px 8px; border-radius: 4px; pointer-events: none; white-space: pre; }
+  #perfHud.on { display: block; }
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="view"></canvas></div>
+<div id="stage"><canvas id="view"></canvas><div id="perfHud"></div></div>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select><select id="land" title="the land (any scenario)"></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><button id="perfBtn" title="performance readout">perf</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select><select id="land" title="the land (any scenario)"></select>
   <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">__VERSION__</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>

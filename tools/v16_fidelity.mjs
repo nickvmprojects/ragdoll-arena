@@ -19,18 +19,26 @@ if (process.argv[2] === '--child') {
   const A = SCENARIOS6[scn.replace(/-rugged$/, '')](+seed);
   const R = { scn, seed: +seed, over: 0, tEnd: +secs, move: 0 };
   for (const k of Object.values(COUNT)) R[k] = 0;
-  const last = new Map(); let li = 0;
+  const last = new Map(), wprev = new Map(); let li = 0, shakeN = 0; R.shake = 0;
   while (A.time < +secs && !A.over) {
     A.step();
     while (li < A.log.length) { const k = COUNT[A.log[li++].type]; if (k) R[k]++; }
-    if (A.frame % 24 === 0) for (const f of A.fighters) {
+    // shake: how much the chest's and head's spin changes between screen frames (1/60 s) for men on their feet,
+    // averaged (rad/s): visible wobble that the stats above can't see; the same at any physics step rate
+    if (A.frame % Math.max(1, Math.round(1 / 60 / A.dt)) === 0) for (const f of A.fighters) {
+      if (f.out || f.down || f.mount) { wprev.delete(f); continue; }
+      const c = f.body.parts.chest.angVel, h = f.body.parts.head.angVel, q = wprev.get(f);
+      if (q) { R.shake += Math.hypot(c.x - q[0], c.y - q[1], c.z - q[2]) + Math.hypot(h.x - q[3], h.y - q[4], h.z - q[5]); shakeN += 2; }
+      wprev.set(f, [c.x, c.y, c.z, h.x, h.y, h.z]);
+    }
+    if (A.frame % Math.max(1, Math.round(0.1 / A.dt)) === 0) for (const f of A.fighters) {
       if (f.out) continue; const p = f.body.parts.pelvis.pos, q = last.get(f);
       if (q) R.move += Math.hypot(p.x - q.x, p.z - q.z); last.set(f, { x: p.x, z: p.z });
     }
   }
   if (A.over) { R.over = 1; R.tEnd = A.time; }
   R.glitches = A.glitches ?? 0; R.down = A.fighters.filter((f) => f.out).length;
-  R.move /= A.fighters.length;
+  R.move /= A.fighters.length; R.shake = +(R.shake / Math.max(1, shakeN)).toFixed(3);
   process.send(R); process.exit(0);
 }
 

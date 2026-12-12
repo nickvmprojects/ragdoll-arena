@@ -21,6 +21,9 @@ import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBr
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
 export const DT6 = 1 / 240;
+// v0.16 step tunables for the performance experiments (env STEP6='{"hz":180,"iters":10}'); defaults = v0.15
+export const STEP6 = { hz: 240, iters: 14 };
+if (typeof process !== 'undefined' && process.env && process.env.STEP6) Object.assign(STEP6, JSON.parse(process.env.STEP6));
 export const ARM_MIN = 0.8;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
@@ -149,9 +152,9 @@ export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
     // v0.8b crowd mode: a coarser step (1/120 s) for big battles; everything per step reads this.dt
-    this.dt = opts.dt ?? DT6;
+    this.dt = opts.dt ?? (STEP6.hz === 240 ? DT6 : 1 / STEP6.hz);
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
-    if (opts.iters) this.world.iterations = opts.iters;
+    if (opts.iters) this.world.iterations = opts.iters; else if (STEP6.iters !== 14) this.world.iterations = STEP6.iters;
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;

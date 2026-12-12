@@ -4,7 +4,7 @@
 // v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
 // (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
 // the simulation never reads the camera, the zoom, the selection or the effects.
-import { SCENARIOS6 as SCENARIOS, DT6 as DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } from './sim6.js';
+import { SCENARIOS6 as SCENARIOS, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } from './sim6.js';
 import { LANDS } from './terrain.js';
 import { Renderer } from '../render.js';
 import { renderBody } from '../integrity.js';
@@ -407,13 +407,32 @@ if (params.get('sheet')) {
   resize(); window.addEventListener('resize', resize);
   start(seed); autoPlay();
   let last = performance.now();
+  // v0.16 performance readout (perf button or ?perf=1): frames per second, slowest frames, where a frame's time
+  // goes (sim / drawing), sim speed vs real time and the JS heap, over the last second
+  const PF = { sim: 0, draw: 0, frames: [], t: 0, on: params.get('perf') === '1' };
+  const hud = $('perfHud'); if (PF.on) hud.classList.add('on');
+  $('perfBtn').onclick = () => { PF.on = !PF.on; hud.classList.toggle('on', PF.on); };
+  const perfHud = (rdt) => {
+    PF.frames.push(rdt * 1000); PF.t += rdt;
+    if (PF.t < 1) return;
+    const fr = PF.frames, n = fr.length, s = [...fr].sort((a, b) => a - b), mem = performance.memory;
+    if (PF.on) hud.textContent = `${Math.round(n / PF.t)} fps   slowest 5%: ${s[Math.floor(n * 0.95)]?.toFixed(0)} ms\n` +
+      `sim ${(PF.sim / n).toFixed(1)} ms/frame   draw ${(PF.draw / n).toFixed(1)} ms/frame\n` +
+      `sim speed ${(perf.x ?? 1).toFixed(2)}x   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
+      (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '');
+    PF.frames = []; PF.t = 0; PF.sim = 0; PF.draw = 0;
+  };
   const loop = (now) => {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     play.input();
     if (!paused) {
       acc += dt * speed * play.timeScale();
       let n = 0;
-      while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
+      // (v0.16 steps of the arena's own dt: crowd battles step 1/120 s, and stepping them every 1/240 s of real time
+      // played them at double speed whenever the CPU could keep up)
+      const ts = performance.now();
+      while (acc >= arena.dt && n < 40) { arena.step(); acc -= arena.dt; n++; }
+      PF.sim += performance.now() - ts;
       if (n >= 40) acc = 0;
       stepFx(dt * speed);
     }
@@ -426,7 +445,8 @@ if (params.get('sheet')) {
     }
     if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
     if (play.f) { play.camera(dt); play.syncHud(); } else renderer.follow(arena, dt);
-    renderer.draw(arena);
+    { const td = performance.now(); renderer.draw(arena); PF.draw += performance.now() - td; }
+    perfHud(rdt);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
     if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }

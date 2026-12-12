@@ -279,7 +279,8 @@ export class Renderer {
     const Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), cs = Math.max(0.5, Math.ceil(2 * Rr / 64 * 2) / 2), c = cam.target; // (at most ~64 x 64 quads)
     const x0 = Math.floor((c.x - Rr) / cs) * cs, z0 = Math.floor((c.z - Rr) / cs) * cs, n = Math.ceil(2 * Rr / cs);
     const L = vnorm(v3(0.4, 1, 0.3)), span = Math.max(0.5, T.hi - T.lo);
-    const row = []; // projected points of the previous row
+    if (this._tc !== T) { this._tc = T; this._tcc = new Map(); } // (colour caches belong to one terrain)
+    let cc = this._tcc.get(cs); if (!cc) this._tcc.set(cs, cc = new Map());
     const P = (x, z) => { const y = T.h(x, z), p = v3(x, y, z), s = proj(p); if (!s) return null; s.d = vdot(vsub(p, eye), fwd); s.y3 = y; return s; };
     let prev = null;
     for (let j = 0; j <= n; j++) {
@@ -289,6 +290,9 @@ export class Renderer {
         const a = prev[i], b = prev[i + 1], d = cur[i + 1], e = cur[i];
         if (!a || !b || !d || !e) continue;
         const x = x0 + (i + 0.5) * cs, zc = z - cs / 2;
+        // v0.16 a cell's colour never changes: cached per cell size and cell (it was ~40% of a rugged frame's drawing)
+        const ck = Math.round(x / cs) * 65536 + Math.round(zc / cs), hit = cc.get(ck);
+        if (hit) { out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: hit.fill, edge: hit.edge, b: null }); continue; }
         const dx = (b.y3 + d.y3 - a.y3 - e.y3) / (2 * cs), dz = (e.y3 + d.y3 - a.y3 - b.y3) / (2 * cs);
         const nn = vnorm(v3(-dx, 1, -dz)), lit = 0.5 + 0.6 * Math.max(0, vdot(nn, L));
         const g = T.ground(x, zc), hk = ((a.y3 + d.y3) / 2 - T.lo) / span;
@@ -301,7 +305,8 @@ export class Renderer {
         const rock = steep > 0.8 ? clamp01((steep - 0.8) / 0.5) : 0;
         if (rock) base = mix(base, '#6a6258', rock); // (banks and ledge faces: bare earth and rock)
         if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.93 + 0.14 * (hsh - Math.floor(hsh)); } else lit_k = 1;
-        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)', b: null });
+        const look = { fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)' }; cc.set(ck, look);
+        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: look.fill, edge: look.edge, b: null });
       }
       prev = cur;
     }

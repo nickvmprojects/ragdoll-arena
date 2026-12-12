@@ -1,0 +1,51 @@
+{
+ "label": "chk",
+ "secs": 6,
+ "reps": 1,
+ "when": "2026-12-12T20:49:45.620Z",
+ "node": "v22.23.5",
+ "rows": {
+  "duel": {
+   "fighters": 2,
+   "bodies": 36,
+   "ms": 72.2,
+   "cpuMs": 146.1,
+   "gcMs": 5.6,
+   "gcN": 13.3,
+   "allocMB": 129.8,
+   "peakMB": 24,
+   "spread": 0,
+   "realtimeX": 13.85,
+   "hash": "e2461224:14",
+   "stable": true
+  },
+  "5v5": {
+   "fighters": 10,
+   "bodies": 180,
+   "ms": 481.4,
+   "cpuMs": 685.4,
+   "gcMs": 29.6,
+   "gcN": 47.2,
+   "allocMB": 714.5,
+   "peakMB": 28.1,
+   "spread": 0,
+   "realtimeX": 2.08,
+   "hash": "d89680b9:119",
+   "stable": true
+  },
+  "bestiary": {
+   "fighters": 16,
+   "bodies": 349,
+   "ms": 1306.3,
+   "cpuMs": 1683.7,
+   "gcMs": 84.6,
+   "gcN": 123.2,
+   "allocMB": 1840.7,
+   "peakMB": 55.6,
+   "spread": 0,
+   "realtimeX": 0.77,
+   "hash": "4d32293c:331",
+   "stable": true
+  }
+ }
+}

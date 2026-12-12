@@ -1,0 +1,23 @@
+{
+ "label": "ab-tmp",
+ "secs": 3,
+ "reps": 1,
+ "when": "2026-12-12T20:51:21.951Z",
+ "node": "v22.23.5",
+ "rows": {
+  "25v25": {
+   "fighters": 50,
+   "bodies": 923,
+   "ms": 1491.2,
+   "cpuMs": 2497.1,
+   "gcMs": 169,
+   "gcN": 120.3,
+   "allocMB": 1768.5,
+   "peakMB": 71,
+   "spread": 0,
+   "realtimeX": 0.67,
+   "hash": "b755b5a4:273",
+   "stable": true
+  }
+ }
+}
