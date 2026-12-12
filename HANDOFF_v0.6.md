@@ -653,3 +653,21 @@ Branch `claude/project-thread-9gvys4`, stacked on v0.14a (PR 20). Page opens on 
 - Dropped: 120 Hz, 180 Hz, 10 solver passes. They passed the combat stats but raised `shake` 8-11% (visible wobble).
 - Finding (Nick choosing on a card): crowd battles (> 18 a side) run at 120 Hz, where the crossbow stock never settles: every bolt is "hurried", aim error 0.113 vs 0.004 rad, almost no body hits.
 - NEXT (fresh thread): sim in a Web Worker (blob: workers are allowed in the artifact frame). Design: the main thread builds the same arena from the same seed (construction is deterministic) as a never-stepped "shadow"; the worker steps the real one and posts body poses (Float32Array, transferable) plus per-fighter view state and new log entries each frame; player input goes to the worker as messages. Risk is the long tail of state the UI reads (health, injury, xbow, stamina, lost parts, bolts) and log events that hold fighter objects (map them by name). Expected: 60 fps drawing in mid battles on multi-core PCs; sim speed itself barely changes. Further bit-identical gains: rig/puppet vector code (functional style allocates heavily), prepJoint matrices.
+
+## v0.16b: takeover HUD body outlines, hidden menu, triple-click takeover (Dec 12 2026)
+Nick: "once taken over, hide the menu below the screen, add a transparent visual outline to represent body integrity, and,
+whenever an enemy is hit, also show the same outline ... with a highlight on the last part struck and a small indicator
+or the damage amount"; "also allow quick takeover with a triple click". View/HUD only (the sim worker is being built in
+parallel, so nothing here touches the sim).
+- src/v6/hudbody.js: `drawBody(canvas, fighter, hit, now)` draws a see-through figure (seen from behind, his left on the
+  left). Fill = worst tissue wound (integrity.js colours), rim = armour (steel blue; amber once dented/torn), dashed = lost.
+  Parts with no place on the figure (centaur/beast bodies and legs) are chips under it. `hitWord` gives the DF-style
+  worst effect of a wound ("ribs broken", "steel helmet dented").
+- play6.js: my figure sits in the HUD box with blood/strength. The foe box (top right) shows the foe I last hit for 4 s,
+  then fades over 1.2 s: name, figure with the struck part pulsing, blood, part + joules + what it did. It is fed by
+  `blow` (then `wound`, same step) events with attacker === me. A blow with no wound shows "no wound". The part struck on
+  me pulses on my own figure.
+- While playing, #bar, #tabs and #pane are hidden and the view is 100dvh; M key or the HUD "menu" button toggles them.
+- main6.js pick(): 3 clicks/taps within 450 ms each on the same fighter (forgiving radius, since the camera starts
+  following him) take him over. It doesn't work with the PC mouse while already playing (the mouse is the weapon hand).
+- Check: tools/v16b_hud.mjs (real hits in a duel); tools/v14_ui.mjs still passes with no page errors.
