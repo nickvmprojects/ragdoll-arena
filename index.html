@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.16b</title>
+<title>Ragdoll Arena v0.17a</title>
 <meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, rugged land with hills, hillsides, ditches, raised terraces and patches of mud, rubble and scree that slow the step, steal footing and stop charges, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer, or take him over and fight with keyboard and mouse or touch controls, with a follow camera or a third-person camera with lock-on targeting; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -89,7 +89,7 @@
 <div id="stage"><canvas id="view"></canvas><div id="perfHud"></div></div>
 <div id="bar">
   <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><button id="perfBtn" title="performance readout">perf</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select><select id="land" title="the land (any scenario)"></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.16b</span>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.17a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -10658,8 +10658,263 @@ class Play {
 __M.Play = Play;
 }
 
-// ===== v6/main6.js =====
+// ===== v6/mirror.js =====
 {
+// v0.17 sim worker, the mirror: the page builds the same arena from the same seed (construction is deterministic) and
+// never steps it. The worker steps the real one and sends snapshots: every body's pose, the obstacles, the bolts, the
+// force arrows, a few numbers per fighter (out, down, kills, charge, blood...), the health of fighters who were just
+// hurt, and the new log lines. The page draws the mirror between the last two snapshots (smooth at the screen's rate
+// whatever the sim's pace). Everything here is view only: the sim never reads the mirror.
+const { SCENARIOS6, Arena6, LAND, customArena } = __M;
+const { mFromQuat } = __M;
+
+// ---- the arena both sides build (the page's scenario choice, as plain data) ----
+function buildArena(spec) {
+  LAND.kind = spec.land || 'flat';
+  if (spec.scenario === 'custom') return customArena(spec.seed, spec.sides, spec.ranks, spec.terrain);
+  if (spec.kits && spec.scenario === 'duel') return new Arena6(spec.seed, { fighters: 2, kits: spec.kits });
+  return SCENARIOS6[spec.scenario](spec.seed, ...(spec.args || []));
+}
+// a fingerprint of the arena as built: body count, shapes, first poses (the two sides must agree before mirroring)
+function buildPrint(A) {
+  let h = 0x811c9dc5;
+  const mix = (x) => { h = Math.imul(h ^ (Math.round(x * 1e4) | 0), 16777619); };
+  mix(A.world.bodies.length); mix(A.fighters.length); mix(A.world.obstacles.length); mix(A.dt * 1e4);
+  for (const b of A.world.bodies) { mix(b.pos.x); mix(b.pos.y); mix(b.pos.z); mix(b.q.w); mix(b.mass || 0); }
+  return h >>> 0;
+}
+
+// FNV-1a over the float bits of every body's position, orientation and velocities, plus the log length (the same as
+// tools/v16_bench.mjs stateHash): equal = the fight replays bit-identically
+function stateHash(A) {
+  const f = new Float64Array(1), u = new Uint32Array(f.buffer); let h = 0x811c9dc5;
+  const mix = (x) => { f[0] = x; h = Math.imul(h ^ u[0], 16777619); h = Math.imul(h ^ u[1], 16777619); };
+  for (const b of A.world.bodies) { for (const v of [b.pos, b.vel, b.angVel]) { mix(v.x); mix(v.y); mix(v.z); } const q = b.q; mix(q.x); mix(q.y); mix(q.z); mix(q.w); }
+  return (h >>> 0).toString(16) + ':' + A.log.length;
+}
+
+// per-fighter numbers sent with every snapshot
+const FN = 24;
+const XS = ['', 'loaded', 'aim', 'reload', 'idle', 'span', 'shoot', 'hold', 'nock', 'draw'];
+const num = (x) => (x == null ? NaN : +x);
+
+// ---- worker side ----
+class MirrorSrc {
+  constructor(A) {
+    this.A = A; this.nb = A.world.bodies.length; this.no = A.world.obstacles.length; this.logN = 0;
+    this.fi = new Map(A.fighters.map((f, i) => [f, i])); this.bi = new Map(A.world.bodies.map((b, i) => [b, i]));
+    this.vic = A.fighters.map(() => 0); this.healthT = -9; this.dirty = new Set();
+    this.lost = 0; // log values the page can't rebuild (dropped; counted for the checks)
+  }
+  // a log line with fighters and bodies as indices (structured clone copies the rest)
+  enc(v, d = 0) {
+    if (v == null || typeof v !== 'object') return v;
+    const fi = this.fi.get(v); if (fi != null) return { __f: fi };
+    const bi = this.bi.get(v); if (bi != null) return { __b: bi };
+    if (d > 4) { this.lost++; return null; }
+    if (Array.isArray(v)) return v.map((x) => this.enc(x, d + 1));
+    const p = Object.getPrototypeOf(v);
+    if (p !== Object.prototype && p !== null) { if (v instanceof Map || v instanceof Set) { this.lost++; return null; } }
+    const o = {}; for (const k in v) { const x = v[k]; if (typeof x !== 'function') o[k] = this.enc(x, d + 1); }
+    return o;
+  }
+  snap(forces = true) {
+    const A = this.A, B = A.world.bodies, O = A.world.obstacles, F = A.fighters;
+    if (B.length !== this.nb || O.length !== this.no) throw new Error(`mirror: bodies ${this.nb} -> ${B.length}, obstacles ${this.no} -> ${O.length}`);
+    const pose = new Float64Array(7 * (B.length + O.length));
+    let k = 0;
+    for (const b of [...B, ...O]) { const p = b.pos, q = b.q; pose[k++] = p.x; pose[k++] = p.y; pose[k++] = p.z; pose[k++] = q.x; pose[k++] = q.y; pose[k++] = q.z; pose[k++] = q.w; }
+    const fv = new Float64Array(FN * F.length), xb = {};
+    F.forEach((f, i) => {
+      const o = i * FN, pp = f.puppet, inj = f.injury, x = pp && pp.xbow;
+      fv[o] = f.out ? 1 : 0; fv[o + 1] = f.down ? 1 : 0; fv[o + 2] = f.dead ? 1 : 0; fv[o + 3] = f.frozen ? 1 : 0; fv[o + 4] = f.reserve ? 1 : 0;
+      fv[o + 5] = f.kills ?? NaN; fv[o + 6] = f.ffKills ?? NaN; fv[o + 7] = f.weapon && f.weapon.dropped ? 1 : 0; fv[o + 8] = f.shield && f.shield.dropped ? 1 : 0;
+      fv[o + 9] = f.aura ? f.aura.charge : NaN; fv[o + 10] = f.weapon && f.weapon.charge != null ? f.weapon.charge : NaN;
+      fv[o + 11] = pp ? pp.root.yaw : 0; fv[o + 12] = pp ? num(pp.gy) : NaN;
+      fv[o + 13] = inj ? inj.blood : NaN; fv[o + 14] = inj ? inj.bleedRate : NaN; fv[o + 15] = inj ? num(inj.global) : NaN;
+      fv[o + 16] = f.yielded ? 1 : 0; fv[o + 17] = f.killedBy ? this.fi.get(f.killedBy) : -1; fv[o + 18] = f.outT ?? NaN;
+      fv[o + 19] = pp ? num(pp.stab) : NaN; fv[o + 20] = pp && pp.calm ? 1 : 0; fv[o + 21] = f.player ? 1 : 0; fv[o + 22] = f.shield ? f.shield.split ?? NaN : NaN; fv[o + 23] = pp ? num(pp.stamina) : NaN;
+      if (x) xb[i] = { state: x.state, prog: x.prog };
+      if (f.victims && f.victims.length !== this.vic[i]) { this.vic[i] = f.victims.length; (this.vics ??= {})[i] = [...f.victims]; }
+    });
+    // new log lines; the fighters they hurt get their health sent (and every fighter's, twice a sim second)
+    const log = [];
+    for (; this.logN < A.log.length; this.logN++) {
+      const e = A.log[this.logN];
+      for (const w of [e.victim, e.attacker, e.killer]) if (w && this.fi.has(w)) this.dirty.add(this.fi.get(w));
+      if (typeof e.who === 'string') { const i = F.findIndex((f) => f.name === e.who); if (i >= 0) this.dirty.add(i); }
+      log.push(this.enc(e));
+    }
+    if (A.time - this.healthT > 0.5) { this.healthT = A.time; F.forEach((f, i) => this.dirty.add(i)); }
+    let health = null;
+    if (this.dirty.size) {
+      health = {};
+      for (const i of this.dirty) {
+        const f = F[i], H = f.health; if (!H) continue;
+        const parts = {};
+        for (const [pk, p] of Object.entries(H.parts)) parts[pk] = [p.severed ? 1 : 0, p.layers.map((l) => l.state)];
+        const mounts = []; for (const b of Object.values(f.body.parts)) mounts.push(b.mount ? 1 : 0);
+        health[i] = { parts, mounts, lost: f.lost ? [...f.lost] : null };
+      }
+      this.dirty.clear();
+    }
+    const bl = A.bolts ? A.bolts.drawList() : [], bolts = new Float32Array(bl.length * 7);
+    bl.forEach(([p, q, ar], i) => { bolts.set([p.x, p.y, p.z, q.x, q.y, q.z, ar ? 1 : 0], i * 7); });
+    const fo = forces && A.forces ? [...A.forces.values()].map((x) => ({ t: x.t, F: x.F, p: x.p, dir: x.dir, color: x.color })) : null;
+    const vics = this.vics; this.vics = null;
+    return { t: A.time, frame: A.frame, pose, fv, xb, vics, log, health, bolts, forces: fo, over: A.over || null };
+  }
+}
+
+// ---- page side ----
+class Mirror {
+  constructor(A) {
+    this.A = A; this.B = A.world.bodies; this.O = A.world.obstacles; this.snaps = []; this.pending = [];
+    A.emit = () => {}; // (the mirror never makes log lines of its own: the worker's arrive in snapshots)
+    this.boltList = []; A.bolts.drawList = () => this.boltList;
+    this.forceMap = new Map(); A.forces = this.forceMap;
+  }
+  dec(v) {
+    if (v == null || typeof v !== 'object') return v;
+    if (v.__f != null) return this.A.fighters[v.__f];
+    if (v.__b != null) return this.B[v.__b];
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = this.dec(v[i]); return v; }
+    for (const k in v) v[k] = this.dec(v[k]);
+    return v;
+  }
+  push(s) {
+    for (const e of s.log) this.pending.push(this.dec(e));
+    this.snaps.push(s); if (this.snaps.length > 8) this.snaps.shift();
+  }
+  get newest() { return this.snaps.length ? this.snaps[this.snaps.length - 1].t : 0; }
+  get oldest() { return this.snaps.length ? this.snaps[0].t : 0; }
+  // show the arena as it was at sim time t (between the two snapshots round it). Returns the log lines now due.
+  show(t) {
+    const S = this.snaps; if (!S.length) return [];
+    let i = S.length - 1; while (i > 0 && S[i - 1].t > t) i--;
+    const s1 = S[i], s0 = i > 0 ? S[i - 1] : s1;
+    const a = s1.t > s0.t ? Math.max(0, Math.min(1, (t - s0.t) / (s1.t - s0.t))) : 1;
+    this.pose(s0.pose, s1.pose, a);
+    // discrete state from every snapshot up to the shown time, in order (health, victims, the rest from the latest)
+    const due = a >= 1 ? s1 : s0;
+    for (const s of S) { if (s.t > due.t) break; if (!s.applied) { this.state(s); s.applied = true; } }
+    this.A.world.time = Math.min(t, s1.t);
+    const out = [];
+    while (this.pending.length && (this.pending[0].t == null || this.pending[0].t <= t + 1e-9)) out.push(this.pending.shift());
+    return out;
+  }
+  pose(P0, P1, a) {
+    const B = this.B, O = this.O, nb = B.length;
+    for (let i = 0, k = 0; i < nb + O.length; i++, k += 7) {
+      const b = i < nb ? B[i] : O[i - nb], p = b.pos;
+      p.x = P0[k] + (P1[k] - P0[k]) * a; p.y = P0[k + 1] + (P1[k + 1] - P0[k + 1]) * a; p.z = P0[k + 2] + (P1[k + 2] - P0[k + 2]) * a;
+      // nlerp along the short way round
+      let x0 = P0[k + 3], y0 = P0[k + 4], z0 = P0[k + 5], w0 = P0[k + 6];
+      const x1 = P1[k + 3], y1 = P1[k + 4], z1 = P1[k + 5], w1 = P1[k + 6];
+      if (x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1 < 0) { x0 = -x0; y0 = -y0; z0 = -z0; w0 = -w0; }
+      let x = x0 + (x1 - x0) * a, y = y0 + (y1 - y0) * a, z = z0 + (z1 - z0) * a, w = w0 + (w1 - w0) * a;
+      const n = 1 / Math.hypot(x, y, z, w); x *= n; y *= n; z *= n; w *= n;
+      const q = b.q;
+      if (i < nb) { q.x = x; q.y = y; q.z = z; q.w = w; b.R = mFromQuat(q); }
+      else { b.q = { x, y, z, w }; b.yaw = 2 * Math.atan2(y, w); }
+    }
+  }
+  state(s) {
+    const A = this.A, F = A.fighters, v = s.fv;
+    F.forEach((f, i) => {
+      const o = i * FN, pp = f.puppet, inj = isNaN(v[o + 13]) ? f.injury : (f.injury ??= {});
+      f.out = !!v[o]; f.down = !!v[o + 1]; f.dead = !!v[o + 2]; f.frozen = !!v[o + 3]; f.reserve = !!v[o + 4];
+      f.kills = isNaN(v[o + 5]) ? undefined : v[o + 5]; f.ffKills = isNaN(v[o + 6]) ? undefined : v[o + 6];
+      if (f.weapon) f.weapon.dropped = !!v[o + 7]; if (f.shield) { f.shield.dropped = !!v[o + 8]; f.shield.split = isNaN(v[o + 22]) ? undefined : v[o + 22]; }
+      if (f.aura) f.aura.charge = v[o + 9]; if (f.weapon && !isNaN(v[o + 10])) f.weapon.charge = v[o + 10];
+      if (pp) { pp.root.yaw = v[o + 11]; if (!isNaN(v[o + 12])) pp.gy = v[o + 12]; if (!isNaN(v[o + 19])) pp.stab = v[o + 19]; if (!isNaN(v[o + 23])) pp.stamina = v[o + 23]; pp.calm = !!v[o + 20]; }
+      if (inj) { inj.blood = v[o + 13]; inj.bleedRate = v[o + 14]; if (!isNaN(v[o + 15])) inj.global = v[o + 15]; }
+      f.yielded = !!v[o + 16]; f.killedBy = v[o + 17] >= 0 ? F[v[o + 17]] : f.killedBy && null; f.outT = isNaN(v[o + 18]) ? undefined : v[o + 18];
+      const x = s.xb[i]; if (x && pp && pp.xbow) Object.assign(pp.xbow, x);
+    });
+    if (s.vics) for (const [i, names] of Object.entries(s.vics)) F[i].victims = names;
+    if (s.health) for (const [i, h] of Object.entries(s.health)) {
+      const f = F[i];
+      for (const [pk, [sev, states]] of Object.entries(h.parts)) { const p = f.health.parts[pk]; if (!p) continue; p.severed = !!sev || undefined; states.forEach((st, j) => { if (p.layers[j]) p.layers[j].state = st; }); }
+      Object.values(f.body.parts).forEach((b, j) => { b.mount = !!h.mounts[j]; });
+      if (h.lost) f.lost = new Set(h.lost);
+    }
+    const bl = s.bolts, L = [];
+    for (let k = 0; k < bl.length; k += 7) L.push([{ x: bl[k], y: bl[k + 1], z: bl[k + 2] }, { x: bl[k + 3], y: bl[k + 4], z: bl[k + 5] }, !!bl[k + 6]]);
+    this.boltList = L;
+    if (s.forces) { this.forceMap.clear(); s.forces.forEach((x, k) => this.forceMap.set(k, x)); }
+    if (s.over) A.over = s.over;
+    A.frame = s.frame;
+  }
+}
+
+__M.buildArena = buildArena; __M.buildPrint = buildPrint; __M.stateHash = stateHash; __M.MirrorSrc = MirrorSrc; __M.Mirror = Mirror;
+}
+
+// ===== v6/simworker.js =====
+{
+// v0.17 the sim worker: steps the real arena on its own thread and posts snapshots (mirror.js) for the page to draw.
+// The page's copy of the bundle starts it from a blob: URL; in the worker the page's own code (main6.js) never runs.
+// Pacing: the sim keeps to real time x the page's rate (speed button, player slow motion, hit stop); when it can't keep
+// up it runs slower (slow motion) instead of piling up a backlog. Player input arrives as messages.
+const { buildArena, buildPrint, MirrorSrc, stateHash } = __M;
+const { takeOver, release } = __M;
+
+const TICK = 1000 / 120; // ms between ticks when the sim is ahead (about 120 snapshots a second at most)
+const SLICE = 12; // ms of stepping before a snapshot goes out even if the sim is behind
+const BACKLOG = 0.05; // s of sim time it may owe before the rest is dropped (it then runs in slow motion)
+
+function workerMain() {
+  let A = null, src = null, gen = 0, rate = 1, paused = false, acc = 0, last = 0, forces = true;
+  let scheduled = false, stepMs = 0, steps = 0, acks = [];
+  const ch = new MessageChannel();
+  ch.port1.onmessage = () => tick();
+  const schedule = (ms) => { if (scheduled) return; scheduled = true; if (ms <= 0) ch.port2.postMessage(0); else setTimeout(tick, ms); };
+  const post = () => {
+    const s = src.snap(forces);
+    s.gen = gen; const pf = A.fighters.find((f) => f.player); s.pstats = pf ? { ...pf.player.stats } : null; s.acks = acks; acks = []; s.stepMs = stepMs; s.steps = steps; s.sent = performance.now(); stepMs = 0; steps = 0;
+    postMessage(s, [s.pose.buffer, s.fv.buffer, s.bolts.buffer]);
+  };
+  function tick() {
+    scheduled = false; if (!A) return;
+    const now = performance.now();
+    if (!paused) acc += Math.min(0.25, (now - last) / 1000) * rate;
+    last = now;
+    let n = 0; const t0 = now;
+    try { while (acc >= A.dt && performance.now() - t0 < SLICE) { A.step(); acc -= A.dt; n++; } } catch (err) { postMessage({ type: 'error', gen, msg: String(err && err.stack || err) }); A = null; return; }
+    if (acc > BACKLOG) acc = BACKLOG;
+    if (n) { stepMs += performance.now() - t0; steps += n; post(); }
+    schedule(acc >= A.dt ? 0 : Math.max(TICK - (performance.now() - now), 0.5));
+  }
+  self.onmessage = (ev) => {
+    const m = ev.data;
+    try {
+      if (m.cmd === 'start') {
+        gen = m.gen; A = buildArena(m.spec); src = new MirrorSrc(A); acc = 0; last = performance.now();
+        postMessage({ type: 'built', gen, print: buildPrint(A) });
+        post(); schedule(0);
+      } else if (!A) return;
+      else if (m.cmd === 'ctl') { paused = !!m.paused; rate = m.rate ?? rate; if (m.forces != null) forces = !!m.forces; if (!paused) schedule(0); }
+      else if (m.cmd === 'take') { const f = A.fighters[m.i]; if (f && !f.player) takeOver(f); A.playerName = f && f.name; }
+      else if (m.cmd === 'hash') postMessage({ type: 'hash', gen, frame: A.frame, time: A.time, hash: stateHash(A) }); // (replay checks)
+      else if (m.cmd === 'release') { const f = A.fighters[m.i]; if (f) release(f); }
+      else if (m.cmd === 'input') {
+        const f = A.fighters[m.i], P = f && f.player; if (!P) return;
+        const I = P.input, x = m.I;
+        I.mx = x.mx; I.mz = x.mz; I.sprint = x.sprint; I.face = x.face; I.block = x.block; I.lock = x.lock != null ? A.fighters[x.lock] : null;
+        for (const p of x.q) I.q.push({ ...p, t: A.time }); // (pressed now: stamped with the worker's sim time)
+        if (m.id != null) acks.push({ id: m.id, t: A.time }); // (input lag measurement: shown once the page reaches t)
+      }
+    } catch (err) { postMessage({ type: 'error', gen, msg: String(err && err.stack || err) }); }
+  };
+}
+
+__M.workerMain = workerMain;
+}
+if (typeof document === 'undefined') __M.workerMain();
+
+// ===== v6/main6.js =====
+if (typeof document !== 'undefined') {
 // v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
 // URL options: ?scenario=duel&seed=7&debug=1 ; v0.10: ?scenario=custom&sides=8:mixedX,8:sword+round
 // Test mode:   ?scenario=walk&seed=1&sheet=1.0,1.2,1.4&cam=side  -> renders a contact sheet of those times
@@ -10677,6 +10932,7 @@ const { refreshInjury } = __M;
 const { v3 } = __M;
 const { Play } = __M;
 const { canControl } = __M;
+const { buildArena, buildPrint, Mirror } = __M;
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -10688,12 +10944,77 @@ renderer.showForces = params.get('forces') !== '0'; // force arrows on by defaul
 renderer.zoom = 1;
 // v0.14 player takeover (play6.js): controls, follow / third-person cameras, HUD. View and input only.
 const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
+{ // v0.17 take-overs reach the worker's arena too
+  const take = play.take.bind(play), rel = play.release.bind(play);
+  play.take = (f) => { const ok = take(f); if (ok && W.on) W.worker.postMessage({ cmd: 'take', i: arena.fighters.indexOf(f) }); return ok; };
+  play.release = () => { const f = play.f; rel(); if (f && W.on) W.worker.postMessage({ cmd: 'release', i: arena.fighters.indexOf(f) }); };
+}
 window.__play = play; window.__renderer = renderer; // (automated checks)
 
 let scenario = params.get('scenario') || '8v8x'; // (v0.15: on rugged land when the page opens with no query) // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
+
+// ---- v0.17 the sim worker: the fight runs on its own thread; this page draws a mirror of it (mirror.js), smoothly
+// between snapshots. Off with ?worker=0, in contact-sheet mode, or where workers can't start (then as before).
+const W = { on: false, worker: null, gen: 0, mirror: null, acks: [], lat: [], inputId: 0, lagK: +(params.get('lagk') || 2.5) };
+{
+  const SRC = document.currentScript && document.currentScript.textContent; // (the bundle: the worker runs the same code)
+  if (SRC && params.get('worker') !== '0' && !params.get('sheet') && typeof Worker !== 'undefined') {
+    try {
+      W.worker = new Worker(URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' })));
+      W.on = true;
+      W.worker.onmessage = (ev) => onWorker(ev.data);
+      W.worker.onerror = (e) => workerFailed('worker error: ' + (e.message || 'unknown'));
+    } catch (e) { W.on = false; W.worker = null; }
+  }
+}
+window.__perfHook = (M) => { W.hook = M; }; window.__W = W; // (benches: the worker's step time; checks)
+function workerFailed(why) {
+  if (!W.on) return;
+  W.on = false; try { W.worker.terminate(); } catch (e) { /* */ }
+  console.warn('sim worker off:', why);
+  start(seed); arena.log.push({ text: '(the fight runs on the page itself: ' + why.split('\n')[0].slice(0, 120) + ')', cls: 'sys' });
+}
+function onWorker(m) {
+  if (m.gen !== W.gen) return; // (a battle that was replaced)
+  if (m.type === 'error') return workerFailed(m.msg);
+  if (m.type === 'hash') { W.hash = m; return; }
+  if (m.type === 'built') { if (m.print !== W.print) workerFailed('the worker built a different battle'); return; }
+  W.mirror.push(m); W.pstats = m.pstats;
+  if (m.pstats && play.f && play.f.player) Object.assign(play.f.player.stats, m.pstats); // (the HUD's counts)
+  for (const a of m.acks || []) { const x = W.acks.find((y) => y.id === a.id); if (x) x.t = a.t; }
+  // (the gap between snapshots in sim time: a slowly decaying peak, so the shown time stays behind the slowest recent gaps)
+  const g = Math.max(1e-3, Math.min(0.06, m.t - (W.lastT ?? m.t))); W.lastT = m.t;
+  W.gap = Math.max(g, W.gap * 0.99);
+  if (W.hook) W.hook.simMs += m.stepMs;
+  W.simMs = (W.simMs ?? 0) + m.stepMs;
+}
+// the shown sim time follows the newest snapshot a little behind (1.5 snapshot gaps), at the speed the worker manages
+function workerFrame(rdt, rate) {
+  const M = W.mirror; if (!M || !M.snaps.length) return;
+  const newest = M.newest;
+  if (W.rT == null) { W.rT = newest; W.newestPrev = newest; }
+  const adv = newest - W.newestPrev; W.newestPrev = newest;
+  // (the worker's pace, smoothed over ~0.4 s and never above the asked rate; a gentle pull toward the target lag, so
+  // the shown speed stays even frame to frame even though snapshots arrive unevenly)
+  W.vEst += Math.min(1, rdt / 0.4) * (adv / Math.max(1e-3, rdt) - W.vEst);
+  if (rate === 0) W.vEst = 0;
+  // (playing: less far behind, 2 frames of input lag instead of 3)
+  const lag = (play.f && !params.get('lagk') ? 1.25 : W.lagK) * W.gap + 0.004, err = newest - lag - W.rT;
+  W.rT += rdt * Math.max(0, Math.min(W.vEst, rate)) + err * Math.min(1, rdt * (Math.abs(err) > 0.1 ? 10 : 3));
+  W.rT = Math.max(M.oldest, Math.min(newest, W.rT));
+  for (const e of M.show(W.rT)) arena.log.push(e);
+  const want = { paused: rate === 0, rate: rate || 1, forces: renderer.showForces };
+  const key = JSON.stringify(want);
+  if (key !== W.sentRate) { W.sentRate = key; W.worker.postMessage({ cmd: 'ctl', ...want }); }
+  // the player's controls (play6 writes them into the mirror's PlayerBrain; the worker's one acts on them)
+  const f = play.f, P = f && f.player;
+  // (input lag: a press goes out with an id; the worker says at what sim time it took it; lag = until that is shown)
+  for (let k = W.acks.length - 1; k >= 0; k--) { const a = W.acks[k]; if (a.t != null && W.rT >= a.t) { W.lat.push(performance.now() - a.sent); if (W.lat.length > 200) W.lat.shift(); W.acks.splice(k, 1); } }
+  if (P) { const I = P.input, id = I.q.length ? ++W.inputId : null; if (id) W.acks.push({ id, sent: performance.now(), t: null }); W.worker.postMessage({ cmd: 'input', id, i: arena.fighters.indexOf(f), I: { mx: I.mx, mz: I.mz, sprint: I.sprint, face: I.face, block: I.block, lock: I.lock ? arena.fighters.indexOf(I.lock) : null, q: I.q.splice(0).map(({ t, ...x }) => x) } }); }
+}
 
 // ---- custom battles (scenario setter) ----
 // v0.11: up to 4 sides of up to 25 (Nick, Dec 11: "at most 25x25 or 12x12x12x12"); n:kit:race (race: RACES key or mixed)
@@ -10765,8 +11086,11 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
-    : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  // v0.17 the battle as plain data (mirror.js buildArena): the sim worker builds the same arena from it
+  const spec = { scenario, seed, land: LAND.kind, sides: scenario === 'custom' ? sides : null, ranks, terrain, kits: kits && scenario === 'duel' ? kits.replace(/ /g, '+').split(',') : null, args: (params.get('args') || '').split(',').filter(Boolean).map(Number) };
+  arena = buildArena(spec);
+  W.mirror = null;
+  if (W.on) { W.gen++; W.mirror = new Mirror(arena); W.print = buildPrint(arena); W.rT = null; W.newestPrev = null; W.vEst = 0; W.gap = 1 / 120; W.sentRate = null; W.worker.postMessage({ cmd: 'start', gen: W.gen, spec }); }
   window.__start = start; window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
@@ -11089,7 +11413,7 @@ if (params.get('sheet')) {
     const fr = PF.frames, n = fr.length, s = [...fr].sort((a, b) => a - b), mem = performance.memory;
     if (PF.on) hud.textContent = `${Math.round(n / PF.t)} fps   slowest 5%: ${s[Math.floor(n * 0.95)]?.toFixed(0)} ms\n` +
       `sim ${(PF.sim / n).toFixed(1)} ms/frame   draw ${(PF.draw / n).toFixed(1)} ms/frame\n` +
-      `sim speed ${(perf.x ?? 1).toFixed(2)}x   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
+      `sim speed ${(perf.x ?? 1).toFixed(2)}x${W.on ? ' (sim worker)' : ''}   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
       (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '');
     PF.frames = []; PF.t = 0; PF.sim = 0; PF.draw = 0;
   };
@@ -11097,6 +11421,7 @@ if (params.get('sheet')) {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     play.input();
     if (!paused) {
+      if (!W.on) {
       acc += dt * speed * play.timeScale();
       let n = 0;
       // (v0.16 steps of the arena's own dt: crowd battles step 1/120 s, and stepping them every 1/240 s of real time
@@ -11105,8 +11430,10 @@ if (params.get('sheet')) {
       while (acc >= arena.dt && n < 40) { arena.step(); acc -= arena.dt; n++; }
       PF.sim += performance.now() - ts;
       if (n >= 40) acc = 0;
+      }
       stepFx(dt * speed);
     }
+    if (W.on) { workerFrame(rdt, paused ? 0 : speed * play.timeScale()); PF.sim += W.simMs || 0; W.simMs = 0; }
     let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
