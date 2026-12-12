@@ -40,12 +40,42 @@
   #setup .note { font-size: 12px; opacity: 0.75; }
   .kill { color: #ff8a70; font-weight: 600; }
   .l { margin: 1px 0; } .sys { color: #8a8070; } .hit { color: #e0e0e0; } .bad { color: #ff6a5a; } .warn { color: #f0c060; } .good { color: #8fd07f; }
+  /* v0.14 player takeover */
+  #stage { position: relative; width: 100%; }
+  body.playing #view { height: 74vh; }
+  #playDlg { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 6; }
+  #playDlg .box { background: #1f1c18; border: 1px solid #4a4134; border-radius: 6px; padding: 12px; width: min(520px, 94vw); max-height: 90vh; overflow-y: auto; }
+  #playDlg .row { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+  #playDlg select, #playDlg button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 5px; font: inherit; }
+  #playDlg .note { font-size: 12px; opacity: 0.8; margin: 6px 0; line-height: 1.4; }
+  #fighter button.play { border-color: #6fbf73; color: #b9f0bb; }
+  #hud { position: absolute; left: 8px; top: 8px; max-width: min(460px, 70%); font-size: 12px; background: rgba(10,9,12,0.6); border: 1px solid #3a332a; border-radius: 6px; padding: 6px 8px; pointer-events: auto; }
+  #hud .bar { height: 5px; background: #333; border-radius: 3px; margin: 4px 0; width: 160px; } #hud .bar i { display: block; height: 100%; background: #e0c060; border-radius: 3px; }
+  #hud .bar.bal i { background: #6fb0e0; }
+  #hud button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 6px; font: inherit; font-size: 11px; margin: 4px 4px 0 0; }
+  #hHelp { opacity: 0.6; font-size: 11px; margin-top: 4px; } #hud .bad { color: #ff6a5a; } #hud .warn { color: #f0c060; }
+  #outBox { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(20,18,16,0.92); border: 1px solid #6a5a44; border-radius: 6px; padding: 12px; text-align: center; }
+  #outBox button { display: block; margin: 8px auto 0; background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
+  #pad { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 2; } #stage.mobile #pad { display: block; } #pad > * { pointer-events: auto; }
+  #hud, #outBox { z-index: 3; }
+  #pad #stick { position: absolute; left: 18px; bottom: 18px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.25); touch-action: none; }
+  #pad #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,240,210,0.45); pointer-events: none; }
+  #pad #btns { position: absolute; right: 12px; bottom: 12px; width: 210px; height: 200px; touch-action: none; }
+  #pad button { position: absolute; border-radius: 50%; background: rgba(40,36,30,0.7); color: #f0e4c8; border: 2px solid rgba(255,230,180,0.35); font: inherit; font-size: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #pad button.on { background: rgba(200,160,90,0.6); }
+  #pad #bStrike { right: 0; bottom: 0; width: 96px; height: 96px; font-size: 15px; } #pad #bStrike small { display: block; font-size: 9px; opacity: 0.7; }
+  #pad #bBlock { right: 104px; bottom: 4px; width: 66px; height: 66px; }
+  #pad #bDodge { right: 18px; bottom: 104px; width: 60px; height: 60px; }
+  #pad #bShoot { right: 92px; bottom: 82px; width: 56px; height: 56px; }
+  #pad #bPick { right: 150px; bottom: 80px; width: 56px; height: 56px; }
+  #pad #bLock { right: 80px; bottom: 146px; width: 50px; height: 50px; }
+  #pad #bLock.on { background: rgba(220,80,50,0.6); }
 </style>
 </head>
 <body>
-<canvas id="view"></canvas>
+<div id="stage"><canvas id="view"></canvas></div>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="four">four</option><option value="shove">shove test</option><option value="footwork">footwork test</option></select>
   <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">__VERSION__</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
@@ -62,6 +92,16 @@
   <div class="row">ground <select id="sT"><option value="open">open field</option><option value="walls">walls</option><option value="ruins">ruins</option><option value="rocks">rocks and crates</option><option value="mantlets">mantlets</option></select></div>
   <div id="sSides"></div>
   <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
+</div></div>
+<div id="playDlg"><div class="box">
+  <b>Play: take over a fighter</b>
+  <div class="row">controls <select id="pScheme"><option value="pc">PC: keyboard and mouse</option><option value="mobile">mobile: touch stick and buttons</option></select></div>
+  <div class="row">camera <select id="pCam"><option value="follow">follow (the arena view, centred on you)</option><option value="tps">third person, Z-targeting</option></select></div>
+  <div class="row"><label><input type="checkbox" id="pSlow"> half speed while I play</label></div>
+  <div class="note"><b>PC</b>: WASD move (relative to the view) · mouse aims (follow) or turns the view (third person) · left click stabs, a drag up / sideways / down cuts high / side / low (or keys 1-4) · hold right button: shield up, or a parry without one (also R) · Space sidestep · Shift run · Z lock on (Q too), Tab next foe · F aim and shoot (again: lower) · E pick up your dropped weapon · C switch camera · ← → turn the view. Shield up + click: shield bash.</div>
+  <div class="note"><b>Mobile</b>: left stick moves (to the rim: run) · strike: tap stabs, swipe cuts · shield / parry · dodge · shoot · lock · tap a foe to lock on him · drag the view to turn it.</div>
+  <div class="note">Your fighter has the same body, strength, stamina and wounds as the AI's: nothing is boosted. Tap a fighter and use "take over" in his panel to pick someone in particular.</div>
+  <div class="row"><button id="pWho">take over</button><button id="pClose">close</button></div>
 </div></div>
 <script>
 /*BUNDLE*/

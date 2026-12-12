@@ -558,3 +558,34 @@ Thread "Add dinosaurs and carried shield wall", branch `claude/project-thread-02
 - Physics: shields skip boxes (a shield squeezed between a man and a board was crushed: 795 glitches) and any fallen body.
 - Weak: the crew can't steer round static obstacles while carrying; two crews meeting just drop their boards face to face;
   no "step out, shoot, step back" for crossbowmen behind a board (they fight as usual once it is down).
+
+## v0.14a player takeover (Dec 12, Nick: "a player takeover button when selecting a character"; PC or mobile controls; "add third person with z targeting as another camera option"). Live "Ragdoll Arena v0.14a"
+Branch `claude/project-thread-j5c62l`, stacked on PR 19 (v0.13c).
+- **How**: `src/v6/player.js` `PlayerBrain` replaces a fighter's `Brain6` (kept in `f.player.ai`, handed back on release). It
+  only sets the intents the AI sets: `wantV`, `wantYaw`, `startMove`, `startParry`, `startBlock`, `startBash`, `dodge`,
+  `rushT`, `startAim`/`lowerAim`, plus pick-up of his own dropped weapon (`regrip`, within `PLAYER.pickD` 1.3 m). Same body,
+  stamina, recovery, balance meter, wounds: nothing boosted. Presses wait `PLAYER.buffer` 0.35 s for the body to be free.
+  A held shield meets a blow only after it has been visible `PLAYER.react` 0.14 s (the AI reads at 0.16-0.3 s); a parry
+  without a shield is on the press only (timing is the player's skill). Shield held + strike = bash. Target: the Z lock,
+  else the nearest standing foe in front (`autoTarget`). Blow line from the drag/swipe: up overhead, sideways side (hook;
+  weapons without one fall back to overhead), down low, click/tap the point (`LINE`/`FALLBACK`); a downed target gets `down`.
+  Only `Brain6` fighters can be taken (men, giants, centaurs with weapons); beasts and raptor packs can't yet. A mantlet
+  bearer taken over leaves his crew. Sim change: a player's man is never LOD-calm (`sim6 lod`).
+- **Page** `src/v6/play6.js` (`Play`): input from devices, the two cameras, the HUD, the out box ("take the nearest
+  comrade" / "just watch"). `🎮 play` button opens the menu (controls PC/mobile, camera, half speed); the fighter panel has
+  "take over" / "release". Settings in localStorage `ragdoll.play`. URL `&play=N&pcam=tps|follow&scheme=pc|mobile`.
+  - PC: WASD camera-relative, Shift run, mouse aims (follow) or turns the view (third person, pointer lock when the frame
+    allows; ← → also turn), LMB click stab / drag cut (keys 1-4), hold RMB shield or parry (R parries too), Space sidestep,
+    Z/Q lock, Tab next foe, F aim+shoot (looses itself when steady, as the AI's; F again lowers), E pick up, C camera.
+  - Mobile: left stick (rim = run), Strike (tap stab, swipe cut), shield/parry (hold), dodge, shoot, pick up, lock; tap a
+    foe to lock; drag the view to turn it. Faces the auto target within 4.5 m.
+  - Follow camera: ahead of the fighter (toward his target, at most 1.2 m), auto-zoom (crowd within 6 m, a crossbow aiming
+    at him, a creature charging within 14 m; frames him and his target), wider on a portrait phone. Third person: over the
+    right shoulder; locked (Z-targeting) it swings behind him on the line to the target and frames both, WASD strafes round
+    him. Shake from his blows/hits, a 0.12-0.2 s quarter-speed hit-stop on big hits and his falls (real-time only).
+- **Checks**: `tools/v14_player.mjs SCN SECS SEEDS WHO` (headless scripted player: blows, parries, blocks, dodges, shots,
+  glitches; 8v8x glitch counts match the AI-only baseline), `tools/v14_ui.mjs OUT` (Chromium: PC follow/TPS/lock, menu,
+  Pixel 7 touch pad; screenshots, no page errors), `tools/v14_cam.mjs` (same seed + same scripted input with no drawing,
+  arena, follow, third-person and locked cameras: identical fights).
+- Weak / next: no pointer lock in some frames (then the mouse turns the view only while over it); the third-person view
+  can be blocked by walls (no camera collision); player can't control beasts; no stamina cost for running.

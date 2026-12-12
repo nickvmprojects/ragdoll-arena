@@ -12,6 +12,8 @@ import { GEAR } from './special.js';
 import { TERRAIN } from './obstacles.js';
 import { refreshInjury } from '../injury.js';
 import { v3 } from '../math.js';
+import { Play } from './play6.js';
+import { canControl } from './player.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -21,6 +23,9 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
+// v0.14 player takeover (play6.js): controls, follow / third-person cameras, HUD. View and input only.
+const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
+window.__play = play; window.__renderer = renderer; // (automated checks)
 
 let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
@@ -99,7 +104,7 @@ function start(newSeed) {
   const kits = params.get('kits');
   arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
-  window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
+  window.__start = start; window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
   $('frc').classList.toggle('off', !renderer.showForces);
@@ -109,7 +114,7 @@ function start(newSeed) {
   nameRe = names.length ? new RegExp(`\\b(${names.map((f) => f.name).join('|')})('s)?(?![\\w])`, 'g') : null;
   nameCol = new Map(arena.fighters.map((f) => [f.name, f.forceColor || f.color]));
   byName = new Map(arena.fighters.map((f) => [f.name, f]));
-  fx.length = 0; decals.length = 0; select(null);
+  fx.length = 0; decals.length = 0; play.reset(); select(null);
   $('seed').textContent = `seed ${seed}`;
   const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
   head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
@@ -181,8 +186,9 @@ renderer.overlay = (ctx, proj) => {
     ctx.fillStyle = q.col; const r = Math.max(1, q.size * s.s * (q.kind === 'dust' ? 0.06 * (1 + 2 * q.t) : 0.006)); ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  play.overlay(ctx, proj);
   // the picked fighter: a ring at his feet and his name over his head
-  if (sel) {
+  if (sel && sel !== play.f) {
     const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
     if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
     if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
@@ -234,6 +240,7 @@ const ptrs = new Map();
 let drag = null, pinch = null;
 const setZoom = (z) => { renderer.zoom = Math.max(0.2, Math.min(4, z)); };
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && play.pcActive()) return; // (v0.14 the mouse is the player's weapon hand)
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: renderer.zoom }; drag = null; }
   else drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -247,6 +254,7 @@ window.addEventListener('pointermove', (e) => {
   if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; setZoom(pinch.z * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))); return; }
   if (!drag) return;
+  if (play.f) { play.drag(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
   renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
   drag.x = e.clientX; drag.y = e.clientY;
@@ -258,6 +266,7 @@ function pick(e) {
   const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
   let best = null;
   for (const p of renderer.picks || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r + 8 && (!best || p.z < best.z)) best = p; }
+  if (play.f) { if (best && play.lockOn(best.f)) return; if (!best) return; } // (v0.14 playing: tap a foe to lock on)
   select(best ? best.f : null, !!best);
 }
 function select(f, show = false) {
@@ -284,6 +293,7 @@ bodyEl.addEventListener('click', (e) => { if (toggleRow(e)) bodyEl.innerHTML = r
 fEl.addEventListener('click', (e) => {
   if (e.target.id === 'ffollow') { following = !following; renderer.followF = following ? sel : null; return drawFighter(); }
   if (e.target.id === 'fclose') return select(null);
+  if (e.target.id === 'fplay') { if (play.f === sel) play.release(); else { play.take(sel); setTab('log'); } return drawFighter(); }
   if (toggleRow(e)) drawFighter();
 });
 kEl.addEventListener('click', (e) => { const r = e.target.closest('[data-f]'); if (r) select(byName.get(r.dataset.f), true); });
@@ -291,7 +301,8 @@ const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 function drawFighter() {
   if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
   const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
-  let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
+  const ctl = play.f === f ? '<button id="fplay">release</button>' : canControl(f) && !f.out ? '<button id="fplay" class="play">🎮 take over</button>' : '';
+  let h = `<div>${ctl}<button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
   h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${f.race && f.race.name !== 'human' ? f.race.name + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
   h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
   fEl.innerHTML = h;
@@ -357,16 +368,40 @@ $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
 $('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; terrain = $('sT').value; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
+// ---- v0.14 the play menu: controls (PC or mobile), camera, slow motion, who to take over ----
+function openPlay() {
+  const S = play.set;
+  $('pScheme').value = S.scheme; $('pCam').value = S.cam; $('pSlow').checked = S.slow;
+  const who = sel && canControl(sel) && !sel.out ? sel : null;
+  $('pWho').textContent = who ? `Take over ${who.name}` : 'Take over a fighter of the first side';
+  $('playDlg').style.display = 'flex';
+}
+function applyPlay() { const S = play.set; S.scheme = $('pScheme').value; S.cam = $('pCam').value; S.slow = $('pSlow').checked; play.save(); if (play.f) { const f = play.f; play.release(); play.take(f); } }
+$('playBtn').onclick = openPlay;
+$('pClose').onclick = () => { applyPlay(); $('playDlg').style.display = 'none'; };
+$('pWho').onclick = () => {
+  applyPlay(); $('playDlg').style.display = 'none';
+  const who = sel && canControl(sel) && !sel.out ? sel : arena.fighters.find((f) => canControl(f) && !f.out && (f.team == null || f.team === 0) && !f.reserve) || arena.fighters.find((f) => canControl(f) && !f.out);
+  if (who) { play.take(who); select(who); setTab('log'); }
+};
+// ?play=N takes fighter N over at the start (&pcam=tps|follow &scheme=pc|mobile)
+function autoPlay() {
+  if (params.get('play') == null) return;
+  if (params.get('pcam')) play.set.cam = params.get('pcam'); if (params.get('scheme')) play.set.scheme = params.get('scheme');
+  const f = arena.fighters[+params.get('play') || 0]; if (f) play.take(f);
+}
+
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));
 } else {
   resize(); window.addEventListener('resize', resize);
-  start(seed);
+  start(seed); autoPlay();
   let last = performance.now();
   const loop = (now) => {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
+    play.input();
     if (!paused) {
-      acc += dt * speed;
+      acc += dt * speed * play.timeScale();
       let n = 0;
       while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
       if (n >= 40) acc = 0;
@@ -375,12 +410,12 @@ if (params.get('sheet')) {
     let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
-      effectsFor(e);
+      effectsFor(e); play.event(e);
       if (!shown(e)) continue;
       logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || '')); added = true;
     }
     if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
-    renderer.follow(arena, dt);
+    if (play.f) { play.camera(dt); play.syncHud(); } else renderer.follow(arena, dt);
     renderer.draw(arena);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;

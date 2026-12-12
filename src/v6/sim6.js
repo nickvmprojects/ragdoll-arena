@@ -498,7 +498,7 @@ export class Arena6 {
     const up = this.fighters.filter((o) => !o.out && !o.down);
     for (const f of this.fighters) {
       const pp = f.puppet;
-      if (f.out || f.down || f.frozen || !pp.anim) { if (pp.calm) pp.setCalm(false); continue; }
+      if (f.out || f.down || f.frozen || !pp.anim || f.player) { if (pp.calm) pp.setCalm(false); continue; } // (v0.14 never the player's man)
       const me = f.body.parts.pelvis.pos;
       let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
       d = Math.sqrt(d);
