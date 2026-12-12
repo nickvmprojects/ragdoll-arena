@@ -1,22 +1,22 @@
 {
  "label": "ab-tmp",
- "secs": 3,
+ "secs": 4,
  "reps": 1,
- "when": "2026-12-12T20:51:21.951Z",
+ "when": "2026-12-12T21:30:42.213Z",
  "node": "v22.23.5",
  "rows": {
-  "25v25": {
-   "fighters": 50,
-   "bodies": 923,
-   "ms": 1491.2,
-   "cpuMs": 2497.1,
-   "gcMs": 169,
-   "gcN": 120.3,
-   "allocMB": 1768.5,
-   "peakMB": 71,
+  "5v5": {
+   "fighters": 10,
+   "bodies": 180,
+   "ms": 491.6,
+   "cpuMs": 779.1,
+   "gcMs": 34.4,
+   "gcN": 50,
+   "allocMB": 757,
+   "peakMB": 27.4,
    "spread": 0,
-   "realtimeX": 0.67,
-   "hash": "b755b5a4:273",
+   "realtimeX": 2.03,
+   "hash": "dec1b90d:93",
    "stable": true
   }
  }
