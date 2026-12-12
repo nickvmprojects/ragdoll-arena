@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.15a</title>
+<title>Ragdoll Arena v0.16a</title>
 <meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, rugged land with hills, hillsides, ditches, raised terraces and patches of mud, rubble and scree that slow the step, steal footing and stop charges, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer, or take him over and fight with keyboard and mouse or touch controls, with a follow camera or a third-person camera with lock-on targeting; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
@@ -70,13 +70,15 @@
   #pad #bPick { right: 150px; bottom: 80px; width: 56px; height: 56px; }
   #pad #bLock { right: 80px; bottom: 146px; width: 50px; height: 50px; }
   #pad #bLock.on { background: rgba(220,80,50,0.6); }
+  #perfHud { position: absolute; left: 8px; top: 8px; display: none; font: 11px/1.35 monospace; color: #d8d0c0; background: rgba(10,10,10,0.6); padding: 5px 8px; border-radius: 4px; pointer-events: none; white-space: pre; }
+  #perfHud.on { display: block; }
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="view"></canvas></div>
+<div id="stage"><canvas id="view"></canvas><div id="perfHud"></div></div>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select><select id="land" title="the land (any scenario)"></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.15a</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><button id="perfBtn" title="performance readout">perf</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select><select id="land" title="the land (any scenario)"></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.16a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -233,14 +235,12 @@ const mMulV = (m, v) => ({
   z: m[6] * v.x + m[7] * v.y + m[8] * v.z,
 });
 // R * diag(d) * R^T
-const mRDRt = (R, d) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    o[i * 3 + j] = R[i * 3] * d.x * R[j * 3] + R[i * 3 + 1] * d.y * R[j * 3 + 1] + R[i * 3 + 2] * d.z * R[j * 3 + 2];
-  }
-  return o;
-};
-const mAdd = (a, b) => a.map((v, i) => v + b[i]);
+const mRDRt = (R, d) => [
+    R[0] * d.x * R[0] + R[1] * d.y * R[1] + R[2] * d.z * R[2], R[0] * d.x * R[3] + R[1] * d.y * R[4] + R[2] * d.z * R[5], R[0] * d.x * R[6] + R[1] * d.y * R[7] + R[2] * d.z * R[8],
+    R[3] * d.x * R[0] + R[4] * d.y * R[1] + R[5] * d.z * R[2], R[3] * d.x * R[3] + R[4] * d.y * R[4] + R[5] * d.z * R[5], R[3] * d.x * R[6] + R[4] * d.y * R[7] + R[5] * d.z * R[8],
+    R[6] * d.x * R[0] + R[7] * d.y * R[1] + R[8] * d.z * R[2], R[6] * d.x * R[3] + R[7] * d.y * R[4] + R[8] * d.z * R[5], R[6] * d.x * R[6] + R[7] * d.y * R[7] + R[8] * d.z * R[8],
+];
+const mAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4], a[5] + b[5], a[6] + b[6], a[7] + b[7], a[8] + b[8]];
 const mInv = (m) => {
   const [a, b, c, d, e, f, g, h, i] = m;
   const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
@@ -255,13 +255,12 @@ const mInv = (m) => {
 };
 // Skew matrix [r]x
 const mSkew = (r) => [0, -r.z, r.y, r.z, 0, -r.x, -r.y, r.x, 0];
-const mMul = (a, b) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
-  }
-  return o;
-};
+// (v0.16 unrolled into a packed literal, same arithmetic: new Array(9) made slow holey arrays)
+const mMul = (a, b) => [
+    a[0] * b[0] + a[1] * b[3] + a[2] * b[6], a[0] * b[1] + a[1] * b[4] + a[2] * b[7], a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+    a[3] * b[0] + a[4] * b[3] + a[5] * b[6], a[3] * b[1] + a[4] * b[4] + a[5] * b[7], a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+    a[6] * b[0] + a[7] * b[3] + a[8] * b[6], a[6] * b[1] + a[7] * b[4] + a[8] * b[7], a[6] * b[2] + a[7] * b[5] + a[8] * b[8],
+];
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -305,7 +304,12 @@ function closestSegSeg(p1, q1, p2, q2) {
   return { s, t, c1, c2, d2: vlen2(vsub(c1, c2)) };
 }
 
-__M.v3 = v3; __M.vcopy = vcopy; __M.vset = vset; __M.vadd = vadd; __M.vsub = vsub; __M.vscale = vscale; __M.vadds = vadds; __M.vdot = vdot; __M.vcross = vcross; __M.vlen = vlen; __M.vlen2 = vlen2; __M.vnorm = vnorm; __M.vlerp = vlerp; __M.vdist = vdist; __M.vflat = vflat; __M.qident = qident; __M.qcopy = qcopy; __M.qmul = qmul; __M.qconj = qconj; __M.qnorm = qnorm; __M.qaxis = qaxis; __M.qfromRotVec = qfromRotVec; __M.qtoRotVec = qtoRotVec; __M.qrot = qrot; __M.qinvrot = qinvrot; __M.qslerp = qslerp; __M.qbetween = qbetween; __M.qfromBasis = qfromBasis; __M.qyaw = qyaw; __M.mFromQuat = mFromQuat; __M.mMulV = mMulV; __M.mRDRt = mRDRt; __M.mAdd = mAdd; __M.mInv = mInv; __M.mSkew = mSkew; __M.mMul = mMul; __M.clamp = clamp; __M.lerp = lerp; __M.wrapAngle = wrapAngle; __M.makeRng = makeRng; __M.closestSegSeg = closestSegSeg;
+// v0.16 joint limits ({x:[lo,hi], y:.., z:..}) as their own class: a plain {x: [..]} literal shares V8's hidden class
+// with every {x, y, z} vector, turns their number fields into boxed "any" fields, and then every vector write allocated
+class Lim3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+const lim3 = (x, y, z) => new Lim3(x, y, z);
+
+__M.v3 = v3; __M.vcopy = vcopy; __M.vset = vset; __M.vadd = vadd; __M.vsub = vsub; __M.vscale = vscale; __M.vadds = vadds; __M.vdot = vdot; __M.vcross = vcross; __M.vlen = vlen; __M.vlen2 = vlen2; __M.vnorm = vnorm; __M.vlerp = vlerp; __M.vdist = vdist; __M.vflat = vflat; __M.qident = qident; __M.qcopy = qcopy; __M.qmul = qmul; __M.qconj = qconj; __M.qnorm = qnorm; __M.qaxis = qaxis; __M.qfromRotVec = qfromRotVec; __M.qtoRotVec = qtoRotVec; __M.qrot = qrot; __M.qinvrot = qinvrot; __M.qslerp = qslerp; __M.qbetween = qbetween; __M.qfromBasis = qfromBasis; __M.qyaw = qyaw; __M.mFromQuat = mFromQuat; __M.mMulV = mMulV; __M.mRDRt = mRDRt; __M.mAdd = mAdd; __M.mInv = mInv; __M.mSkew = mSkew; __M.mMul = mMul; __M.clamp = clamp; __M.lerp = lerp; __M.wrapAngle = wrapAngle; __M.makeRng = makeRng; __M.closestSegSeg = closestSegSeg; __M.Lim3 = Lim3; __M.lim3 = lim3;
 }
 
 // ===== v6/terrain.js =====
@@ -670,12 +674,15 @@ class Body {
   }
   applyImpulse(J, r) {
     if (this.invMass === 0) return;
-    this.vel = vadds(this.vel, J, this.invMass);
-    this.angVel = vadd(this.angVel, mMulV(this.invIw, vcross(r, J)));
+    // v0.16 in place (same arithmetic): the solver called this millions of times a second, each making new objects
+    const v = this.vel, im = this.invMass; v.x += J.x * im; v.y += J.y * im; v.z += J.z * im;
+    const cx = r.y * J.z - r.z * J.y, cy = r.z * J.x - r.x * J.z, cz = r.x * J.y - r.y * J.x, m = this.invIw, w = this.angVel;
+    w.x += m[0] * cx + m[1] * cy + m[2] * cz; w.y += m[3] * cx + m[4] * cy + m[5] * cz; w.z += m[6] * cx + m[7] * cy + m[8] * cz;
   }
   applyAngImpulse(L) {
     if (this.invMass === 0) return;
-    this.angVel = vadd(this.angVel, mMulV(this.invIw, L));
+    const m = this.invIw, w = this.angVel;
+    w.x += m[0] * L.x + m[1] * L.y + m[2] * L.z; w.y += m[3] * L.x + m[4] * L.y + m[5] * L.z; w.z += m[6] * L.x + m[7] * L.y + m[8] * L.z;
   }
   addForceAt(F, worldPoint) {
     this.force = vadd(this.force, F);
@@ -758,21 +765,22 @@ class Joint {
     this.passiveTorque = opts.passiveTorque ?? 2; // joint friction when muscles slack
     this.lambda = v3();                   // accumulated point impulse (warm start)
     this.motorLambda = v3();
-    this.limitLambda = { x: 0, y: 0, z: 0 };
+    this.limitLambda = new Float64Array(3); // x, y, z (v0.16 indexed: keyed stores of doubles boxed)
     this.lastMotorTorque = 0;
   }
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
 }
 
+const mSubM = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3], a[4] - b[4], a[5] - b[5], a[6] - b[6], a[7] - b[7], a[8] - b[8]];
 // v0.8: allocation-light impulses for the joint solve (same arithmetic as Body.applyImpulse / applyAngImpulse)
 function angImp(B, lx, ly, lz) {
   if (B.invMass === 0) return;
-  const m = B.invIw, w = B.angVel;
-  B.angVel = { x: w.x + (m[0] * lx + m[1] * ly + m[2] * lz), y: w.y + (m[3] * lx + m[4] * ly + m[5] * lz), z: w.z + (m[6] * lx + m[7] * ly + m[8] * lz) };
+  const m = B.invIw, w = B.angVel; // v0.16 in place
+  w.x += m[0] * lx + m[1] * ly + m[2] * lz; w.y += m[3] * lx + m[4] * ly + m[5] * lz; w.z += m[6] * lx + m[7] * ly + m[8] * lz;
 }
 function imp(B, jx, jy, jz, r) {
   if (B.invMass === 0) return;
-  const v = B.vel, im = B.invMass; B.vel = { x: v.x + jx * im, y: v.y + jy * im, z: v.z + jz * im };
+  const v = B.vel, im = B.invMass; v.x += jx * im; v.y += jy * im; v.z += jz * im;
   const cx = r.y * jz - r.z * jy, cy = r.z * jx - r.x * jz, cz = r.x * jy - r.y * jx;
   angImp(B, cx, cy, cz);
 }
@@ -860,51 +868,66 @@ class World {
 
   // ---------------------------------------------------------------- collisions
   collide(h) {
+    // v0.16: same contacts in the same order as v0.15, with far less garbage: each body's segment is computed once
+    // per step, contact keys are numbers (not strings), and the body pairs are gathered in a reused typed array and
+    // sorted natively (the old comparator sort of ~10k pairs a step was a hot spot)
     const out = [];
-    const bodies = this.bodies;
-    const newCache = new Map();
+    const bodies = this.bodies, n = bodies.length;
+    const newCache = new Map(), cache = this.contactCache;
     const add = (c) => {
-      const prev = this.contactCache.get(c.key);
+      const prev = cache.get(c.key);
       if (prev) { c.ln = prev.ln * 0.85; c.lt1 = prev.lt1 * 0.85; c.lt2 = prev.lt2 * 0.85; }
       else { c.ln = 0; c.lt1 = 0; c.lt2 = 0; }
       out.push(c);
     };
+    // keys: body id * 2^26 + slot; slots below 2^25 are the other body's id, above are ground corners/ends and boxes
+    const KB = 67108864, KG = 33554432, KO = KG + 65536;
+    const segs = this._segs && this._segs.length >= n ? this._segs : (this._segs = new Array(n + 64));
+    for (let i = 0; i < n; i++) { const b = bodies[i]; segs[i] = b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment(); }
     // ground (v0.15 a height map when the world has terrain: the contact's normal is the ground's)
     const T = this.terrain;
     const gc = (b, e, r, margin, key) => {
       const g = T.h(e.x, e.z); if (e.y - r - g > margin + 0.05) return;
-      const n = T.normal(e.x, e.z), sep = (e.y - g) * n.y - r;
-      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(n, r)), n, sep, key));
+      const nn = T.normal(e.x, e.z), sep = (e.y - g) * nn.y - r;
+      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(nn, r)), nn, sep, key));
     };
-    for (const b of bodies) {
+    for (let bi = 0; bi < n; bi++) {
+      const b = bodies[bi];
       if (b.invMass === 0 || b.noGround) continue; // (kinematic bodies too: animation keeps them on the ground)
-      const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
+      const w = b.angVel, margin = 0.005 + h * (Math.abs(b.vel.y) + Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z) * b.extent) * 1.2;
+      const kb = b.id * KB + KG;
       if (b.shape.type === 'box') {
         const he = b.shape.he;
         for (let i = 0; i < 8; i++) {
           const lc = v3(i & 1 ? he.x : -he.x, i & 2 ? he.y : -he.y, i & 4 ? he.z : -he.z);
           const p = b.worldPoint(lc);
-          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const n = T.normal(p.x, p.z), sep = (p.y - g) * n.y; if (sep < margin) add(this.makeContact(b, GROUND, p, n, sep, `${b.id}_g_${i}`)); } continue; }
-          if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
+          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const nn = T.normal(p.x, p.z), sep = (p.y - g) * nn.y; if (sep < margin) add(this.makeContact(b, GROUND, p, nn, sep, kb + i)); } continue; }
+          if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, kb + i));
         }
       } else if (b.shape.type === 'multi') {
-        b.segments().forEach(([p, q, r], k) => [p, q].forEach((e, i) => {
-          if (T) return gc(b, e, r, margin, `${b.id}_g_${k}_${i}`);
-          const sep = e.y - r;
-          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${k}_${i}`));
-        }));
+        const L = segs[bi];
+        for (let k = 0; k < L.length; k++) {
+          const sg = L[k], r = sg[2];
+          for (let i = 0; i < 2; i++) {
+            const e = sg[i], key = kb + 16 + k * 2 + i;
+            if (T) { gc(b, e, r, margin, key); continue; }
+            const sep = e.y - r;
+            if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, key));
+          }
+        }
       } else {
-        const [p, q, r] = b.segment();
-        const ends = b.shape.hl > 0 ? [p, q] : [p];
-        ends.forEach((e, i) => {
-          if (T) return gc(b, e, r, margin, `${b.id}_g_${i}`);
+        const sg = segs[bi], r = sg[2], ne = b.shape.hl > 0 ? 2 : 1;
+        for (let i = 0; i < ne; i++) {
+          const e = sg[i];
+          if (T) { gc(b, e, r, margin, kb + i); continue; }
           const sep = e.y - r;
-          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
-        });
+          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, kb + i));
+        }
       }
     }
     // v0.11 obstacles: every dynamic body (and multi plank) near a box
-    if (this.obstacles.length) for (const b of bodies) {
+    if (this.obstacles.length) for (let bi = 0; bi < n; bi++) {
+      const b = bodies[bi];
       if (b.invMass === 0) continue;
       for (const o of this.obstacles) {
         if (o.crewGroups && o.crewGroups.has(b.group)) continue; // v0.13 a carried board doesn't meet its own crew
@@ -915,38 +938,50 @@ class World {
         // (the body's bounding sphere against the box first: most pairs end here)
         const lc = o.local(b.pos), he = o.he, ox = Math.max(0, Math.abs(lc.x) - he.x), oy = Math.max(0, Math.abs(lc.y) - he.y), oz = Math.max(0, Math.abs(lc.z) - he.z), lr = b.extent + margin;
         if (ox * ox + oy * oy + oz * oz > lr * lr) continue;
-        const segL = b.shape.type === 'multi' ? b.segments() : [b.segment()];
+        const segL = b.shape.type === 'multi' ? segs[bi] : [segs[bi]];
         let best = null;
         for (const [p, q, r] of segL) { const c = o.segContact(p, q, r); if (c.sep < margin && (!best || c.sep < best.sep)) best = c; }
-        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, `${b.id}_o_${o.id}`));
+        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, b.id * KB + KO + o.id));
       }
     }
     // body-body (different groups only), capsule core segments
-    const n = bodies.length;
-    const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment()));
     // v0.8 (crowds): a box round each group (one fighter and his weapon); pairs from groups whose boxes are apart
     // are skipped without looking at their bodies
-    const gb = new Map();
+    const gb = new Map(), idx = new Map(); // group -> box; group -> indices of its bodies
     for (let i = 0; i < n; i++) {
       const b = bodies[i]; if (!segs[i]) continue;
       const e = b.extent + 0.15; let g = gb.get(b.group);
-      if (!g) gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, near: null });
+      if (!g) { gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, kin: true }); idx.set(b.group, []); }
       if (b.pos.x - e < g.x0) g.x0 = b.pos.x - e; if (b.pos.x + e > g.x1) g.x1 = b.pos.x + e;
       if (b.pos.y - e < g.y0) g.y0 = b.pos.y - e; if (b.pos.y + e > g.y1) g.y1 = b.pos.y + e;
       if (b.pos.z - e < g.z0) g.z0 = b.pos.z - e; if (b.pos.z + e > g.z1) g.z1 = b.pos.z + e;
+      if (b.invMass !== 0) g.kin = false; // v0.10: a group whose bodies are all animated never meets another such group
+      idx.get(b.group).push(i);
     }
-    const near = (ga, gb_) => { if (ga === gb_) return false; const a = gb.get(ga), b = gb.get(gb_); return !!a && !!b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 && a.z0 <= b.z1 && b.z0 <= a.z1; };
-    const idx = new Map(); // group -> indices of its bodies
-    for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
-    const gs = [...idx.keys()];
-    const pairs = [];
-    // v0.10: a group whose bodies are all animated (a calm fighter, a frozen body) never meets another such group
-    const allKin = new Set(); for (const [g, l] of idx) if (l.every((i) => bodies[i].invMass === 0)) allKin.add(g);
-    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (!(allKin.has(gs[a]) && allKin.has(gs[c])) && near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
-    pairs.sort((x, y) => x - y); // the order the full double loop had
-    for (const pk of pairs) {
-      const i = Math.floor(pk / 4096), k = pk % 4096;
+    const gs = [...gb.keys()], G = gs.map((k) => gb.get(k)), I = gs.map((k) => idx.get(k));
+    const near = (l, X) => l.filter((i) => { const b = bodies[i], p = b.pos, e = b.extent + 0.16; return p.x >= X.x0 - e && p.x <= X.x1 + e && p.y >= X.y0 - e && p.y <= X.y1 + e && p.z >= X.z0 - e && p.z <= X.z1 + e; });
+    let np = 0, P = this._pairs || (this._pairs = new Int32Array(4096));
+    for (let a = 0; a < gs.length; a++) {
+      const A = G[a];
+      for (let c = a + 1; c < gs.length; c++) {
+        const B = G[c];
+        if ((A.kin && B.kin) || !(A.x0 <= B.x1 && B.x0 <= A.x1 && A.y0 <= B.y1 && B.y0 <= A.y1 && A.z0 <= B.z1 && B.z0 <= A.z1)) continue;
+        // v0.16 only the bodies of each group that reach into the other group's box (a looser form of the pair
+        // distance test below, with 1 cm to spare, so no pair that would pass it is dropped)
+        const la = near(I[a], B), lb = near(I[c], A);
+        if (!la.length || !lb.length) continue;
+        if (np + la.length * lb.length > P.length) { const Q = new Int32Array(Math.max(P.length * 2, np + la.length * lb.length)); Q.set(P.subarray(0, np)); P = this._pairs = Q; }
+        for (const i of la) for (const k of lb) P[np++] = i < k ? i * 4096 + k : k * 4096 + i;
+      }
+    }
+    const pairs = P.subarray(0, np); pairs.sort(); // the order the full double loop had
+    for (let pi = 0; pi < np; pi++) {
+      const pk = pairs[pi], i = pk >> 12, k = pk & 4095;
       { const A = bodies[i], B = bodies[k];
+        // (v0.16 the distance test first: every test here is a pure filter, so their order doesn't change the result,
+        // and this one ends most pairs)
+        const reach = A.extent + B.extent + 0.3;
+        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
@@ -968,20 +1003,19 @@ class World {
         if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
-        const reach = A.extent + B.extent + 0.3;
-        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
-        const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
+        const av = A.vel, bv = B.vel, aw = A.angVel, bw = B.angVel, rx = av.x - bv.x, ry = av.y - bv.y, rz = av.z - bv.z;
+        const speed = Math.sqrt(rx * rx + ry * ry + rz * rz) + Math.sqrt(aw.x * aw.x + aw.y * aw.y + aw.z * aw.z) * A.extent + Math.sqrt(bw.x * bw.x + bw.y * bw.y + bw.z * bw.z) * B.extent;
         const margin = 0.005 + h * speed * 1.2;
         const mA = A.shape.type === 'multi', mB = B.shape.type === 'multi';
         if (!mA && !mB) {
-          const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];
-          const cp = closestSegSeg(p1, q1, p2, q2);
+          const s1 = segs[i], s2 = segs[k], r1 = s1[2], r2 = s2[2];
+          const cp = closestSegSeg(s1[0], s1[1], s2[0], s2[1]);
           const d = Math.sqrt(cp.d2);
           const sep = d - r1 - r2;
           if (sep > margin) continue;
           let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
           const point = vadds(cp.c2, nrm, r2 + sep * 0.5); // midway between surfaces
-          add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+          add(this.makeContact(A, B, point, nrm, sep, A.id * KB + B.id));
           continue;
         }
         // v0.9: a multi body (shield): the closest capsule of it makes the contact (one contact per pair of bodies, so a
@@ -1003,7 +1037,7 @@ class World {
         const { cp, d, sep, r2 } = best;
         let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
         const point = vadds(cp.c2, nrm, r2 + sep * 0.5);
-        add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+        add(this.makeContact(A, B, point, nrm, sep, A.id * KB + B.id));
       }
     }
     for (const c of out) newCache.set(c.key, c);
@@ -1040,20 +1074,32 @@ class World {
     a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB);
   }
   solveContact(c) {
-    const { a, b, n } = c;
+    // v0.16 scalar form of the v0.15 solve (same arithmetic, no temporaries)
+    const a = c.a, b = c.b, n = c.n, rA = c.rA, rB = c.rB, g = b.isGround;
+    let vx, vy, vz;
+    const rel = () => {
+      const av = a.vel, aw = a.angVel;
+      const pax = av.x + (aw.y * rA.z - aw.z * rA.y), pay = av.y + (aw.z * rA.x - aw.x * rA.z), paz = av.z + (aw.x * rA.y - aw.y * rA.x);
+      if (g) { vx = pax - 0; vy = pay - 0; vz = paz - 0; return; }
+      const bv = b.vel, bw = b.angVel;
+      vx = pax - (bv.x + (bw.y * rB.z - bw.z * rB.y)); vy = pay - (bv.y + (bw.z * rB.x - bw.x * rB.z)); vz = paz - (bv.z + (bw.x * rB.y - bw.y * rB.x));
+    };
+    rel();
     // friction first
-    let vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     const maxF = c.mu * c.ln;
-    for (const [t, mk, lk] of [[c.t1, 'mt1', 'lt1'], [c.t2, 'mt2', 'lt2']]) {
-      const vt = vdot(vrel, t);
-      let d = -vt * c[mk];
-      const old = c[lk]; c[lk] = clamp(old + d, -maxF, maxF); d = c[lk] - old;
-      if (d !== 0) { const J = vscale(t, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB)); }
+    for (let q = 0; q < 2; q++) {
+      const t = q ? c.t2 : c.t1;
+      const vt = vx * t.x + vy * t.y + vz * t.z;
+      let d = -vt * (q ? c.mt2 : c.mt1);
+      const old = q ? c.lt2 : c.lt1, nw = clamp(old + d, -maxF, maxF);
+      if (q) c.lt2 = nw; else c.lt1 = nw;
+      d = nw - old;
+      if (d !== 0) { const jx = t.x * d, jy = t.y * d, jz = t.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); rel(); }
     }
-    const vn = vdot(vrel, n);
+    const vn = vx * n.x + vy * n.y + vz * n.z;
     let d = (c.bias - vn) * c.mn;
     const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
-    if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
+    if (d !== 0) { const jx = n.x * d, jy = n.y * d, jz = n.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); }
   }
 
   // ---------------------------------------------------------------- joints
@@ -1066,8 +1112,8 @@ class World {
     const sA = mSkew(j.rA), sB = mSkew(j.rB);
     const m = a.invMass + b.invMass;
     let K = [m, 0, 0, 0, m, 0, 0, 0, m];
-    K = mAdd(K, mMul(mMul(sA, a.invIw), sA).map((x) => -x));
-    K = mAdd(K, mMul(mMul(sB, b.invIw), sB).map((x) => -x));
+    K = mSubM(K, mMul(mMul(sA, a.invIw), sA)); // (K + -x is K - x exactly)
+    K = mSubM(K, mMul(mMul(sB, b.invIw), sB));
     j.Kinv = mInv(K) || IDENT_M;
     j.Kang = mInv(mAdd(a.invIw, b.invIw)) || ZERO_M;
     // relative rotation vector in parent frame (for limits)
@@ -1085,9 +1131,9 @@ class World {
         const e = j.axes[i];
         const keff = vdot(e, mMulV(a.invIw, e)) + vdot(e, mMulV(b.invIw, e));
         if (keff <= 0) return;
-        if (val > lim[1]) j.limRows.push({ k, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
-        else if (val < lim[0]) j.limRows.push({ k, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
-        else j.limitLambda[k] = 0;
+        if (val > lim[1]) j.limRows.push({ k, i, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
+        else if (val < lim[0]) j.limRows.push({ k, i, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
+        else j.limitLambda[i] = 0;
       });
     }
     // motor target -> desired relative angular velocity (world)
@@ -1119,22 +1165,22 @@ class World {
     {
       const K = j.Kang, wd = j.wDes;
       const dx = wd.x - (bw.x - aw.x), dy = wd.y - (bw.y - aw.y), dz = wd.z - (bw.z - aw.z);
-      const old = j.motorLambda;
+      const old = j.motorLambda, ox = old.x, oy = old.y, oz = old.z;
       let nx = old.x + (K[0] * dx + K[1] * dy + K[2] * dz), ny = old.y + (K[3] * dx + K[4] * dy + K[5] * dz), nz = old.z + (K[6] * dx + K[7] * dy + K[8] * dz);
       const L = Math.sqrt(nx * nx + ny * ny + nz * nz);
       if (L > j.motorMax) { const s = j.motorMax / L; nx *= s; ny *= s; nz *= s; }
-      j.motorLambda = { x: nx, y: ny, z: nz };
-      angImp(a, old.x - nx, old.y - ny, old.z - nz); angImp(b, nx - old.x, ny - old.y, nz - old.z);
+      old.x = nx; old.y = ny; old.z = nz;
+      angImp(a, ox - nx, oy - ny, oz - nz); angImp(b, nx - ox, ny - oy, nz - oz);
     }
     // limits
     for (const r of j.limRows) {
       const e = r.e, ba = b.angVel, aa = a.angVel;
       const w = (ba.x - aa.x) * e.x + (ba.y - aa.y) * e.y + (ba.z - aa.z) * e.z;
       let d = (r.bias - w) * r.m;
-      const old = j.limitLambda[r.k];
+      const old = j.limitLambda[r.i];
       let nl = old + d;
       nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
-      d = nl - old; j.limitLambda[r.k] = nl;
+      d = nl - old; j.limitLambda[r.i] = nl;
       angImp(a, -e.x * d, -e.y * d, -e.z * d); angImp(b, e.x * d, e.y * d, e.z * d);
     }
     // point constraint (block)
@@ -1151,7 +1197,7 @@ class World {
         const nx = jl.x + lx, ny = jl.y + ly, nz = jl.z + lz, L = Math.sqrt(nx * nx + ny * ny + nz * nz), cap = j.maxForce * h;
         if (L > cap) { const s = cap / L; lx = nx * s - jl.x; ly = ny * s - jl.y; lz = nz * s - jl.z; j.saturated = true; }
       }
-      j.lambda = { x: jl.x + lx, y: jl.y + ly, z: jl.z + lz };
+      jl.x += lx; jl.y += ly; jl.z += lz;
       imp(a, -lx, -ly, -lz, rA); imp(b, lx, ly, lz, rB);
     }
     if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h + (j.tauApplied || 0);
@@ -1166,7 +1212,7 @@ __M.Body = Body; __M.GROUND = GROUND; __M.Obstacle = Obstacle; __M.Joint = Joint
 // Human body builder: 16 rigid parts linked by muscle-driven joints.
 // Rest pose: standing straight, arms hanging, facing +Z, left = +X. Units: metres, kg.
 const { Body, Joint } = __M;
-const { v3, vadd, vscale, qrot, qyaw, qmul } = __M;
+const { lim3, v3, vadd, vscale, qrot, qyaw, qmul } = __M;
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 
@@ -1192,20 +1238,20 @@ const PART_DEFS = [
 
 // Joint anchors (rest, world), limits on rotation vector in parent frame (radians), muscle strength (N*m)
 const JOINT_DEFS = [
-  { name: 'lowerBack', a: 'pelvis', b: 'abdomen', p: [0, 1.05, 0], lim: { x: [-0.5, 0.4], y: [-0.5, 0.5], z: [-0.4, 0.4] }, tq: 380 },
-  { name: 'upperBack', a: 'abdomen', b: 'chest', p: [0, 1.20, 0], lim: { x: [-0.4, 0.3], y: [-0.4, 0.4], z: [-0.3, 0.3] }, tq: 380 },
-  { name: 'neck', a: 'chest', b: 'head', p: [0, 1.47, 0], lim: { x: [-0.8, 0.6], y: [-1.2, 1.2], z: [-0.5, 0.5] }, tq: 70 },
+  { name: 'lowerBack', a: 'pelvis', b: 'abdomen', p: [0, 1.05, 0], lim: lim3([-0.5, 0.4], [-0.5, 0.5], [-0.4, 0.4]), tq: 380 },
+  { name: 'upperBack', a: 'abdomen', b: 'chest', p: [0, 1.20, 0], lim: lim3([-0.4, 0.3], [-0.4, 0.4], [-0.3, 0.3]), tq: 380 },
+  { name: 'neck', a: 'chest', b: 'head', p: [0, 1.47, 0], lim: lim3([-0.8, 0.6], [-1.2, 1.2], [-0.5, 0.5]), tq: 70 },
   ...['L', 'R'].flatMap((s) => {
     const sx = s === 'L' ? 1 : -1;
     const abd = s === 'L' ? [-0.3, 2.8] : [-2.8, 0.3];
     const hipAbd = s === 'L' ? [-0.4, 1.0] : [-1.0, 0.4];
     return [
-      { name: `shoulder${s}`, a: 'chest', b: `upperArm${s}`, p: [0.20 * sx, 1.42, 0], lim: { x: [-3.0, 1.0], y: [-1.5, 1.5], z: abd }, tq: 160 },
-      { name: `elbow${s}`, a: `upperArm${s}`, b: `forearm${s}`, p: [0.20 * sx, 1.15, 0], lim: { x: [-2.6, 0.0], y: [-1.3, 1.3], z: [-0.05, 0.05] }, tq: 110 },
-      { name: `wrist${s}`, a: `forearm${s}`, b: `hand${s}`, p: [0.20 * sx, 0.89, 0], lim: { x: [-1.2, 1.2], y: [-0.3, 0.3], z: [-0.6, 0.6] }, tq: 45 },
-      { name: `hip${s}`, a: 'pelvis', b: `thigh${s}`, p: [0.09 * sx, 0.93, 0], lim: { x: [-2.2, 0.5], y: [-0.7, 0.7], z: hipAbd }, tq: 320 },
-      { name: `knee${s}`, a: `thigh${s}`, b: `shin${s}`, p: [0.09 * sx, 0.50, 0], lim: { x: [0.0, 2.6], y: [-0.05, 0.05], z: [-0.05, 0.05] }, tq: 320 },
-      { name: `ankle${s}`, a: `shin${s}`, b: `foot${s}`, p: [0.09 * sx, 0.075, 0], lim: { x: [-0.7, 0.9], y: [-0.3, 0.3], z: [-0.4, 0.4] }, tq: 220 },
+      { name: `shoulder${s}`, a: 'chest', b: `upperArm${s}`, p: [0.20 * sx, 1.42, 0], lim: lim3([-3.0, 1.0], [-1.5, 1.5], abd), tq: 160 },
+      { name: `elbow${s}`, a: `upperArm${s}`, b: `forearm${s}`, p: [0.20 * sx, 1.15, 0], lim: lim3([-2.6, 0.0], [-1.3, 1.3], [-0.05, 0.05]), tq: 110 },
+      { name: `wrist${s}`, a: `forearm${s}`, b: `hand${s}`, p: [0.20 * sx, 0.89, 0], lim: lim3([-1.2, 1.2], [-0.3, 0.3], [-0.6, 0.6]), tq: 45 },
+      { name: `hip${s}`, a: 'pelvis', b: `thigh${s}`, p: [0.09 * sx, 0.93, 0], lim: lim3([-2.2, 0.5], [-0.7, 0.7], hipAbd), tq: 320 },
+      { name: `knee${s}`, a: `thigh${s}`, b: `shin${s}`, p: [0.09 * sx, 0.50, 0], lim: lim3([0.0, 2.6], [-0.05, 0.05], [-0.05, 0.05]), tq: 320 },
+      { name: `ankle${s}`, a: `shin${s}`, b: `foot${s}`, p: [0.09 * sx, 0.075, 0], lim: lim3([-0.7, 0.9], [-0.3, 0.3], [-0.4, 0.4]), tq: 220 },
     ];
   }),
 ];
@@ -3025,7 +3071,7 @@ __M.Controller = Controller;
 // Attacks are *intentions*: a sequence of hand/blade targets that the arm muscles try to reach.
 // Whether a swing lands, glances, gets blocked or throws the attacker off balance is up to physics.
 const { Body, Joint } = __M;
-const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qfromBasis, qfromRotVec, qtoRotVec, qaxis, clamp, wrapAngle } = __M;
+const { lim3, v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qfromBasis, qfromRotVec, qtoRotVec, qaxis, clamp, wrapAngle } = __M;
 
 const AXIS_Z = v3(0, 0, 1);
 const orth = (v, axis) => { const r = vsub(v, vscale(axis, vdot(v, axis))); return vlen(r) > 1e-6 ? vnorm(r) : null; };
@@ -3205,7 +3251,7 @@ function makeWeapon(world, fighter, key) {
   }
   // weld the parts together
   const weld = new Joint(bodies[0], bodies[1], vadd(hand.pos, vscale(axis, def.weld)), {
-    name: `${kind}-weld`, limits: { x: [0, 0], y: [0, 0], z: [0, 0] }, maxTorque: 2000, kp: 60,
+    name: `${kind}-weld`, limits: lim3([0, 0], [0, 0], [0, 0]), maxTorque: 2000, kp: 60,
   });
   weld.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(weld);
@@ -3213,7 +3259,7 @@ function makeWeapon(world, fighter, key) {
   // a cone of about ±30° (WEAPON_SELF.gripLim rad): an impact can twist the weapon in the hand that far,
   // but the haft can't fold back toward the wielder (real fighters hold the wrist locked)
   const gl = def.gripLim ?? WEAPON_SELF.gripLim;
-  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
+  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? lim3([-gl, gl], [-gl, gl], [-gl, gl]) : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);
   return { kind, def, bodies, grip, weld, holder: fighter, gripLb: grip.lb, gripOpts: { maxTorque: grip.maxTorque, kp: 40, passiveTorque: 4, limits: grip.limits } };
@@ -4028,7 +4074,7 @@ class Brain {
     // a mace is held with a locked wrist (hammer grip, reference clips §3): the hand's set point stays in a
     // narrower range so the haft follows the forearm instead of flopping about the wrist
     const wl = J[`wrist${side}`].limits, mk = side === 'R' && this.wk === 'mace' ? (Brain.maceWristK ?? 0.5) : 1;
-    const handQ = reach(J[`wrist${side}`], foreQ, ik.handQ, mk < 1 ? { x: [wl.x[0] * mk, wl.x[1] * mk], y: wl.y, z: [wl.z[0] * mk, wl.z[1] * mk] } : wl);
+    const handQ = reach(J[`wrist${side}`], foreQ, ik.handQ, mk < 1 ? lim3([wl.x[0] * mk, wl.x[1] * mk], wl.y, [wl.z[0] * mk, wl.z[1] * mk]) : wl);
     // arms ride with the torso: targets are relative to the actual chest (not fixed in the world),
     // so a rocking torso isn't fought by the arms and the weapon's inertia
     J[`shoulder${side}`].targetWorld = null; J[`elbow${side}`].targetWorld = null; J[`wrist${side}`].targetWorld = null;
@@ -5290,7 +5336,8 @@ class Renderer {
     const Rr = Math.min(T.E - 1, Math.max(9, cam.dist * 1.7 + 5)), cs = Math.max(0.5, Math.ceil(2 * Rr / 64 * 2) / 2), c = cam.target; // (at most ~64 x 64 quads)
     const x0 = Math.floor((c.x - Rr) / cs) * cs, z0 = Math.floor((c.z - Rr) / cs) * cs, n = Math.ceil(2 * Rr / cs);
     const L = vnorm(v3(0.4, 1, 0.3)), span = Math.max(0.5, T.hi - T.lo);
-    const row = []; // projected points of the previous row
+    if (this._tc !== T) { this._tc = T; this._tcc = new Map(); } // (colour caches belong to one terrain)
+    let cc = this._tcc.get(cs); if (!cc) this._tcc.set(cs, cc = new Map());
     const P = (x, z) => { const y = T.h(x, z), p = v3(x, y, z), s = proj(p); if (!s) return null; s.d = vdot(vsub(p, eye), fwd); s.y3 = y; return s; };
     let prev = null;
     for (let j = 0; j <= n; j++) {
@@ -5300,6 +5347,9 @@ class Renderer {
         const a = prev[i], b = prev[i + 1], d = cur[i + 1], e = cur[i];
         if (!a || !b || !d || !e) continue;
         const x = x0 + (i + 0.5) * cs, zc = z - cs / 2;
+        // v0.16 a cell's colour never changes: cached per cell size and cell (it was ~40% of a rugged frame's drawing)
+        const ck = Math.round(x / cs) * 65536 + Math.round(zc / cs), hit = cc.get(ck);
+        if (hit) { out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: hit.fill, edge: hit.edge, b: null }); continue; }
         const dx = (b.y3 + d.y3 - a.y3 - e.y3) / (2 * cs), dz = (e.y3 + d.y3 - a.y3 - b.y3) / (2 * cs);
         const nn = vnorm(v3(-dx, 1, -dz)), lit = 0.5 + 0.6 * Math.max(0, vdot(nn, L));
         const g = T.ground(x, zc), hk = ((a.y3 + d.y3) / 2 - T.lo) / span;
@@ -5312,7 +5362,8 @@ class Renderer {
         const rock = steep > 0.8 ? clamp01((steep - 0.8) / 0.5) : 0;
         if (rock) base = mix(base, '#6a6258', rock); // (banks and ledge faces: bare earth and rock)
         if (g.key === 'rubble' || g.key === 'scree') { const hsh = Math.sin(x * 12.9898 + zc * 78.233) * 43758.5453; lit_k = 0.93 + 0.14 * (hsh - Math.floor(hsh)); } else lit_k = 1;
-        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)', b: null });
+        const look = { fill: shade(base, lit * lit_k * (1 - 0.25 * rock)), edge: rock > 0.5 ? 'rgba(15,10,6,0.35)' : 'rgba(200,180,150,0.09)' }; cc.set(ck, look);
+        out.push({ quad: true, pts: [a, b, d, e], depth: Math.max(a.d, b.d, d.d, e.d) + 0.6, fill: look.fill, edge: look.edge, b: null });
       }
       prev = cur;
     }
@@ -5617,7 +5668,7 @@ const { DRIVES } = __M;
 const { PART_NAMES } = __M;
 const { twoBone } = __M;
 const { terrainSteer } = __M;
-const { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } = __M;
+const { lim3, v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } = __M;
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -6145,7 +6196,7 @@ class Mount {
     const live = (b) => b && !(L && L.has(b.userData.part));
     for (const pt of this.parts) if (live(pt.b)) pt.b.setKinematic(false);
     for (const g of this.legs) for (const b of [g.a, g.b]) if (live(b)) b.setKinematic(false);
-    const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: { x: [-lim, lim], y: [-lim, lim], z: [-lim, lim] }, maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
+    const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: lim3([-lim, lim], [-lim, lim], [-lim, lim]), maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
     const main = this.parts[0].b;
     if (!P.pelvis.hidden) J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
     for (const pt of this.parts.slice(1)) {
@@ -7940,7 +7991,8 @@ if (typeof process !== 'undefined' && process.env && process.env.P6) {
   for (const [k, v] of Object.entries(o)) { if (typeof v === 'object' && P6[k]) Object.assign(P6[k], v); else P6[k] = v; }
 }
 const LOWER = ['pelvis', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'];
-const REGION = (n) => /hip|knee|ankle/.test(n) ? 'legs' : /Back|neck/.test(n) ? 'trunk' : /R$/.test(n) ? 'armR' : 'armL';
+const REGION0 = (n) => /hip|knee|ankle/.test(n) ? 'legs' : /Back|neck/.test(n) ? 'trunk' : /R$/.test(n) ? 'armR' : 'armL';
+const REGIONS = new Map(), REGION = (n) => { let r = REGIONS.get(n); if (r === undefined) REGIONS.set(n, r = REGION0(n)); return r; }; // (v0.16 memo: regexes per joint per step)
 let MOVE_ID = 0;
 
 // a move in progress: key poses in the root frame, sampled every step
@@ -9210,7 +9262,7 @@ const { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } = __
 const { makeHealth, MATERIALS } = __M;
 const { resolveHit, FEATURES } = __M;
 const { refreshInjury, updateInjury, legsCanStand, Injury } = __M;
-const { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } = __M;
+const { lim3, v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } = __M;
 const { Puppet, P6 } = __M;
 const { RIG } = __M;
 const { Brain6, RANKS } = __M;
@@ -9224,6 +9276,9 @@ const { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBra
 const { TISSUE, ARMOR_SETS } = __M;
 
 const DT6 = 1 / 240;
+// v0.16 step tunables for the performance experiments (env STEP6='{"hz":180,"iters":10}'); defaults = v0.15
+const STEP6 = { hz: 240, iters: 14 };
+if (typeof process !== 'undefined' && process.env && process.env.STEP6) Object.assign(STEP6, JSON.parse(process.env.STEP6));
 const ARM_MIN = 0.8;
 let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
@@ -9335,7 +9390,7 @@ class Fighter6 {
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
     for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
-    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
+    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = lim3([-2.6, 0.1], [-1.6, 1.6], [-RIG.elbowZ, RIG.elbowZ]); }
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
@@ -9352,9 +9407,9 @@ class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
     // v0.8b crowd mode: a coarser step (1/120 s) for big battles; everything per step reads this.dt
-    this.dt = opts.dt ?? DT6;
+    this.dt = opts.dt ?? (STEP6.hz === 240 ? DT6 : 1 / STEP6.hz);
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
-    if (opts.iters) this.world.iterations = opts.iters;
+    if (opts.iters) this.world.iterations = opts.iters; else if (STEP6.iters !== 14) this.world.iterations = STEP6.iters;
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;
@@ -9952,7 +10007,7 @@ const SCENARIOS6 = {
   },
 };
 
-__M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.LAND = LAND; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
+__M.DT6 = DT6; __M.STEP6 = STEP6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.LAND = LAND; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
 // ===== v6/player.js =====
@@ -10472,7 +10527,7 @@ __M.Play = Play;
 // v0.10 interface: scenario setter, zoom, click a fighter (body panel + his log, camera follows), readable log
 // (serious events by default, pauses while you read), kill counts, impact effects. Everything here is view only:
 // the simulation never reads the camera, the zoom, the selection or the effects.
-const { SCENARIOS6: SCENARIOS, DT6: DT, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } = __M;
+const { SCENARIOS6: SCENARIOS, Arena6, KITS, LINE_MIXES, TEAMS, customArena, LAND } = __M;
 const { LANDS } = __M;
 const { Renderer } = __M;
 const { renderBody } = __M;
@@ -10875,13 +10930,32 @@ if (params.get('sheet')) {
   resize(); window.addEventListener('resize', resize);
   start(seed); autoPlay();
   let last = performance.now();
+  // v0.16 performance readout (perf button or ?perf=1): frames per second, slowest frames, where a frame's time
+  // goes (sim / drawing), sim speed vs real time and the JS heap, over the last second
+  const PF = { sim: 0, draw: 0, frames: [], t: 0, on: params.get('perf') === '1' };
+  const hud = $('perfHud'); if (PF.on) hud.classList.add('on');
+  $('perfBtn').onclick = () => { PF.on = !PF.on; hud.classList.toggle('on', PF.on); };
+  const perfHud = (rdt) => {
+    PF.frames.push(rdt * 1000); PF.t += rdt;
+    if (PF.t < 1) return;
+    const fr = PF.frames, n = fr.length, s = [...fr].sort((a, b) => a - b), mem = performance.memory;
+    if (PF.on) hud.textContent = `${Math.round(n / PF.t)} fps   slowest 5%: ${s[Math.floor(n * 0.95)]?.toFixed(0)} ms\n` +
+      `sim ${(PF.sim / n).toFixed(1)} ms/frame   draw ${(PF.draw / n).toFixed(1)} ms/frame\n` +
+      `sim speed ${(perf.x ?? 1).toFixed(2)}x   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
+      (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '');
+    PF.frames = []; PF.t = 0; PF.sim = 0; PF.draw = 0;
+  };
   const loop = (now) => {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     play.input();
     if (!paused) {
       acc += dt * speed * play.timeScale();
       let n = 0;
-      while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
+      // (v0.16 steps of the arena's own dt: crowd battles step 1/120 s, and stepping them every 1/240 s of real time
+      // played them at double speed whenever the CPU could keep up)
+      const ts = performance.now();
+      while (acc >= arena.dt && n < 40) { arena.step(); acc -= arena.dt; n++; }
+      PF.sim += performance.now() - ts;
       if (n >= 40) acc = 0;
       stepFx(dt * speed);
     }
@@ -10894,7 +10968,8 @@ if (params.get('sheet')) {
     }
     if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
     if (play.f) { play.camera(dt); play.syncHud(); } else renderer.follow(arena, dt);
-    renderer.draw(arena);
+    { const td = performance.now(); renderer.draw(arena); PF.draw += performance.now() - td; }
+    perfHud(rdt);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;
     if (perf.real > 1) { perf.x = perf.sim / perf.real / (paused ? 1 : speed || 1); perf.real = 0; perf.sim = 0; window.__simX = perf.x; }

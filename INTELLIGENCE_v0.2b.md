@@ -664,3 +664,10 @@ Half of the falls happen with no attack at all, during approach footwork.
   downhill side winning 3-0.
 - In a painter's renderer, terrain quads can join the sorted list if each counts as far as its farthest corner (+ margin);
   then shadows and decals must be items too, or the quads paint over them.
+
+### 4z8. v0.16a performance lessons (Dec 12)
+- **One literal can slow every vector in V8.** `{ x: [lo, hi], y: .., z: .. }` (joint limits) used the same hidden-class transitions as `{x, y, z}` vectors and generalized their fields from unboxed doubles to tagged "any". After that, every `v.x += ..` allocated a heap number. `node --trace-generalization` shows it ("x:d ... ->t"). Keep non-number xyz objects in their own class.
+- A keyed store of a double (`obj[k] = 1.5` with k a variable) boxes; use a typed array with an index.
+- Container timing drifts +-20% between runs. Compare only paired, back-to-back runs (median of per-round ratios), and keep a replay hash so "no behaviour change" is proven, not assumed.
+- Combat stats (falls, wounds, kills, fight length) did NOT catch coarser steps or fewer solver passes. A wobble metric (change in chest and head spin between 1/60 s frames) did, at z +2.5 to +6.5. The solver runs close to its stability limit, so don't trade steps or passes for speed.
+- Biggest single win: filtering bodies against the other group's box before forming pairs (the sorted pair list was ~10k a step).

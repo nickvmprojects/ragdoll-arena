@@ -14,7 +14,7 @@ import { DRIVES } from '../injury.js';
 import { PART_NAMES } from '../combat.js';
 import { twoBone } from './rig.js';
 import { terrainSteer } from './terrain.js';
-import { v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } from '../math.js';
+import { lim3, v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp, qmul, qconj, qrot, qaxis, qyaw, qtoRotVec, qslerp, qfromBasis, clamp, wrapAngle } from '../math.js';
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -542,7 +542,7 @@ export class Mount {
     const live = (b) => b && !(L && L.has(b.userData.part));
     for (const pt of this.parts) if (live(pt.b)) pt.b.setKinematic(false);
     for (const g of this.legs) for (const b of [g.a, g.b]) if (live(b)) b.setKinematic(false);
-    const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: { x: [-lim, lim], y: [-lim, lim], z: [-lim, lim] }, maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
+    const J = (a, b, at, lim = 0.5, tq = 260) => { if (!live(a) || !live(b)) return; const j = new Joint(a, b, at, { name: 'm:' + b.userData.part, limits: lim3([-lim, lim], [-lim, lim], [-lim, lim]), maxTorque: tq * hs, kp: 8 }); j.mount = true; j.target = { x: 0, y: 0, z: 0, w: 1 }; j.motorScale = 0.25; w.addJoint(j); this.joints.push(j); };
     const main = this.parts[0].b;
     if (!P.pelvis.hidden) J(main, P.pelvis, P.pelvis.pos, 0.6, 400);
     for (const pt of this.parts.slice(1)) {

@@ -121,14 +121,12 @@ export const mMulV = (m, v) => ({
   z: m[6] * v.x + m[7] * v.y + m[8] * v.z,
 });
 // R * diag(d) * R^T
-export const mRDRt = (R, d) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    o[i * 3 + j] = R[i * 3] * d.x * R[j * 3] + R[i * 3 + 1] * d.y * R[j * 3 + 1] + R[i * 3 + 2] * d.z * R[j * 3 + 2];
-  }
-  return o;
-};
-export const mAdd = (a, b) => a.map((v, i) => v + b[i]);
+export const mRDRt = (R, d) => [
+    R[0] * d.x * R[0] + R[1] * d.y * R[1] + R[2] * d.z * R[2], R[0] * d.x * R[3] + R[1] * d.y * R[4] + R[2] * d.z * R[5], R[0] * d.x * R[6] + R[1] * d.y * R[7] + R[2] * d.z * R[8],
+    R[3] * d.x * R[0] + R[4] * d.y * R[1] + R[5] * d.z * R[2], R[3] * d.x * R[3] + R[4] * d.y * R[4] + R[5] * d.z * R[5], R[3] * d.x * R[6] + R[4] * d.y * R[7] + R[5] * d.z * R[8],
+    R[6] * d.x * R[0] + R[7] * d.y * R[1] + R[8] * d.z * R[2], R[6] * d.x * R[3] + R[7] * d.y * R[4] + R[8] * d.z * R[5], R[6] * d.x * R[6] + R[7] * d.y * R[7] + R[8] * d.z * R[8],
+];
+export const mAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4], a[5] + b[5], a[6] + b[6], a[7] + b[7], a[8] + b[8]];
 export const mInv = (m) => {
   const [a, b, c, d, e, f, g, h, i] = m;
   const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
@@ -143,13 +141,12 @@ export const mInv = (m) => {
 };
 // Skew matrix [r]x
 export const mSkew = (r) => [0, -r.z, r.y, r.z, 0, -r.x, -r.y, r.x, 0];
-export const mMul = (a, b) => {
-  const o = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    o[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j];
-  }
-  return o;
-};
+// (v0.16 unrolled into a packed literal, same arithmetic: new Array(9) made slow holey arrays)
+export const mMul = (a, b) => [
+    a[0] * b[0] + a[1] * b[3] + a[2] * b[6], a[0] * b[1] + a[1] * b[4] + a[2] * b[7], a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
+    a[3] * b[0] + a[4] * b[3] + a[5] * b[6], a[3] * b[1] + a[4] * b[4] + a[5] * b[7], a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
+    a[6] * b[0] + a[7] * b[3] + a[8] * b[6], a[6] * b[1] + a[7] * b[4] + a[8] * b[7], a[6] * b[2] + a[7] * b[5] + a[8] * b[8],
+];
 
 export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -192,3 +189,8 @@ export function closestSegSeg(p1, q1, p2, q2) {
   const c1 = vadds(p1, d1, s), c2 = vadds(p2, d2, t);
   return { s, t, c1, c2, d2: vlen2(vsub(c1, c2)) };
 }
+
+// v0.16 joint limits ({x:[lo,hi], y:.., z:..}) as their own class: a plain {x: [..]} literal shares V8's hidden class
+// with every {x, y, z} vector, turns their number fields into boxed "any" fields, and then every vector write allocated
+export class Lim3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+export const lim3 = (x, y, z) => new Lim3(x, y, z);

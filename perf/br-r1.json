@@ -1,0 +1,90 @@
+{
+ "label": "r1",
+ "reals": 12,
+ "rows": {
+  "duel": {
+   "fps": 60,
+   "p50": 16.7,
+   "p95": 16.7,
+   "p99": 16.8,
+   "jank": 0,
+   "simX": 1,
+   "simMsF": 1.3,
+   "drawMsF": 0.5,
+   "heapMB": 11.6,
+   "sawMB": 10.4,
+   "fighters": 2,
+   "errors": 0
+  },
+  "5v5": {
+   "fps": 56,
+   "p50": 16.7,
+   "p95": 33.3,
+   "p99": 33.4,
+   "jank": 2.2,
+   "simX": 1,
+   "simMsF": 7.2,
+   "drawMsF": 1.7,
+   "heapMB": 25.9,
+   "sawMB": 39.6,
+   "fighters": 10,
+   "errors": 0
+  },
+  "8v8x": {
+   "fps": 32.4,
+   "p50": 16.7,
+   "p95": 66.7,
+   "p99": 83.3,
+   "jank": 27.3,
+   "simX": 0.92,
+   "simMsF": 22.6,
+   "drawMsF": 2.5,
+   "heapMB": 32.2,
+   "sawMB": 68.1,
+   "fighters": 16,
+   "errors": 0
+  },
+  "8v8x-rugged": {
+   "fps": 13.3,
+   "p50": 83.2,
+   "p95": 100,
+   "p99": 116.6,
+   "jank": 100,
+   "simX": 0.67,
+   "simMsF": 49.7,
+   "drawMsF": 9.8,
+   "heapMB": 47,
+   "sawMB": 76.5,
+   "fighters": 16,
+   "errors": 0
+  },
+  "12v12": {
+   "fps": 27.9,
+   "p50": 33.3,
+   "p95": 66.7,
+   "p99": 66.8,
+   "jank": 40.8,
+   "simX": 0.94,
+   "simMsF": 24.3,
+   "drawMsF": 3.7,
+   "heapMB": 36.4,
+   "sawMB": 79,
+   "fighters": 24,
+   "errors": 0
+  },
+  "25v25": {
+   "fps": 11,
+   "p50": 100,
+   "p95": 116.8,
+   "p99": 150,
+   "jank": 92.2,
+   "simX": 0.54,
+   "simMsF": 67,
+   "drawMsF": 8.6,
+   "heapMB": 45.3,
+   "sawMB": 76.2,
+   "fighters": 50,
+   "errors": 0
+  }
+ }
+}

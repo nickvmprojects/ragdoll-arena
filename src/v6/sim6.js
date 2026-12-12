@@ -7,7 +7,7 @@ import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } fro
 import { makeHealth, MATERIALS } from '../anatomy.js';
 import { resolveHit, FEATURES } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand, Injury } from '../injury.js';
-import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
+import { lim3, v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6, RANKS } from './brain6.js';
@@ -21,6 +21,9 @@ import { makeCreature, creatureTissue, shellArmor, CREATURES, BeastBrain, PackBr
 import { TISSUE, ARMOR_SETS } from '../anatomy.js';
 
 export const DT6 = 1 / 240;
+// v0.16 step tunables for the performance experiments (env STEP6='{"hz":180,"iters":10}'); defaults = v0.15
+export const STEP6 = { hz: 240, iters: 14 };
+if (typeof process !== 'undefined' && process.env && process.env.STEP6) Object.assign(STEP6, JSON.parse(process.env.STEP6));
 export const ARM_MIN = 0.8;
 export let WRIST6 = +(typeof process !== 'undefined' && process.env && process.env.WRIST6 || 90);
 const HIT_WINDOW = 0.03;
@@ -132,7 +135,7 @@ export class Fighter6 {
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
     for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
-    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
+    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = lim3([-2.6, 0.1], [-1.6, 1.6], [-RIG.elbowZ, RIG.elbowZ]); }
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
@@ -149,9 +152,9 @@ export class Arena6 {
   constructor(seed = 1, opts = {}) {
     this.seed = seed; this.rng = makeRng(seed);
     // v0.8b crowd mode: a coarser step (1/120 s) for big battles; everything per step reads this.dt
-    this.dt = opts.dt ?? DT6;
+    this.dt = opts.dt ?? (STEP6.hz === 240 ? DT6 : 1 / STEP6.hz);
     this.world = new World(); this.fighters = []; this.log = []; this.frame = 0;
-    if (opts.iters) this.world.iterations = opts.iters;
+    if (opts.iters) this.world.iterations = opts.iters; else if (STEP6.iters !== 14) this.world.iterations = STEP6.iters;
     // v0.8 group fights: teams = [nA, nB] lines up two sides facing each other (team rosters from TEAMS)
     if (opts.teams) { this.spawnTeams(opts); return; }
     const count = opts.fighters ?? 2;

@@ -92,12 +92,15 @@ export class Body {
   }
   applyImpulse(J, r) {
     if (this.invMass === 0) return;
-    this.vel = vadds(this.vel, J, this.invMass);
-    this.angVel = vadd(this.angVel, mMulV(this.invIw, vcross(r, J)));
+    // v0.16 in place (same arithmetic): the solver called this millions of times a second, each making new objects
+    const v = this.vel, im = this.invMass; v.x += J.x * im; v.y += J.y * im; v.z += J.z * im;
+    const cx = r.y * J.z - r.z * J.y, cy = r.z * J.x - r.x * J.z, cz = r.x * J.y - r.y * J.x, m = this.invIw, w = this.angVel;
+    w.x += m[0] * cx + m[1] * cy + m[2] * cz; w.y += m[3] * cx + m[4] * cy + m[5] * cz; w.z += m[6] * cx + m[7] * cy + m[8] * cz;
   }
   applyAngImpulse(L) {
     if (this.invMass === 0) return;
-    this.angVel = vadd(this.angVel, mMulV(this.invIw, L));
+    const m = this.invIw, w = this.angVel;
+    w.x += m[0] * L.x + m[1] * L.y + m[2] * L.z; w.y += m[3] * L.x + m[4] * L.y + m[5] * L.z; w.z += m[6] * L.x + m[7] * L.y + m[8] * L.z;
   }
   addForceAt(F, worldPoint) {
     this.force = vadd(this.force, F);
@@ -180,21 +183,22 @@ export class Joint {
     this.passiveTorque = opts.passiveTorque ?? 2; // joint friction when muscles slack
     this.lambda = v3();                   // accumulated point impulse (warm start)
     this.motorLambda = v3();
-    this.limitLambda = { x: 0, y: 0, z: 0 };
+    this.limitLambda = new Float64Array(3); // x, y, z (v0.16 indexed: keyed stores of doubles boxed)
     this.lastMotorTorque = 0;
   }
   relRot() { return qmul(qconj(this.qRest), qmul(qconj(this.a.q), this.b.q)); }
 }
 
+const mSubM = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3], a[4] - b[4], a[5] - b[5], a[6] - b[6], a[7] - b[7], a[8] - b[8]];
 // v0.8: allocation-light impulses for the joint solve (same arithmetic as Body.applyImpulse / applyAngImpulse)
 function angImp(B, lx, ly, lz) {
   if (B.invMass === 0) return;
-  const m = B.invIw, w = B.angVel;
-  B.angVel = { x: w.x + (m[0] * lx + m[1] * ly + m[2] * lz), y: w.y + (m[3] * lx + m[4] * ly + m[5] * lz), z: w.z + (m[6] * lx + m[7] * ly + m[8] * lz) };
+  const m = B.invIw, w = B.angVel; // v0.16 in place
+  w.x += m[0] * lx + m[1] * ly + m[2] * lz; w.y += m[3] * lx + m[4] * ly + m[5] * lz; w.z += m[6] * lx + m[7] * ly + m[8] * lz;
 }
 function imp(B, jx, jy, jz, r) {
   if (B.invMass === 0) return;
-  const v = B.vel, im = B.invMass; B.vel = { x: v.x + jx * im, y: v.y + jy * im, z: v.z + jz * im };
+  const v = B.vel, im = B.invMass; v.x += jx * im; v.y += jy * im; v.z += jz * im;
   const cx = r.y * jz - r.z * jy, cy = r.z * jx - r.x * jz, cz = r.x * jy - r.y * jx;
   angImp(B, cx, cy, cz);
 }
@@ -282,51 +286,66 @@ export class World {
 
   // ---------------------------------------------------------------- collisions
   collide(h) {
+    // v0.16: same contacts in the same order as v0.15, with far less garbage: each body's segment is computed once
+    // per step, contact keys are numbers (not strings), and the body pairs are gathered in a reused typed array and
+    // sorted natively (the old comparator sort of ~10k pairs a step was a hot spot)
     const out = [];
-    const bodies = this.bodies;
-    const newCache = new Map();
+    const bodies = this.bodies, n = bodies.length;
+    const newCache = new Map(), cache = this.contactCache;
     const add = (c) => {
-      const prev = this.contactCache.get(c.key);
+      const prev = cache.get(c.key);
       if (prev) { c.ln = prev.ln * 0.85; c.lt1 = prev.lt1 * 0.85; c.lt2 = prev.lt2 * 0.85; }
       else { c.ln = 0; c.lt1 = 0; c.lt2 = 0; }
       out.push(c);
     };
+    // keys: body id * 2^26 + slot; slots below 2^25 are the other body's id, above are ground corners/ends and boxes
+    const KB = 67108864, KG = 33554432, KO = KG + 65536;
+    const segs = this._segs && this._segs.length >= n ? this._segs : (this._segs = new Array(n + 64));
+    for (let i = 0; i < n; i++) { const b = bodies[i]; segs[i] = b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment(); }
     // ground (v0.15 a height map when the world has terrain: the contact's normal is the ground's)
     const T = this.terrain;
     const gc = (b, e, r, margin, key) => {
       const g = T.h(e.x, e.z); if (e.y - r - g > margin + 0.05) return;
-      const n = T.normal(e.x, e.z), sep = (e.y - g) * n.y - r;
-      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(n, r)), n, sep, key));
+      const nn = T.normal(e.x, e.z), sep = (e.y - g) * nn.y - r;
+      if (sep < margin) add(this.makeContact(b, GROUND, vsub(e, vscale(nn, r)), nn, sep, key));
     };
-    for (const b of bodies) {
+    for (let bi = 0; bi < n; bi++) {
+      const b = bodies[bi];
       if (b.invMass === 0 || b.noGround) continue; // (kinematic bodies too: animation keeps them on the ground)
-      const margin = 0.005 + h * (Math.abs(b.vel.y) + vlen(b.angVel) * b.extent) * 1.2;
+      const w = b.angVel, margin = 0.005 + h * (Math.abs(b.vel.y) + Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z) * b.extent) * 1.2;
+      const kb = b.id * KB + KG;
       if (b.shape.type === 'box') {
         const he = b.shape.he;
         for (let i = 0; i < 8; i++) {
           const lc = v3(i & 1 ? he.x : -he.x, i & 2 ? he.y : -he.y, i & 4 ? he.z : -he.z);
           const p = b.worldPoint(lc);
-          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const n = T.normal(p.x, p.z), sep = (p.y - g) * n.y; if (sep < margin) add(this.makeContact(b, GROUND, p, n, sep, `${b.id}_g_${i}`)); } continue; }
-          if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, `${b.id}_g_${i}`));
+          if (T) { const g = T.h(p.x, p.z); if (p.y - g < margin + 0.05) { const nn = T.normal(p.x, p.z), sep = (p.y - g) * nn.y; if (sep < margin) add(this.makeContact(b, GROUND, p, nn, sep, kb + i)); } continue; }
+          if (p.y < margin) add(this.makeContact(b, GROUND, p, v3(0, 1, 0), p.y, kb + i));
         }
       } else if (b.shape.type === 'multi') {
-        b.segments().forEach(([p, q, r], k) => [p, q].forEach((e, i) => {
-          if (T) return gc(b, e, r, margin, `${b.id}_g_${k}_${i}`);
-          const sep = e.y - r;
-          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${k}_${i}`));
-        }));
+        const L = segs[bi];
+        for (let k = 0; k < L.length; k++) {
+          const sg = L[k], r = sg[2];
+          for (let i = 0; i < 2; i++) {
+            const e = sg[i], key = kb + 16 + k * 2 + i;
+            if (T) { gc(b, e, r, margin, key); continue; }
+            const sep = e.y - r;
+            if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, key));
+          }
+        }
       } else {
-        const [p, q, r] = b.segment();
-        const ends = b.shape.hl > 0 ? [p, q] : [p];
-        ends.forEach((e, i) => {
-          if (T) return gc(b, e, r, margin, `${b.id}_g_${i}`);
+        const sg = segs[bi], r = sg[2], ne = b.shape.hl > 0 ? 2 : 1;
+        for (let i = 0; i < ne; i++) {
+          const e = sg[i];
+          if (T) { gc(b, e, r, margin, kb + i); continue; }
           const sep = e.y - r;
-          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, `${b.id}_g_${i}`));
-        });
+          if (sep < margin) add(this.makeContact(b, GROUND, v3(e.x, e.y - r, e.z), v3(0, 1, 0), sep, kb + i));
+        }
       }
     }
     // v0.11 obstacles: every dynamic body (and multi plank) near a box
-    if (this.obstacles.length) for (const b of bodies) {
+    if (this.obstacles.length) for (let bi = 0; bi < n; bi++) {
+      const b = bodies[bi];
       if (b.invMass === 0) continue;
       for (const o of this.obstacles) {
         if (o.crewGroups && o.crewGroups.has(b.group)) continue; // v0.13 a carried board doesn't meet its own crew
@@ -337,38 +356,50 @@ export class World {
         // (the body's bounding sphere against the box first: most pairs end here)
         const lc = o.local(b.pos), he = o.he, ox = Math.max(0, Math.abs(lc.x) - he.x), oy = Math.max(0, Math.abs(lc.y) - he.y), oz = Math.max(0, Math.abs(lc.z) - he.z), lr = b.extent + margin;
         if (ox * ox + oy * oy + oz * oz > lr * lr) continue;
-        const segL = b.shape.type === 'multi' ? b.segments() : [b.segment()];
+        const segL = b.shape.type === 'multi' ? segs[bi] : [segs[bi]];
         let best = null;
         for (const [p, q, r] of segL) { const c = o.segContact(p, q, r); if (c.sep < margin && (!best || c.sep < best.sep)) best = c; }
-        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, `${b.id}_o_${o.id}`));
+        if (best) add(this.makeContact(b, o, vadds(best.point, best.n, best.sep * 0.5), best.n, best.sep, b.id * KB + KO + o.id));
       }
     }
     // body-body (different groups only), capsule core segments
-    const n = bodies.length;
-    const segs = bodies.map((b) => (b.invMass === 0 && !b.kinematic ? null : b.shape.type === 'multi' ? b.segments() : b.segment()));
     // v0.8 (crowds): a box round each group (one fighter and his weapon); pairs from groups whose boxes are apart
     // are skipped without looking at their bodies
-    const gb = new Map();
+    const gb = new Map(), idx = new Map(); // group -> box; group -> indices of its bodies
     for (let i = 0; i < n; i++) {
       const b = bodies[i]; if (!segs[i]) continue;
       const e = b.extent + 0.15; let g = gb.get(b.group);
-      if (!g) gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, near: null });
+      if (!g) { gb.set(b.group, g = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9, kin: true }); idx.set(b.group, []); }
       if (b.pos.x - e < g.x0) g.x0 = b.pos.x - e; if (b.pos.x + e > g.x1) g.x1 = b.pos.x + e;
       if (b.pos.y - e < g.y0) g.y0 = b.pos.y - e; if (b.pos.y + e > g.y1) g.y1 = b.pos.y + e;
       if (b.pos.z - e < g.z0) g.z0 = b.pos.z - e; if (b.pos.z + e > g.z1) g.z1 = b.pos.z + e;
+      if (b.invMass !== 0) g.kin = false; // v0.10: a group whose bodies are all animated never meets another such group
+      idx.get(b.group).push(i);
     }
-    const near = (ga, gb_) => { if (ga === gb_) return false; const a = gb.get(ga), b = gb.get(gb_); return !!a && !!b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 && a.z0 <= b.z1 && b.z0 <= a.z1; };
-    const idx = new Map(); // group -> indices of its bodies
-    for (let i = 0; i < n; i++) if (segs[i]) { const g = bodies[i].group; let l = idx.get(g); if (!l) idx.set(g, l = []); l.push(i); }
-    const gs = [...idx.keys()];
-    const pairs = [];
-    // v0.10: a group whose bodies are all animated (a calm fighter, a frozen body) never meets another such group
-    const allKin = new Set(); for (const [g, l] of idx) if (l.every((i) => bodies[i].invMass === 0)) allKin.add(g);
-    for (let a = 0; a < gs.length; a++) for (let c = a + 1; c < gs.length; c++) if (!(allKin.has(gs[a]) && allKin.has(gs[c])) && near(gs[a], gs[c])) for (const i of idx.get(gs[a])) for (const k of idx.get(gs[c])) pairs.push(i < k ? i * 4096 + k : k * 4096 + i);
-    pairs.sort((x, y) => x - y); // the order the full double loop had
-    for (const pk of pairs) {
-      const i = Math.floor(pk / 4096), k = pk % 4096;
+    const gs = [...gb.keys()], G = gs.map((k) => gb.get(k)), I = gs.map((k) => idx.get(k));
+    const near = (l, X) => l.filter((i) => { const b = bodies[i], p = b.pos, e = b.extent + 0.16; return p.x >= X.x0 - e && p.x <= X.x1 + e && p.y >= X.y0 - e && p.y <= X.y1 + e && p.z >= X.z0 - e && p.z <= X.z1 + e; });
+    let np = 0, P = this._pairs || (this._pairs = new Int32Array(4096));
+    for (let a = 0; a < gs.length; a++) {
+      const A = G[a];
+      for (let c = a + 1; c < gs.length; c++) {
+        const B = G[c];
+        if ((A.kin && B.kin) || !(A.x0 <= B.x1 && B.x0 <= A.x1 && A.y0 <= B.y1 && B.y0 <= A.y1 && A.z0 <= B.z1 && B.z0 <= A.z1)) continue;
+        // v0.16 only the bodies of each group that reach into the other group's box (a looser form of the pair
+        // distance test below, with 1 cm to spare, so no pair that would pass it is dropped)
+        const la = near(I[a], B), lb = near(I[c], A);
+        if (!la.length || !lb.length) continue;
+        if (np + la.length * lb.length > P.length) { const Q = new Int32Array(Math.max(P.length * 2, np + la.length * lb.length)); Q.set(P.subarray(0, np)); P = this._pairs = Q; }
+        for (const i of la) for (const k of lb) P[np++] = i < k ? i * 4096 + k : k * 4096 + i;
+      }
+    }
+    const pairs = P.subarray(0, np); pairs.sort(); // the order the full double loop had
+    for (let pi = 0; pi < np; pi++) {
+      const pk = pairs[pi], i = pk >> 12, k = pk & 4095;
       { const A = bodies[i], B = bodies[k];
+        // (v0.16 the distance test first: every test here is a pure filter, so their order doesn't change the result,
+        // and this one ends most pairs)
+        const reach = A.extent + B.extent + 0.3;
+        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
@@ -390,20 +421,19 @@ export class World {
         if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
-        const reach = A.extent + B.extent + 0.3;
-        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
-        const speed = vlen(vsub(A.vel, B.vel)) + vlen(A.angVel) * A.extent + vlen(B.angVel) * B.extent;
+        const av = A.vel, bv = B.vel, aw = A.angVel, bw = B.angVel, rx = av.x - bv.x, ry = av.y - bv.y, rz = av.z - bv.z;
+        const speed = Math.sqrt(rx * rx + ry * ry + rz * rz) + Math.sqrt(aw.x * aw.x + aw.y * aw.y + aw.z * aw.z) * A.extent + Math.sqrt(bw.x * bw.x + bw.y * bw.y + bw.z * bw.z) * B.extent;
         const margin = 0.005 + h * speed * 1.2;
         const mA = A.shape.type === 'multi', mB = B.shape.type === 'multi';
         if (!mA && !mB) {
-          const [p1, q1, r1] = segs[i], [p2, q2, r2] = segs[k];
-          const cp = closestSegSeg(p1, q1, p2, q2);
+          const s1 = segs[i], s2 = segs[k], r1 = s1[2], r2 = s2[2];
+          const cp = closestSegSeg(s1[0], s1[1], s2[0], s2[1]);
           const d = Math.sqrt(cp.d2);
           const sep = d - r1 - r2;
           if (sep > margin) continue;
           let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
           const point = vadds(cp.c2, nrm, r2 + sep * 0.5); // midway between surfaces
-          add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+          add(this.makeContact(A, B, point, nrm, sep, A.id * KB + B.id));
           continue;
         }
         // v0.9: a multi body (shield): the closest capsule of it makes the contact (one contact per pair of bodies, so a
@@ -425,7 +455,7 @@ export class World {
         const { cp, d, sep, r2 } = best;
         let nrm = d > 1e-6 ? vscale(vsub(cp.c1, cp.c2), 1 / d) : vnorm(vsub(A.pos, B.pos));
         const point = vadds(cp.c2, nrm, r2 + sep * 0.5);
-        add(this.makeContact(A, B, point, nrm, sep, `${A.id}_${B.id}`, cp));
+        add(this.makeContact(A, B, point, nrm, sep, A.id * KB + B.id));
       }
     }
     for (const c of out) newCache.set(c.key, c);
@@ -462,20 +492,32 @@ export class World {
     a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB);
   }
   solveContact(c) {
-    const { a, b, n } = c;
+    // v0.16 scalar form of the v0.15 solve (same arithmetic, no temporaries)
+    const a = c.a, b = c.b, n = c.n, rA = c.rA, rB = c.rB, g = b.isGround;
+    let vx, vy, vz;
+    const rel = () => {
+      const av = a.vel, aw = a.angVel;
+      const pax = av.x + (aw.y * rA.z - aw.z * rA.y), pay = av.y + (aw.z * rA.x - aw.x * rA.z), paz = av.z + (aw.x * rA.y - aw.y * rA.x);
+      if (g) { vx = pax - 0; vy = pay - 0; vz = paz - 0; return; }
+      const bv = b.vel, bw = b.angVel;
+      vx = pax - (bv.x + (bw.y * rB.z - bw.z * rB.y)); vy = pay - (bv.y + (bw.z * rB.x - bw.x * rB.z)); vz = paz - (bv.z + (bw.x * rB.y - bw.y * rB.x));
+    };
+    rel();
     // friction first
-    let vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB));
     const maxF = c.mu * c.ln;
-    for (const [t, mk, lk] of [[c.t1, 'mt1', 'lt1'], [c.t2, 'mt2', 'lt2']]) {
-      const vt = vdot(vrel, t);
-      let d = -vt * c[mk];
-      const old = c[lk]; c[lk] = clamp(old + d, -maxF, maxF); d = c[lk] - old;
-      if (d !== 0) { const J = vscale(t, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); vrel = vsub(a.pointVel(c.rA), b.pointVel(c.rB)); }
+    for (let q = 0; q < 2; q++) {
+      const t = q ? c.t2 : c.t1;
+      const vt = vx * t.x + vy * t.y + vz * t.z;
+      let d = -vt * (q ? c.mt2 : c.mt1);
+      const old = q ? c.lt2 : c.lt1, nw = clamp(old + d, -maxF, maxF);
+      if (q) c.lt2 = nw; else c.lt1 = nw;
+      d = nw - old;
+      if (d !== 0) { const jx = t.x * d, jy = t.y * d, jz = t.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); rel(); }
     }
-    const vn = vdot(vrel, n);
+    const vn = vx * n.x + vy * n.y + vz * n.z;
     let d = (c.bias - vn) * c.mn;
     const old = c.ln; c.ln = Math.min(c.cap ?? Infinity, Math.max(0, old + d)); d = c.ln - old;
-    if (d !== 0) { const J = vscale(n, d); a.applyImpulse(J, c.rA); b.applyImpulse(vscale(J, -1), c.rB); }
+    if (d !== 0) { const jx = n.x * d, jy = n.y * d, jz = n.z * d; imp(a, jx, jy, jz, rA); imp(b, jx * -1, jy * -1, jz * -1, rB); }
   }
 
   // ---------------------------------------------------------------- joints
@@ -488,8 +530,8 @@ export class World {
     const sA = mSkew(j.rA), sB = mSkew(j.rB);
     const m = a.invMass + b.invMass;
     let K = [m, 0, 0, 0, m, 0, 0, 0, m];
-    K = mAdd(K, mMul(mMul(sA, a.invIw), sA).map((x) => -x));
-    K = mAdd(K, mMul(mMul(sB, b.invIw), sB).map((x) => -x));
+    K = mSubM(K, mMul(mMul(sA, a.invIw), sA)); // (K + -x is K - x exactly)
+    K = mSubM(K, mMul(mMul(sB, b.invIw), sB));
     j.Kinv = mInv(K) || IDENT_M;
     j.Kang = mInv(mAdd(a.invIw, b.invIw)) || ZERO_M;
     // relative rotation vector in parent frame (for limits)
@@ -507,9 +549,9 @@ export class World {
         const e = j.axes[i];
         const keff = vdot(e, mMulV(a.invIw, e)) + vdot(e, mMulV(b.invIw, e));
         if (keff <= 0) return;
-        if (val > lim[1]) j.limRows.push({ k, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
-        else if (val < lim[0]) j.limRows.push({ k, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
-        else j.limitLambda[k] = 0;
+        if (val > lim[1]) j.limRows.push({ k, i, e, m: 1 / keff, bias: -Math.min(0.3 * (val - lim[1]) / h, 6), sign: -1 });
+        else if (val < lim[0]) j.limRows.push({ k, i, e, m: 1 / keff, bias: Math.min(0.3 * (lim[0] - val) / h, 6), sign: 1 });
+        else j.limitLambda[i] = 0;
       });
     }
     // motor target -> desired relative angular velocity (world)
@@ -541,22 +583,22 @@ export class World {
     {
       const K = j.Kang, wd = j.wDes;
       const dx = wd.x - (bw.x - aw.x), dy = wd.y - (bw.y - aw.y), dz = wd.z - (bw.z - aw.z);
-      const old = j.motorLambda;
+      const old = j.motorLambda, ox = old.x, oy = old.y, oz = old.z;
       let nx = old.x + (K[0] * dx + K[1] * dy + K[2] * dz), ny = old.y + (K[3] * dx + K[4] * dy + K[5] * dz), nz = old.z + (K[6] * dx + K[7] * dy + K[8] * dz);
       const L = Math.sqrt(nx * nx + ny * ny + nz * nz);
       if (L > j.motorMax) { const s = j.motorMax / L; nx *= s; ny *= s; nz *= s; }
-      j.motorLambda = { x: nx, y: ny, z: nz };
-      angImp(a, old.x - nx, old.y - ny, old.z - nz); angImp(b, nx - old.x, ny - old.y, nz - old.z);
+      old.x = nx; old.y = ny; old.z = nz;
+      angImp(a, ox - nx, oy - ny, oz - nz); angImp(b, nx - ox, ny - oy, nz - oz);
     }
     // limits
     for (const r of j.limRows) {
       const e = r.e, ba = b.angVel, aa = a.angVel;
       const w = (ba.x - aa.x) * e.x + (ba.y - aa.y) * e.y + (ba.z - aa.z) * e.z;
       let d = (r.bias - w) * r.m;
-      const old = j.limitLambda[r.k];
+      const old = j.limitLambda[r.i];
       let nl = old + d;
       nl = r.sign > 0 ? Math.max(0, nl) : Math.min(0, nl);
-      d = nl - old; j.limitLambda[r.k] = nl;
+      d = nl - old; j.limitLambda[r.i] = nl;
       angImp(a, -e.x * d, -e.y * d, -e.z * d); angImp(b, e.x * d, e.y * d, e.z * d);
     }
     // point constraint (block)
@@ -573,7 +615,7 @@ export class World {
         const nx = jl.x + lx, ny = jl.y + ly, nz = jl.z + lz, L = Math.sqrt(nx * nx + ny * ny + nz * nz), cap = j.maxForce * h;
         if (L > cap) { const s = cap / L; lx = nx * s - jl.x; ly = ny * s - jl.y; lz = nz * s - jl.z; j.saturated = true; }
       }
-      j.lambda = { x: jl.x + lx, y: jl.y + ly, z: jl.z + lz };
+      jl.x += lx; jl.y += ly; jl.z += lz;
       imp(a, -lx, -ly, -lz, rA); imp(b, lx, ly, lz, rB);
     }
     if (it === this.iterations - 1) j.lastMotorTorque = vlen(j.motorLambda) / h + (j.tauApplied || 0);

@@ -1,0 +1,1019 @@
+{
+ "label": "hz180",
+ "n": 8,
+ "secs": 30,
+ "rows": {
+  "5v5": {
+   "n": 8,
+   "raw": [
+    {
+     "scn": "5v5",
+     "seed": 2,
+     "over": 1,
+     "tEnd": 29.711111111114477,
+     "move": 17.997962338349204,
+     "falls": 4,
+     "staggers": 2,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 28,
+     "wounds": 74,
+     "injuries": 12,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 85,
+     "blows": 135,
+     "boltHits": 0,
+     "shake": 1.085,
+     "glitches": 8,
+     "down": 5
+    },
+    {
+     "scn": "5v5",
+     "seed": 1,
+     "over": 0,
+     "tEnd": 30,
+     "move": 15.33378313374296,
+     "falls": 6,
+     "staggers": 0,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 40,
+     "wounds": 96,
+     "injuries": 12,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 109,
+     "blows": 151,
+     "boltHits": 0,
+     "shake": 1.099,
+     "glitches": 0,
+     "down": 5
+    },
+    {
+     "scn": "5v5",
+     "seed": 3,
+     "over": 0,
+     "tEnd": 30,
+     "move": 14.092300479012248,
+     "falls": 8,
+     "staggers": 4,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 28,
+     "wounds": 81,
+     "injuries": 14,
+     "kills": 7,
+     "severs": 0,
+     "clashes": 85,
+     "blows": 126,
+     "boltHits": 0,
+     "shake": 1.138,
+     "glitches": 0,
+     "down": 7
+    },
+    {
+     "scn": "5v5",
+     "seed": 4,
+     "over": 0,
+     "tEnd": 30,
+     "move": 15.48884170232679,
+     "falls": 7,
+     "staggers": 1,
+     "getups": 1,
+     "getupFails": 0,
+     "parries": 23,
+     "wounds": 81,
+     "injuries": 13,
+     "kills": 6,
+     "severs": 1,
+     "clashes": 66,
+     "blows": 134,
+     "boltHits": 0,
+     "shake": 1.04,
+     "glitches": 0,
+     "down": 6
+    },
+    {
+     "scn": "5v5",
+     "seed": 6,
+     "over": 1,
+     "tEnd": 24.12777777778027,
+     "move": 14.109941936522356,
+     "falls": 5,
+     "staggers": 3,
+     "getups": 1,
+     "getupFails": 0,
+     "parries": 20,
+     "wounds": 83,
+     "injuries": 9,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 54,
+     "blows": 158,
+     "boltHits": 0,
+     "shake": 1.009,
+     "glitches": 0,
+     "down": 5
+    },
+    {
+     "scn": "5v5",
+     "seed": 7,
+     "over": 0,
+     "tEnd": 30,
+     "move": 14.745622363655528,
+     "falls": 8,
+     "staggers": 2,
+     "getups": 1,
+     "getupFails": 0,
+     "parries": 22,
+     "wounds": 73,
+     "injuries": 15,
+     "kills": 7,
+     "severs": 0,
+     "clashes": 57,
+     "blows": 112,
+     "boltHits": 0,
+     "shake": 1.087,
+     "glitches": 7,
+     "down": 7
+    },
+    {
+     "scn": "5v5",
+     "seed": 5,
+     "over": 0,
+     "tEnd": 30,
+     "move": 14.853673143866791,
+     "falls": 7,
+     "staggers": 4,
+     "getups": 1,
+     "getupFails": 2,
+     "parries": 23,
+     "wounds": 101,
+     "injuries": 13,
+     "kills": 6,
+     "severs": 0,
+     "clashes": 50,
+     "blows": 162,
+     "boltHits": 0,
+     "shake": 1.074,
+     "glitches": 0,
+     "down": 6
+    },
+    {
+     "scn": "5v5",
+     "seed": 8,
+     "over": 0,
+     "tEnd": 30,
+     "move": 15.932714459018547,
+     "falls": 5,
+     "staggers": 4,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 24,
+     "wounds": 63,
+     "injuries": 11,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 61,
+     "blows": 87,
+     "boltHits": 0,
+     "shake": 1.005,
+     "glitches": 0,
+     "down": 5
+    }
+   ],
+   "over": {
+    "mean": 0.25,
+    "se": 0.164
+   },
+   "tEnd": {
+    "mean": 29.23,
+    "se": 0.73
+   },
+   "move": {
+    "mean": 15.319,
+    "se": 0.445
+   },
+   "falls": {
+    "mean": 6.25,
+    "se": 0.526
+   },
+   "staggers": {
+    "mean": 2.5,
+    "se": 0.535
+   },
+   "getups": {
+    "mean": 0.5,
+    "se": 0.189
+   },
+   "getupFails": {
+    "mean": 0.25,
+    "se": 0.25
+   },
+   "parries": {
+    "mean": 26,
+    "se": 2.228
+   },
+   "wounds": {
+    "mean": 81.5,
+    "se": 4.359
+   },
+   "injuries": {
+    "mean": 12.375,
+    "se": 0.653
+   },
+   "kills": {
+    "mean": 5.75,
+    "se": 0.313
+   },
+   "severs": {
+    "mean": 0.125,
+    "se": 0.125
+   },
+   "clashes": {
+    "mean": 70.875,
+    "se": 7.18
+   },
+   "blows": {
+    "mean": 133.125,
+    "se": 8.865
+   },
+   "boltHits": {
+    "mean": 0,
+    "se": 0
+   },
+   "shake": {
+    "mean": 1.067,
+    "se": 0.016
+   },
+   "glitches": {
+    "mean": 1.875,
+    "se": 1.231
+   },
+   "down": {
+    "mean": 5.75,
+    "se": 0.313
+   }
+  },
+  "8v8x": {
+   "n": 8,
+   "raw": [
+    {
+     "scn": "8v8x",
+     "seed": 3,
+     "over": 0,
+     "tEnd": 30,
+     "move": 12.899916594487545,
+     "falls": 8,
+     "staggers": 17,
+     "getups": 3,
+     "getupFails": 0,
+     "parries": 21,
+     "wounds": 100,
+     "injuries": 13,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 57,
+     "blows": 211,
+     "boltHits": 4,
+     "shake": 0.814,
+     "glitches": 2,
+     "down": 5
+    },
+    {
+     "scn": "8v8x",
+     "seed": 2,
+     "over": 0,
+     "tEnd": 30,
+     "move": 13.70531991883985,
+     "falls": 4,
+     "staggers": 7,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 21,
+     "wounds": 126,
+     "injuries": 9,
+     "kills": 4,
+     "severs": 0,
+     "clashes": 82,
+     "blows": 193,
+     "boltHits": 11,
+     "shake": 0.809,
+     "glitches": 0,
+     "down": 4
+    },
+    {
+     "scn": "8v8x",
+     "seed": 4,
+     "over": 0,
+     "tEnd": 30,
+     "move": 13.256614621893034,
+     "falls": 6,
+     "staggers": 5,
+     "getups": 0,
+     "getupFails": 1,
+     "parries": 27,
+     "wounds": 91,
+     "injuries": 12,
+     "kills": 6,
+     "severs": 2,
+     "clashes": 73,
+     "blows": 135,
+     "boltHits": 11,
+     "shake": 0.764,
+     "glitches": 13,
+     "down": 6
+    },
+    {
+     "scn": "8v8x",
+     "seed": 1,
+     "over": 0,
+     "tEnd": 30,
+     "move": 13.687039602667344,
+     "falls": 8,
+     "staggers": 11,
+     "getups": 2,
+     "getupFails": 0,
+     "parries": 34,
+     "wounds": 117,
+     "injuries": 11,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 157,
+     "blows": 196,
+     "boltHits": 9,
+     "shake": 0.795,
+     "glitches": 0,
+     "down": 5
+    },
+    {
+     "scn": "8v8x",
+     "seed": 5,
+     "over": 0,
+     "tEnd": 30,
+     "move": 12.684138739107416,
+     "falls": 9,
+     "staggers": 23,
+     "getups": 5,
+     "getupFails": 0,
+     "parries": 25,
+     "wounds": 104,
+     "injuries": 11,
+     "kills": 4,
+     "severs": 0,
+     "clashes": 94,
+     "blows": 221,
+     "boltHits": 11,
+     "shake": 0.798,
+     "glitches": 89,
+     "down": 4
+    },
+    {
+     "scn": "8v8x",
+     "seed": 6,
+     "over": 0,
+     "tEnd": 30,
+     "move": 13.510500223103007,
+     "falls": 10,
+     "staggers": 11,
+     "getups": 4,
+     "getupFails": 1,
+     "parries": 24,
+     "wounds": 103,
+     "injuries": 7,
+     "kills": 4,
+     "severs": 0,
+     "clashes": 65,
+     "blows": 195,
+     "boltHits": 4,
+     "shake": 0.736,
+     "glitches": 1,
+     "down": 4
+    },
+    {
+     "scn": "8v8x",
+     "seed": 8,
+     "over": 0,
+     "tEnd": 30,
+     "move": 12.573355309599663,
+     "falls": 9,
+     "staggers": 20,
+     "getups": 3,
+     "getupFails": 0,
+     "parries": 27,
+     "wounds": 144,
+     "injuries": 11,
+     "kills": 4,
+     "severs": 0,
+     "clashes": 83,
+     "blows": 283,
+     "boltHits": 12,
+     "shake": 0.801,
+     "glitches": 1,
+     "down": 4
+    },
+    {
+     "scn": "8v8x",
+     "seed": 7,
+     "over": 0,
+     "tEnd": 30,
+     "move": 13.005615988785658,
+     "falls": 13,
+     "staggers": 10,
+     "getups": 8,
+     "getupFails": 0,
+     "parries": 22,
+     "wounds": 122,
+     "injuries": 11,
+     "kills": 5,
+     "severs": 0,
+     "clashes": 105,
+     "blows": 255,
+     "boltHits": 11,
+     "shake": 0.803,
+     "glitches": 52,
+     "down": 5
+    }
+   ],
+   "over": {
+    "mean": 0,
+    "se": 0
+   },
+   "tEnd": {
+    "mean": 30,
+    "se": 0
+   },
+   "move": {
+    "mean": 13.165,
+    "se": 0.156
+   },
+   "falls": {
+    "mean": 8.375,
+    "se": 0.944
+   },
+   "staggers": {
+    "mean": 13,
+    "se": 2.244
+   },
+   "getups": {
+    "mean": 3.125,
+    "se": 0.934
+   },
+   "getupFails": {
+    "mean": 0.25,
+    "se": 0.164
+   },
+   "parries": {
+    "mean": 25.125,
+    "se": 1.529
+   },
+   "wounds": {
+    "mean": 113.375,
+    "se": 6.065
+   },
+   "injuries": {
+    "mean": 10.625,
+    "se": 0.653
+   },
+   "kills": {
+    "mean": 4.625,
+    "se": 0.263
+   },
+   "severs": {
+    "mean": 0.25,
+    "se": 0.25
+   },
+   "clashes": {
+    "mean": 89.5,
+    "se": 11.055
+   },
+   "blows": {
+    "mean": 211.125,
+    "se": 15.699
+   },
+   "boltHits": {
+    "mean": 9.125,
+    "se": 1.156
+   },
+   "shake": {
+    "mean": 0.79,
+    "se": 0.009
+   },
+   "glitches": {
+    "mean": 19.75,
+    "se": 11.71
+   },
+   "down": {
+    "mean": 4.625,
+    "se": 0.263
+   }
+  },
+  "8v8x-rugged": {
+   "n": 8,
+   "raw": [
+    {
+     "scn": "8v8x-rugged",
+     "seed": 1,
+     "over": 0,
+     "tEnd": 30,
+     "move": 8.246314425386501,
+     "falls": 12,
+     "staggers": 26,
+     "getups": 6,
+     "getupFails": 0,
+     "parries": 20,
+     "wounds": 120,
+     "injuries": 11,
+     "kills": 6,
+     "severs": 1,
+     "clashes": 57,
+     "blows": 310,
+     "boltHits": 6,
+     "shake": 0.642,
+     "glitches": 1,
+     "down": 6
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 4,
+     "over": 0,
+     "tEnd": 30,
+     "move": 8.324821384977206,
+     "falls": 17,
+     "staggers": 28,
+     "getups": 10,
+     "getupFails": 0,
+     "parries": 29,
+     "wounds": 139,
+     "injuries": 14,
+     "kills": 6,
+     "severs": 0,
+     "clashes": 89,
+     "blows": 330,
+     "boltHits": 11,
+     "shake": 0.74,
+     "glitches": 11,
+     "down": 6
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 3,
+     "over": 0,
+     "tEnd": 30,
+     "move": 9.636431772093884,
+     "falls": 18,
+     "staggers": 33,
+     "getups": 11,
+     "getupFails": 2,
+     "parries": 34,
+     "wounds": 156,
+     "injuries": 18,
+     "kills": 6,
+     "severs": 0,
+     "clashes": 144,
+     "blows": 502,
+     "boltHits": 7,
+     "shake": 0.777,
+     "glitches": 159,
+     "down": 6
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 2,
+     "over": 0,
+     "tEnd": 30,
+     "move": 8.288901393349182,
+     "falls": 19,
+     "staggers": 33,
+     "getups": 9,
+     "getupFails": 1,
+     "parries": 29,
+     "wounds": 148,
+     "injuries": 19,
+     "kills": 9,
+     "severs": 3,
+     "clashes": 66,
+     "blows": 447,
+     "boltHits": 10,
+     "shake": 0.755,
+     "glitches": 36,
+     "down": 9
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 5,
+     "over": 0,
+     "tEnd": 30,
+     "move": 10.639408755461526,
+     "falls": 19,
+     "staggers": 35,
+     "getups": 8,
+     "getupFails": 4,
+     "parries": 22,
+     "wounds": 203,
+     "injuries": 18,
+     "kills": 7,
+     "severs": 1,
+     "clashes": 70,
+     "blows": 819,
+     "boltHits": 8,
+     "shake": 0.852,
+     "glitches": 446,
+     "down": 7
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 8,
+     "over": 0,
+     "tEnd": 30,
+     "move": 7.192256413859595,
+     "falls": 5,
+     "staggers": 11,
+     "getups": 1,
+     "getupFails": 0,
+     "parries": 17,
+     "wounds": 66,
+     "injuries": 8,
+     "kills": 4,
+     "severs": 1,
+     "clashes": 47,
+     "blows": 155,
+     "boltHits": 8,
+     "shake": 0.581,
+     "glitches": 0,
+     "down": 4
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 7,
+     "over": 0,
+     "tEnd": 30,
+     "move": 8.363921231684749,
+     "falls": 7,
+     "staggers": 21,
+     "getups": 2,
+     "getupFails": 0,
+     "parries": 21,
+     "wounds": 91,
+     "injuries": 6,
+     "kills": 4,
+     "severs": 1,
+     "clashes": 74,
+     "blows": 192,
+     "boltHits": 8,
+     "shake": 0.654,
+     "glitches": 13,
+     "down": 4
+    },
+    {
+     "scn": "8v8x-rugged",
+     "seed": 6,
+     "over": 0,
+     "tEnd": 30,
+     "move": 9.27140906396982,
+     "falls": 24,
+     "staggers": 30,
+     "getups": 16,
+     "getupFails": 0,
+     "parries": 23,
+     "wounds": 160,
+     "injuries": 12,
+     "kills": 5,
+     "severs": 1,
+     "clashes": 72,
+     "blows": 511,
+     "boltHits": 10,
+     "shake": 0.704,
+     "glitches": 96,
+     "down": 5
+    }
+   ],
+   "over": {
+    "mean": 0,
+    "se": 0
+   },
+   "tEnd": {
+    "mean": 30,
+    "se": 0
+   },
+   "move": {
+    "mean": 8.745,
+    "se": 0.374
+   },
+   "falls": {
+    "mean": 15.125,
+    "se": 2.31
+   },
+   "staggers": {
+    "mean": 27.125,
+    "se": 2.799
+   },
+   "getups": {
+    "mean": 7.875,
+    "se": 1.726
+   },
+   "getupFails": {
+    "mean": 0.875,
+    "se": 0.515
+   },
+   "parries": {
+    "mean": 24.375,
+    "se": 2.017
+   },
+   "wounds": {
+    "mean": 135.375,
+    "se": 15.116
+   },
+   "injuries": {
+    "mean": 13.25,
+    "se": 1.719
+   },
+   "kills": {
+    "mean": 5.875,
+    "se": 0.581
+   },
+   "severs": {
+    "mean": 1,
+    "se": 0.327
+   },
+   "clashes": {
+    "mean": 77.375,
+    "se": 10.468
+   },
+   "blows": {
+    "mean": 408.25,
+    "se": 75.147
+   },
+   "boltHits": {
+    "mean": 8.5,
+    "se": 0.598
+   },
+   "shake": {
+    "mean": 0.713,
+    "se": 0.03
+   },
+   "glitches": {
+    "mean": 95.25,
+    "se": 53.855
+   },
+   "down": {
+    "mean": 5.875,
+    "se": 0.581
+   }
+  },
+  "bestiary": {
+   "n": 8,
+   "raw": [
+    {
+     "scn": "bestiary",
+     "seed": 1,
+     "over": 0,
+     "tEnd": 30,
+     "move": 14.857088387078468,
+     "falls": 6,
+     "staggers": 7,
+     "getups": 2,
+     "getupFails": 0,
+     "parries": 32,
+     "wounds": 132,
+     "injuries": 10,
+     "kills": 4,
+     "severs": 1,
+     "clashes": 115,
+     "blows": 210,
+     "boltHits": 1,
+     "shake": 0.991,
+     "glitches": 0,
+     "down": 4
+    },
+    {
+     "scn": "bestiary",
+     "seed": 2,
+     "over": 0,
+     "tEnd": 30,
+     "move": 16.69420296946174,
+     "falls": 7,
+     "staggers": 7,
+     "getups": 5,
+     "getupFails": 0,
+     "parries": 22,
+     "wounds": 164,
+     "injuries": 6,
+     "kills": 2,
+     "severs": 2,
+     "clashes": 66,
+     "blows": 261,
+     "boltHits": 1,
+     "shake": 1.026,
+     "glitches": 42,
+     "down": 2
+    },
+    {
+     "scn": "bestiary",
+     "seed": 3,
+     "over": 0,
+     "tEnd": 30,
+     "move": 15.9058600845664,
+     "falls": 6,
+     "staggers": 6,
+     "getups": 2,
+     "getupFails": 0,
+     "parries": 27,
+     "wounds": 144,
+     "injuries": 14,
+     "kills": 3,
+     "severs": 0,
+     "clashes": 82,
+     "blows": 219,
+     "boltHits": 1,
+     "shake": 0.98,
+     "glitches": 0,
+     "down": 3
+    },
+    {
+     "scn": "bestiary",
+     "seed": 4,
+     "over": 0,
+     "tEnd": 30,
+     "move": 17.284812662875986,
+     "falls": 5,
+     "staggers": 4,
+     "getups": 2,
+     "getupFails": 1,
+     "parries": 21,
+     "wounds": 101,
+     "injuries": 10,
+     "kills": 3,
+     "severs": 0,
+     "clashes": 54,
+     "blows": 169,
+     "boltHits": 4,
+     "shake": 1.037,
+     "glitches": 20,
+     "down": 3
+    },
+    {
+     "scn": "bestiary",
+     "seed": 5,
+     "over": 0,
+     "tEnd": 30,
+     "move": 17.91257016290407,
+     "falls": 6,
+     "staggers": 3,
+     "getups": 3,
+     "getupFails": 0,
+     "parries": 25,
+     "wounds": 139,
+     "injuries": 6,
+     "kills": 3,
+     "severs": 1,
+     "clashes": 58,
+     "blows": 217,
+     "boltHits": 0,
+     "shake": 0.988,
+     "glitches": 0,
+     "down": 3
+    },
+    {
+     "scn": "bestiary",
+     "seed": 8,
+     "over": 0,
+     "tEnd": 30,
+     "move": 15.322717568445489,
+     "falls": 5,
+     "staggers": 2,
+     "getups": 0,
+     "getupFails": 0,
+     "parries": 29,
+     "wounds": 89,
+     "injuries": 14,
+     "kills": 5,
+     "severs": 2,
+     "clashes": 78,
+     "blows": 159,
+     "boltHits": 1,
+     "shake": 1.013,
+     "glitches": 0,
+     "down": 5
+    },
+    {
+     "scn": "bestiary",
+     "seed": 6,
+     "over": 0,
+     "tEnd": 30,
+     "move": 17.308621932869492,
+     "falls": 6,
+     "staggers": 4,
+     "getups": 2,
+     "getupFails": 0,
+     "parries": 25,
+     "wounds": 106,
+     "injuries": 8,
+     "kills": 3,
+     "severs": 1,
+     "clashes": 85,
+     "blows": 173,
+     "boltHits": 0,
+     "shake": 1.09,
+     "glitches": 0,
+     "down": 3
+    },
+    {
+     "scn": "bestiary",
+     "seed": 7,
+     "over": 0,
+     "tEnd": 30,
+     "move": 16.99114556647834,
+     "falls": 9,
+     "staggers": 8,
+     "getups": 4,
+     "getupFails": 0,
+     "parries": 28,
+     "wounds": 111,
+     "injuries": 12,
+     "kills": 5,
+     "severs": 1,
+     "clashes": 131,
+     "blows": 181,
+     "boltHits": 1,
+     "shake": 1.118,
+     "glitches": 0,
+     "down": 5
+    }
+   ],
+   "over": {
+    "mean": 0,
+    "se": 0
+   },
+   "tEnd": {
+    "mean": 30,
+    "se": 0
+   },
+   "move": {
+    "mean": 16.535,
+    "se": 0.377
+   },
+   "falls": {
+    "mean": 6.25,
+    "se": 0.453
+   },
+   "staggers": {
+    "mean": 5.125,
+    "se": 0.766
+   },
+   "getups": {
+    "mean": 2.5,
+    "se": 0.535
+   },
+   "getupFails": {
+    "mean": 0.125,
+    "se": 0.125
+   },
+   "parries": {
+    "mean": 26.125,
+    "se": 1.288
+   },
+   "wounds": {
+    "mean": 123.25,
+    "se": 8.996
+   },
+   "injuries": {
+    "mean": 10,
+    "se": 1.134
+   },
+   "kills": {
+    "mean": 3.5,
+    "se": 0.378
+   },
+   "severs": {
+    "mean": 1,
+    "se": 0.267
+   },
+   "clashes": {
+    "mean": 83.625,
+    "se": 9.552
+   },
+   "blows": {
+    "mean": 198.625,
+    "se": 12.092
+   },
+   "boltHits": {
+    "mean": 1.125,
+    "se": 0.441
+   },
+   "shake": {
+    "mean": 1.03,
+    "se": 0.018
+   },
+   "glitches": {
+    "mean": 7.75,
+    "se": 5.483
+   },
+   "down": {
+    "mean": 3.5,
+    "se": 0.378
+   }
+  }
+ }
+}
