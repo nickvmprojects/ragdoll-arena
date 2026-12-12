@@ -75,3 +75,19 @@ Battles over 18 a side step at 120 Hz (since v0.8b). At 120 Hz the crossbow stoc
 | 8v8x-rugged (round 2) | 10.2 -> 15.0 | 68.0 -> 43.2 | 14.5 -> 8.9 | 0.52 -> 0.74 |
 | 25v25 (round 1) | 6.9 -> 10.8 | 129.9 -> 69.1 | 6.2 -> 8.3 | 0.71 -> 0.55 (old page ran it at double speed) |
 | 25v25 (round 2) | 5.9 -> 16.7 | 149.5 -> 44.1 | 7.7 -> 5.8 | 0.62 -> 0.78 |
+
+## Scorecard: v0.16a vs v0.15a (paired A/B, 3 rounds of 4 sim s, median of per-round gains)
+
+| Scenario | CPU per sim s, old -> new (medians, ms) | Gain | Alloc MB per sim s | GC ms per sim s | Replay |
+|---|---|---|---|---|---|
+| duel | 220 -> 145 | 33% | 257 -> 152 | 11.4 -> 8.9 | identical |
+| 5v5 | 913 -> 492 | 43% | 1293 -> 757 | 57 -> 34 | identical |
+| 8v8x | 1677 -> 1244 | 31% | 2046 -> 1310 | 136 -> 109 | identical |
+| 8v8x-rugged | 2185 -> 1551 | 28% | 2286 -> 1364 | 166 -> 119 | identical |
+| bestiary | 2854 -> 1895 | 33% | 2887 -> 1779 | 212 -> 150 | identical |
+| 12v12 | 2033 -> 1329 | 35% | 1877 -> 1200 | 165 -> 119 | identical |
+| 25v25 | (earlier paired run) | 32-36% | 2355 -> 1673 | 207 -> 169 | identical |
+
+About 3 hours in all, of which ~1.5 h went into the kept core work (~20% per hour). The rest went into tools and into experiments that were dropped on the feel metric.
+
+**Next, by expected return:** (1) a sim Web Worker for 60 fps drawing in mid battles (design in HANDOFF v0.16a); (2) more bit-identical work in rig/puppet vector code, which still allocates ~0.7-1.3 GB per sim s. Expect about 10% per hour there.
