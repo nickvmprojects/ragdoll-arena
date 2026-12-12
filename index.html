@@ -10844,6 +10844,7 @@ function onWorker(m) {
   if (m.type === 'hash') { W.hash = m; return; }
   if (m.type === 'built') { if (m.print !== W.print) workerFailed('the worker built a different battle'); return; }
   W.mirror.push(m); W.pstats = m.pstats;
+  if (m.pstats && play.f && play.f.player) Object.assign(play.f.player.stats, m.pstats); // (the HUD's counts)
   for (const a of m.acks || []) { const x = W.acks.find((y) => y.id === a.id); if (x) x.t = a.t; }
   // (the gap between snapshots in sim time: a slowly decaying peak, so the shown time stays behind the slowest recent gaps)
   const g = Math.max(1e-3, Math.min(0.06, m.t - (W.lastT ?? m.t))); W.lastT = m.t;

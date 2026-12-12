@@ -91,3 +91,60 @@ Battles over 18 a side step at 120 Hz (since v0.8b). At 120 Hz the crossbow stoc
 About 3 hours in all, of which ~1.5 h went into the kept core work (~20% per hour). The rest went into tools and into experiments that were dropped on the feel metric.
 
 **Next, by expected return:** (1) a sim Web Worker for 60 fps drawing in mid battles (design in HANDOFF v0.16a); (2) more bit-identical work in rig/puppet vector code, which still allocates ~0.7-1.3 GB per sim s. Expect about 10% per hour there.
+
+## v0.17a: the sim in a Web Worker (Dec 12, from the v0.16a handoff)
+
+Goal: smooth 60 fps drawing in mid battles. The sim moves to its own thread; the page builds the same battle from the
+same seed as a never-stepped **mirror** and draws it between the worker's snapshots.
+
+New metrics for this pathway (added to the tools):
+
+| Metric | Tool | Meaning |
+|---|---|---|
+| Picture identity | `tools/v17_mirror.mjs` | The mirror, shown at a snapshot's time, is drawn through a recording canvas next to the real arena: every draw call and argument must match, plus the body panel, kill list, fighter flags and every log line. 7 scenarios x 20 s. |
+| Replay identity in the browser | `tools/v17_replay.mjs` | Worker's state hash at frame N = the page-thread build stepped to frame N in the same browser. |
+| Evenness (`even`) | `tools/v16_browser.mjs` | Coefficient of variation of the shown sim speed frame to frame (0 = perfectly even motion). |
+| Display lag (`lagMs`) | `tools/v16_browser.mjs` | How far the shown fight trails the newest snapshot (sim ms). |
+| Input lag | `tools/v17_input.mjs` | Real ms from the frame that sends a key press to the first frame showing the sim step that took it. 0 by definition on the page-thread build. |
+| Interpolation error | `tools/v17_interp.mjs` | How far drawn poses (between snapshots) stray from the true sim poses. |
+
+### Results (container Chromium, 4 cores, paired: 2 rounds of page thread vs worker, 10 s each, averaged)
+
+| Scenario | fps | p95 ms | p99 ms | Jank % | Sim speed | Sim ms/frame | Page heap MB (sawtooth) | Evenness | Lag (sim ms) |
+|---|---|---|---|---|---|---|---|---|---|
+| duel | 60 -> 60 | 16.7 -> 16.8 | 16.8 -> 16.8 | 0 -> 0 | 1 -> 1 | 1.2 -> 1.1 | 12 (11) -> 9 (7) | 0.046 -> 0.017 | 12.5 |
+| 5v5 | 58 -> 60 | 16.8 -> 16.7 | 33.4 -> 16.8 | 0.7 -> 0 | 1 -> 1 | 5.8 -> 5.0 | 26 (40) -> 18 (22) | 0.007 -> 0.024 | 14.8 |
+| 8v8x | 51 -> 60 | 41.6 -> 16.7 | 50 -> 16.8 | 4.4 -> 0 | 0.99 -> 1 | 12.4 -> 10.2 | 40 (97) -> 23 (28) | 0.019 -> 0.043 | 26.6 |
+| 8v8x-rugged | **20.6 -> 55.1** | 66.7 -> 33.3 | 75 -> 41.7 | **79.6 -> 2.0** | 0.95 -> 1 | 30.6 -> 12.6 | 45 (110) -> 28 (48) | 0.094 -> 0.042 | 29.4 |
+| 12v12 | 47 -> 59 | 33.4 -> 16.8 | 50 -> 25.1 | 6.2 -> 0.6 | 1 -> 1 | 11.8 -> 10.0 | 35 (84) -> 19 (34) | 0.017 -> 0.057 | 32.5 |
+| 25v25 | **19.4 -> 56.3** | 75 -> 33.3 | 91.7 -> 33.4 | **75.6 -> 1.4** | 0.83 -> 0.93 | 37.0 -> 15.6 | 49 (91) -> 30 (47) | 0.163 -> 0.119 | 34.1 |
+
+(Sim ms per frame on the worker build is the worker's own thread. It is lower than on the page thread: the sim no longer
+shares a core and a heap with drawing and its garbage. The page's main-thread profile on rugged 8v8x is now ~60%
+Chromium's own raster and compositing work (software rendering in the container), 17% `draw`, under 1% the mirror.)
+
+Feel and correctness:
+- **Picture identical**: 7 scenarios (duel, 8v8x, rugged, bestiary, glowing heroes, carried mantlets, 12v12) x 20 s, every
+  check matches (draw calls, body panel, kills, flags, all 83-1335 log lines per fight, no values lost in transit).
+  Getting there found what the page reads that changes: shield cracks (`shield.split`), creature mount flags after a
+  sever, the injury record (made lazily), float32 rounding (poses now go as float64).
+- **Replays bit-identical**: the worker = the page-thread build at the same frame in 4 scenarios; taking snapshots
+  never touches the sim (hash identical with and without).
+- **Drawn between snapshots**: mean error 0.3-0.8 mm and 0.1-0.2 degrees, p99 4-7 mm, worst 2-5 cm for one frame
+  during the fastest impacts.
+- **Input lag** (player takeover): 33 ms (2 frames) while playing, 50 ms (3 frames) when the smoother spectator lag is
+  used. On the page-thread build a press is taken the same frame, but in mid battles those frames were 40-75 ms long,
+  so the worker build answers faster there; in a duel it adds ~2 frames.
+- **Evenness**: 0.02-0.06 (shown speed varies 2-6% frame to frame) where the worker keeps up; the page-thread build at a
+  full 60 fps is 0.007-0.02 because 4 steps fit a frame exactly. 25v25 is 0.12 because the container's worker can't
+  quite keep real time (0.93x).
+- Fallbacks: `?worker=0`, contact sheets and pages without workers run as before; if the worker errs or builds a
+  different battle (fingerprint check), the page restarts the fight on its own thread and says so in the log.
+
+| # | Pathway | Gain | Memory | Feel | Hours | Kept? | Notes |
+|---|---|---|---|---|---|---|---|
+| 11 | Sim Web Worker + mirror drawn between snapshots | Mid battles 47-51 fps -> 59-60; rugged 8v8x and 25v25 ~20 fps -> 55-56; jank 75-80% -> 1-2% | Page heap ~40% lower, sawtooth halved | Picture identical, replay identical, +2 frames input lag in a duel | 0.7 | **Kept** | Pacing: the shown time trails the newest snapshot by 1.25 (playing) or 2.5 (watching) of the recent peak gap; tuned on `even` (0.064 -> 0.021 at 8v8x between 1.25 and 3) and clamped frames (40 -> 0 of 295) |
+
+**Next, by expected return:** the worker's sim is now the ceiling (25v25 at 0.93x real time in the container). The
+rig/puppet vector code still allocates heavily; bit-identical work there speeds every battle. A second worker
+(splitting the sim) is not worth it: the physics couples every body each step.

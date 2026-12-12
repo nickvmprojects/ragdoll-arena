@@ -671,3 +671,10 @@ Half of the falls happen with no attack at all, during approach footwork.
 - Container timing drifts +-20% between runs. Compare only paired, back-to-back runs (median of per-round ratios), and keep a replay hash so "no behaviour change" is proven, not assumed.
 - Combat stats (falls, wounds, kills, fight length) did NOT catch coarser steps or fewer solver passes. A wobble metric (change in chest and head spin between 1/60 s frames) did, at z +2.5 to +6.5. The solver runs close to its stability limit, so don't trade steps or passes for speed.
 - Biggest single win: filtering bodies against the other group's box before forming pairs (the sorted pair list was ~10k a step).
+
+### 4z9. v0.17a sim worker lessons (Dec 12)
+- **Mirror instead of serialising the world.** Construction is deterministic, so the page builds the same arena and only poses, a few numbers and the log travel. A fingerprint of the built arena guards the assumption.
+- **Prove the picture, don't assume it.** Drawing both arenas through a recording canvas and diffing every call found every missed field in minutes (shield cracks, creature mount flags after a sever, the lazily made injury record) and float32 rounding (a 89% vs 90% strength label; glow alpha strings). Send poses as float64: the cost is trivial.
+- **Browser and Node do not replay bit-identically** (different V8 versions round some Math functions differently). Compare a worker run with the page-thread build in the same browser, never with Node.
+- Interpolation pacing: snapshots arrive unevenly (8-30 ms). Advance the shown time at the worker's smoothed pace with a gentle pull toward a target lag of a few recent peak gaps; a fast correction or a tight lag clamps to the newest snapshot and stutters (40 of 295 frames at 0.75 gaps, 0 at 3 gaps).
+- In the container the page's frame is mostly Chromium's software raster; the mirror itself is under 1% of the main thread.
