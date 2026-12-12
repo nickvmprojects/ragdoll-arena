@@ -377,13 +377,17 @@ export class World {
       idx.get(b.group).push(i);
     }
     const gs = [...gb.keys()], G = gs.map((k) => gb.get(k)), I = gs.map((k) => idx.get(k));
+    const near = (l, X) => l.filter((i) => { const b = bodies[i], p = b.pos, e = b.extent + 0.16; return p.x >= X.x0 - e && p.x <= X.x1 + e && p.y >= X.y0 - e && p.y <= X.y1 + e && p.z >= X.z0 - e && p.z <= X.z1 + e; });
     let np = 0, P = this._pairs || (this._pairs = new Int32Array(4096));
     for (let a = 0; a < gs.length; a++) {
       const A = G[a];
       for (let c = a + 1; c < gs.length; c++) {
         const B = G[c];
         if ((A.kin && B.kin) || !(A.x0 <= B.x1 && B.x0 <= A.x1 && A.y0 <= B.y1 && B.y0 <= A.y1 && A.z0 <= B.z1 && B.z0 <= A.z1)) continue;
-        const la = I[a], lb = I[c];
+        // v0.16 only the bodies of each group that reach into the other group's box (a looser form of the pair
+        // distance test below, with 1 cm to spare, so no pair that would pass it is dropped)
+        const la = near(I[a], B), lb = near(I[c], A);
+        if (!la.length || !lb.length) continue;
         if (np + la.length * lb.length > P.length) { const Q = new Int32Array(Math.max(P.length * 2, np + la.length * lb.length)); Q.set(P.subarray(0, np)); P = this._pairs = Q; }
         for (const i of la) for (const k of lb) P[np++] = i < k ? i * 4096 + k : k * 4096 + i;
       }
@@ -392,6 +396,10 @@ export class World {
     for (let pi = 0; pi < np; pi++) {
       const pk = pairs[pi], i = pk >> 12, k = pk & 4095;
       { const A = bodies[i], B = bodies[k];
+        // (v0.16 the distance test first: every test here is a pure filter, so their order doesn't change the result,
+        // and this one ends most pairs)
+        const reach = A.extent + B.extent + 0.3;
+        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         if (A.noCollide.has(B) || B.noCollide.has(A)) continue;
         if (A.invMass === 0 && B.invMass === 0) continue; // two animated bodies: the arena keeps them apart
         // v0.10: a calm (animated) fighter passes through his own side's men (he would shove them like a wall), and for a
@@ -413,8 +421,6 @@ export class World {
         if ((A.passT > this.time && B.userData.part) || (B.passT > this.time && A.userData.part)) continue;
         if ((A.mountLeg && A.kinematic && B.noMountLeg) || (B.mountLeg && B.kinematic && A.noMountLeg)) continue;
         if ((A.kinematic && B.noKinLeg && (A.kinLeg || (A.userData.part && /thigh|shin/.test(A.userData.part)))) || (B.kinematic && A.noKinLeg && (B.kinLeg || (B.userData.part && /thigh|shin/.test(B.userData.part))))) continue;
-        const reach = A.extent + B.extent + 0.3;
-        if (Math.abs(A.pos.x - B.pos.x) > reach || Math.abs(A.pos.y - B.pos.y) > reach || Math.abs(A.pos.z - B.pos.z) > reach) continue;
         const av = A.vel, bv = B.vel, aw = A.angVel, bw = B.angVel, rx = av.x - bv.x, ry = av.y - bv.y, rz = av.z - bv.z;
         const speed = Math.sqrt(rx * rx + ry * ry + rz * rz) + Math.sqrt(aw.x * aw.x + aw.y * aw.y + aw.z * aw.z) * A.extent + Math.sqrt(bw.x * bw.x + bw.y * bw.y + bw.z * bw.z) * B.extent;
         const margin = 0.005 + h * speed * 1.2;
