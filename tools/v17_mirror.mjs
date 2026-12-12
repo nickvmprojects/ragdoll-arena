@@ -7,6 +7,8 @@
 import { buildArena, buildPrint, MirrorSrc, Mirror } from '../src/v6/mirror.js';
 import { Renderer } from '../src/render.js';
 import { renderBody } from '../src/integrity.js';
+import { drawBody, vitals } from '../src/v6/hudbody.js';
+globalThis.window ??= { devicePixelRatio: 1 }; // (hudbody reads the pixel ratio)
 // (v16_bench's hash, copied: importing it would run the bench)
 function stateHash(A) {
   const f = new Float64Array(1), u = new Uint32Array(f.buffer); let h = 0x811c9dc5;
@@ -61,6 +63,11 @@ for (const [name, spec] of Object.entries(SPECS)) {
       if (at >= 0) d = `call ${at} of ${ca.length}/${cs.length}\n  A: ${ca.slice(Math.max(0, at - 4), at + 3).join(' | ')}\n  S: ${cs.slice(Math.max(0, at - 4), at + 3).join(' | ')}`;
       const open = new Set(A.fighters.slice(0, 3).flatMap((f) => [`${f.name}:chest`, `${f.name}:head`, `${f.name}:forearmR`]));
       if (!d) { const ba = renderBody(A, open), bs = renderBody(S, open); if (ba !== bs) { let j = 0; while (ba[j] === bs[j]) j++; d = 'body panel: ' + ba.slice(j - 60, j + 40) + ' VS ' + bs.slice(j - 60, j + 40); } }
+      // the takeover HUD (v0.16b): body outline and vitals line of every fighter, and the stamina and balance bars
+      if (!d) for (let i = 0; i < A.fighters.length && !d; i++) {
+        const a = A.fighters[i], s = S.fighters[i], hud = (f) => { const c = recCtx(); drawBody({ getContext: () => c, width: 60, height: 112, style: {} }, f, null, 0); return JSON.stringify(c.__calls) + vitals(f) + f.puppet.stamina?.toFixed(4) + f.puppet.stab?.toFixed(4); };
+        if (hud(a) !== hud(s)) d = `${a.name} HUD`;
+      }
       if (!d) for (let i = 0; i < A.fighters.length; i++) { const a = A.fighters[i], s = S.fighters[i]; for (const k of ['kills', 'ffKills', 'out', 'down', 'dead', 'reserve', 'frozen']) if (+(a[k] ?? 0) !== +(s[k] ?? 0)) { d = `${a.name}.${k} ${a[k]} vs ${s[k]}`; break; } if (!d && String(a.victims) !== String(s.victims)) d = `${a.name}.victims`; if (!d && (a.killedBy?.name ?? null) !== (s.killedBy?.name ?? null)) d = `${a.name}.killedBy`; if (d) break; }
       if (d) { diffs++; if (!first) first = `t=${A.time.toFixed(2)} ${d}`; }
     }
