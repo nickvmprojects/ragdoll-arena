@@ -1,0 +1,22 @@
+{
+ "label": "t",
+ "secs": 2,
+ "reps": 1,
+ "when": "2026-12-12T20:27:45.891Z",
+ "node": "v22.23.5",
+ "rows": {
+  "duel": {
+   "fighters": 2,
+   "bodies": 36,
+   "ms": 210.3,
+   "gcMs": 12.8,
+   "gcN": 30,
+   "allocMB": 229.2,
+   "peakMB": 16.3,
+   "spread": 0,
+   "realtimeX": 4.76,
+   "hash": "4c618d79:5",
+   "stable": true
+  }
+ }
+}

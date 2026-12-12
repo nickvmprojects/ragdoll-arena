@@ -3,7 +3,7 @@
 // Whether a swing lands, glances, gets blocked or throws the attacker off balance is up to physics.
 import { Body, Joint } from './physics.js';
 import {
-  v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp,
+  lim3, v3, vadd, vsub, vscale, vdot, vcross, vlen, vnorm, vflat, vlerp,
   qmul, qconj, qrot, qfromBasis, qfromRotVec, qtoRotVec, qaxis, clamp, wrapAngle,
 } from './math.js';
 
@@ -185,7 +185,7 @@ export function makeWeapon(world, fighter, key) {
   }
   // weld the parts together
   const weld = new Joint(bodies[0], bodies[1], vadd(hand.pos, vscale(axis, def.weld)), {
-    name: `${kind}-weld`, limits: { x: [0, 0], y: [0, 0], z: [0, 0] }, maxTorque: 2000, kp: 60,
+    name: `${kind}-weld`, limits: lim3([0, 0], [0, 0], [0, 0]), maxTorque: 2000, kp: 60,
   });
   weld.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(weld);
@@ -193,7 +193,7 @@ export function makeWeapon(world, fighter, key) {
   // a cone of about ±30° (WEAPON_SELF.gripLim rad): an impact can twist the weapon in the hand that far,
   // but the haft can't fold back toward the wielder (real fighters hold the wrist locked)
   const gl = def.gripLim ?? WEAPON_SELF.gripLim;
-  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? { x: [-gl, gl], y: [-gl, gl], z: [-gl, gl] } : undefined });
+  const grip = new Joint(hand, bodies[0], hand.pos, { name: 'grip', maxTorque: 70 * (fighter.stats.strength ?? 1), kp: 40, passiveTorque: 4, limits: gl ? lim3([-gl, gl], [-gl, gl], [-gl, gl]) : undefined });
   grip.target = { x: 0, y: 0, z: 0, w: 1 };
   world.addJoint(grip);
   return { kind, def, bodies, grip, weld, holder: fighter, gripLb: grip.lb, gripOpts: { maxTorque: grip.maxTorque, kp: 40, passiveTorque: 4, limits: grip.limits } };
@@ -1008,7 +1008,7 @@ export class Brain {
     // a mace is held with a locked wrist (hammer grip, reference clips §3): the hand's set point stays in a
     // narrower range so the haft follows the forearm instead of flopping about the wrist
     const wl = J[`wrist${side}`].limits, mk = side === 'R' && this.wk === 'mace' ? (Brain.maceWristK ?? 0.5) : 1;
-    const handQ = reach(J[`wrist${side}`], foreQ, ik.handQ, mk < 1 ? { x: [wl.x[0] * mk, wl.x[1] * mk], y: wl.y, z: [wl.z[0] * mk, wl.z[1] * mk] } : wl);
+    const handQ = reach(J[`wrist${side}`], foreQ, ik.handQ, mk < 1 ? lim3([wl.x[0] * mk, wl.x[1] * mk], wl.y, [wl.z[0] * mk, wl.z[1] * mk]) : wl);
     // arms ride with the torso: targets are relative to the actual chest (not fixed in the world),
     // so a rocking torso isn't fought by the arms and the weapon's inertia
     J[`shoulder${side}`].targetWorld = null; J[`elbow${side}`].targetWorld = null; J[`wrist${side}`].targetWorld = null;

@@ -1,0 +1,35 @@
+{
+ "label": "t1",
+ "secs": 6,
+ "reps": 1,
+ "when": "2026-12-12T20:29:06.876Z",
+ "node": "v22.23.5",
+ "rows": {
+  "duel": {
+   "fighters": 2,
+   "bodies": 36,
+   "ms": 169.6,
+   "gcMs": 8.5,
+   "gcN": 18,
+   "allocMB": 187.4,
+   "peakMB": 19.9,
+   "spread": 0,
+   "realtimeX": 5.9,
+   "hash": "e2461224:14",
+   "stable": true
+  },
+  "5v5": {
+   "fighters": 10,
+   "bodies": 180,
+   "ms": 853.1,
+   "gcMs": 50,
+   "gcN": 72.7,
+   "allocMB": 1108.3,
+   "peakMB": 28.7,
+   "spread": 0,
+   "realtimeX": 1.17,
+   "hash": "d89680b9:119",
+   "stable": true
+  }
+ }
+}

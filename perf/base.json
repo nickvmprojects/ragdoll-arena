@@ -1,0 +1,100 @@
+{
+ "label": "base",
+ "secs": 6,
+ "reps": 3,
+ "when": "2026-12-12T20:31:06.789Z",
+ "node": "v22.23.5",
+ "rows": {
+  "duel": {
+   "fighters": 2,
+   "bodies": 36,
+   "ms": 110,
+   "gcMs": 6.3,
+   "gcN": 13.8,
+   "allocMB": 213.6,
+   "peakMB": 23.6,
+   "spread": 32,
+   "realtimeX": 9.09,
+   "hash": "e2461224:14",
+   "stable": true
+  },
+  "5v5": {
+   "fighters": 10,
+   "bodies": 180,
+   "ms": 702.2,
+   "gcMs": 43.8,
+   "gcN": 81.8,
+   "allocMB": 1251.7,
+   "peakMB": 29.2,
+   "spread": 29,
+   "realtimeX": 1.42,
+   "hash": "d89680b9:119",
+   "stable": true
+  },
+  "8v8x": {
+   "fighters": 16,
+   "bodies": 294,
+   "ms": 1519.3,
+   "gcMs": 109.4,
+   "gcN": 138.5,
+   "allocMB": 2083.4,
+   "peakMB": 59.8,
+   "spread": 16,
+   "realtimeX": 0.66,
+   "hash": "aa07bb25:225",
+   "stable": true
+  },
+  "8v8x-rugged": {
+   "fighters": 16,
+   "bodies": 294,
+   "ms": 1714.5,
+   "gcMs": 125.8,
+   "gcN": 152.8,
+   "allocMB": 2300.9,
+   "peakMB": 40.3,
+   "spread": 9,
+   "realtimeX": 0.58,
+   "hash": "a0b385be:260",
+   "stable": true
+  },
+  "bestiary": {
+   "fighters": 16,
+   "bodies": 349,
+   "ms": 2278.7,
+   "gcMs": 148.2,
+   "gcN": 195.3,
+   "allocMB": 2921.5,
+   "peakMB": 50,
+   "spread": 27,
+   "realtimeX": 0.44,
+   "hash": "4d32293c:331",
+   "stable": true
+  },
+  "12v12": {
+   "fighters": 24,
+   "bodies": 443,
+   "ms": 1362.3,
+   "gcMs": 108.1,
+   "gcN": 127,
+   "allocMB": 1874.1,
+   "peakMB": 71.5,
+   "spread": 14,
+   "realtimeX": 0.73,
+   "hash": "7222d308:405",
+   "stable": true
+  },
+  "25v25": {
+   "fighters": 50,
+   "bodies": 923,
+   "ms": 1864.9,
+   "gcMs": 178.6,
+   "gcN": 183,
+   "allocMB": 2667.9,
+   "peakMB": 85.5,
+   "spread": 12,
+   "realtimeX": 0.54,
+   "hash": "186a5ff7:542",
+   "stable": true
+  }
+ }
+}

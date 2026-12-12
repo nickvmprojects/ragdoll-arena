@@ -192,3 +192,8 @@ export function closestSegSeg(p1, q1, p2, q2) {
   const c1 = vadds(p1, d1, s), c2 = vadds(p2, d2, t);
   return { s, t, c1, c2, d2: vlen2(vsub(c1, c2)) };
 }
+
+// v0.16 joint limits ({x:[lo,hi], y:.., z:..}) as their own class: a plain {x: [..]} literal shares V8's hidden class
+// with every {x, y, z} vector, turns their number fields into boxed "any" fields, and then every vector write allocated
+export class Lim3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+export const lim3 = (x, y, z) => new Lim3(x, y, z);

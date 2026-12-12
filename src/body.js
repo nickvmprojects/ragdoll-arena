@@ -1,7 +1,7 @@
 // Human body builder: 16 rigid parts linked by muscle-driven joints.
 // Rest pose: standing straight, arms hanging, facing +Z, left = +X. Units: metres, kg.
 import { Body, Joint } from './physics.js';
-import { v3, vadd, vscale, qrot, qyaw, qmul } from './math.js';
+import { lim3, v3, vadd, vscale, qrot, qyaw, qmul } from './math.js';
 
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
 
@@ -27,20 +27,20 @@ export const PART_DEFS = [
 
 // Joint anchors (rest, world), limits on rotation vector in parent frame (radians), muscle strength (N*m)
 export const JOINT_DEFS = [
-  { name: 'lowerBack', a: 'pelvis', b: 'abdomen', p: [0, 1.05, 0], lim: { x: [-0.5, 0.4], y: [-0.5, 0.5], z: [-0.4, 0.4] }, tq: 380 },
-  { name: 'upperBack', a: 'abdomen', b: 'chest', p: [0, 1.20, 0], lim: { x: [-0.4, 0.3], y: [-0.4, 0.4], z: [-0.3, 0.3] }, tq: 380 },
-  { name: 'neck', a: 'chest', b: 'head', p: [0, 1.47, 0], lim: { x: [-0.8, 0.6], y: [-1.2, 1.2], z: [-0.5, 0.5] }, tq: 70 },
+  { name: 'lowerBack', a: 'pelvis', b: 'abdomen', p: [0, 1.05, 0], lim: lim3([-0.5, 0.4], [-0.5, 0.5], [-0.4, 0.4]), tq: 380 },
+  { name: 'upperBack', a: 'abdomen', b: 'chest', p: [0, 1.20, 0], lim: lim3([-0.4, 0.3], [-0.4, 0.4], [-0.3, 0.3]), tq: 380 },
+  { name: 'neck', a: 'chest', b: 'head', p: [0, 1.47, 0], lim: lim3([-0.8, 0.6], [-1.2, 1.2], [-0.5, 0.5]), tq: 70 },
   ...['L', 'R'].flatMap((s) => {
     const sx = s === 'L' ? 1 : -1;
     const abd = s === 'L' ? [-0.3, 2.8] : [-2.8, 0.3];
     const hipAbd = s === 'L' ? [-0.4, 1.0] : [-1.0, 0.4];
     return [
-      { name: `shoulder${s}`, a: 'chest', b: `upperArm${s}`, p: [0.20 * sx, 1.42, 0], lim: { x: [-3.0, 1.0], y: [-1.5, 1.5], z: abd }, tq: 160 },
-      { name: `elbow${s}`, a: `upperArm${s}`, b: `forearm${s}`, p: [0.20 * sx, 1.15, 0], lim: { x: [-2.6, 0.0], y: [-1.3, 1.3], z: [-0.05, 0.05] }, tq: 110 },
-      { name: `wrist${s}`, a: `forearm${s}`, b: `hand${s}`, p: [0.20 * sx, 0.89, 0], lim: { x: [-1.2, 1.2], y: [-0.3, 0.3], z: [-0.6, 0.6] }, tq: 45 },
-      { name: `hip${s}`, a: 'pelvis', b: `thigh${s}`, p: [0.09 * sx, 0.93, 0], lim: { x: [-2.2, 0.5], y: [-0.7, 0.7], z: hipAbd }, tq: 320 },
-      { name: `knee${s}`, a: `thigh${s}`, b: `shin${s}`, p: [0.09 * sx, 0.50, 0], lim: { x: [0.0, 2.6], y: [-0.05, 0.05], z: [-0.05, 0.05] }, tq: 320 },
-      { name: `ankle${s}`, a: `shin${s}`, b: `foot${s}`, p: [0.09 * sx, 0.075, 0], lim: { x: [-0.7, 0.9], y: [-0.3, 0.3], z: [-0.4, 0.4] }, tq: 220 },
+      { name: `shoulder${s}`, a: 'chest', b: `upperArm${s}`, p: [0.20 * sx, 1.42, 0], lim: lim3([-3.0, 1.0], [-1.5, 1.5], abd), tq: 160 },
+      { name: `elbow${s}`, a: `upperArm${s}`, b: `forearm${s}`, p: [0.20 * sx, 1.15, 0], lim: lim3([-2.6, 0.0], [-1.3, 1.3], [-0.05, 0.05]), tq: 110 },
+      { name: `wrist${s}`, a: `forearm${s}`, b: `hand${s}`, p: [0.20 * sx, 0.89, 0], lim: lim3([-1.2, 1.2], [-0.3, 0.3], [-0.6, 0.6]), tq: 45 },
+      { name: `hip${s}`, a: 'pelvis', b: `thigh${s}`, p: [0.09 * sx, 0.93, 0], lim: lim3([-2.2, 0.5], [-0.7, 0.7], hipAbd), tq: 320 },
+      { name: `knee${s}`, a: `thigh${s}`, b: `shin${s}`, p: [0.09 * sx, 0.50, 0], lim: lim3([0.0, 2.6], [-0.05, 0.05], [-0.05, 0.05]), tq: 320 },
+      { name: `ankle${s}`, a: `shin${s}`, b: `foot${s}`, p: [0.09 * sx, 0.075, 0], lim: lim3([-0.7, 0.9], [-0.3, 0.3], [-0.4, 0.4]), tq: 220 },
     ];
   }),
 ];

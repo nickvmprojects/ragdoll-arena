@@ -7,7 +7,7 @@ import { makeWeapon, weaponSelfCollide, settleGrip, dropWeapon, PART_NAMES } fro
 import { makeHealth, MATERIALS } from '../anatomy.js';
 import { resolveHit, FEATURES } from '../damage.js';
 import { refreshInjury, updateInjury, legsCanStand, Injury } from '../injury.js';
-import { v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
+import { lim3, v3, vlen, vscale, vsub, vadd, vflat, vdot, qrot, makeRng, clamp } from '../math.js';
 import { Puppet, P6 } from './puppet.js';
 import { RIG } from './rig.js';
 import { Brain6, RANKS } from './brain6.js';
@@ -132,7 +132,7 @@ export class Fighter6 {
     // the wrist stands for every forearm muscle that turns the hand: a 45 N·m wrist could not steer a 1.2-1.8 kg weapon
     // through a 0.2 s blow (it saturated in every swing and the blade lagged 40-60°)
     for (const sd of ['L', 'R']) this.body.joints['wrist' + sd].maxTorque = WRIST6 * armS;
-    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = { x: [-2.6, 0.1], y: [-1.6, 1.6], z: [-RIG.elbowZ, RIG.elbowZ] }; }
+    for (const sd of ['L', 'R']) { const j = this.body.joints['elbow' + sd]; j.limits = lim3([-2.6, 0.1], [-1.6, 1.6], [-RIG.elbowZ, RIG.elbowZ]); }
     this.puppet = new Puppet(this);
     if (this.mount) this.mount.place();
     this.ctrl = this.puppet; // the renderer and page read ctrl.debug / ctrl.goal
