@@ -32,7 +32,7 @@ export function stateHash(A) {
 }
 
 // per-fighter numbers sent with every snapshot
-const FN = 23;
+const FN = 24;
 const XS = ['', 'loaded', 'aim', 'reload', 'idle', 'span', 'shoot', 'hold', 'nock', 'draw'];
 const num = (x) => (x == null ? NaN : +x);
 
@@ -71,7 +71,7 @@ export class MirrorSrc {
       fv[o + 11] = pp ? pp.root.yaw : 0; fv[o + 12] = pp ? num(pp.gy) : NaN;
       fv[o + 13] = inj ? inj.blood : NaN; fv[o + 14] = inj ? inj.bleedRate : NaN; fv[o + 15] = inj ? num(inj.global) : NaN;
       fv[o + 16] = f.yielded ? 1 : 0; fv[o + 17] = f.killedBy ? this.fi.get(f.killedBy) : -1; fv[o + 18] = f.outT ?? NaN;
-      fv[o + 19] = pp ? num(pp.stab) : NaN; fv[o + 20] = pp && pp.calm ? 1 : 0; fv[o + 21] = f.player ? 1 : 0; fv[o + 22] = f.shield ? f.shield.split ?? NaN : NaN;
+      fv[o + 19] = pp ? num(pp.stab) : NaN; fv[o + 20] = pp && pp.calm ? 1 : 0; fv[o + 21] = f.player ? 1 : 0; fv[o + 22] = f.shield ? f.shield.split ?? NaN : NaN; fv[o + 23] = pp ? num(pp.stamina) : NaN;
       if (x) xb[i] = { state: x.state, prog: x.prog };
       if (f.victims && f.victims.length !== this.vic[i]) { this.vic[i] = f.victims.length; (this.vics ??= {})[i] = [...f.victims]; }
     });
@@ -165,7 +165,7 @@ export class Mirror {
       f.kills = isNaN(v[o + 5]) ? undefined : v[o + 5]; f.ffKills = isNaN(v[o + 6]) ? undefined : v[o + 6];
       if (f.weapon) f.weapon.dropped = !!v[o + 7]; if (f.shield) { f.shield.dropped = !!v[o + 8]; f.shield.split = isNaN(v[o + 22]) ? undefined : v[o + 22]; }
       if (f.aura) f.aura.charge = v[o + 9]; if (f.weapon && !isNaN(v[o + 10])) f.weapon.charge = v[o + 10];
-      if (pp) { pp.root.yaw = v[o + 11]; if (!isNaN(v[o + 12])) pp.gy = v[o + 12]; if (!isNaN(v[o + 19])) pp.stab = v[o + 19]; pp.calm = !!v[o + 20]; }
+      if (pp) { pp.root.yaw = v[o + 11]; if (!isNaN(v[o + 12])) pp.gy = v[o + 12]; if (!isNaN(v[o + 19])) pp.stab = v[o + 19]; if (!isNaN(v[o + 23])) pp.stamina = v[o + 23]; pp.calm = !!v[o + 20]; }
       if (inj) { inj.blood = v[o + 13]; inj.bleedRate = v[o + 14]; if (!isNaN(v[o + 15])) inj.global = v[o + 15]; }
       f.yielded = !!v[o + 16]; f.killedBy = v[o + 17] >= 0 ? F[v[o + 17]] : f.killedBy && null; f.outT = isNaN(v[o + 18]) ? undefined : v[o + 18];
       const x = s.xb[i]; if (x && pp && pp.xbow) Object.assign(pp.xbow, x);

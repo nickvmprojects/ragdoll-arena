@@ -334,10 +334,19 @@ window.addEventListener('pointermove', (e) => {
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(renderer.zoom * Math.exp(e.deltaY * 0.0012)); }, { passive: false });
 $('zoomIn').onclick = () => setZoom(renderer.zoom / 1.3);
 $('zoomOut').onclick = () => setZoom(renderer.zoom * 1.3);
+const clicks = { f: null, t: 0, n: 0 };
 function pick(e) {
   const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
   let best = null;
   for (const p of renderer.picks || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r + 8 && (!best || p.z < best.z)) best = p; }
+  // v0.16b a triple click / tap on a fighter takes him over at once (Nick, Dec 12)
+  const now = performance.now();
+  if (clicks.f && now - clicks.t < 450 && (!best || best.f !== clicks.f)) { // (he moves, and the camera starts following him: be forgiving)
+    const q = (renderer.picks || []).find((p) => p.f === clicks.f); if (q && Math.hypot(q.x - x, q.y - y) < q.r + 28) best = q;
+  }
+  if (best && clicks.f === best.f && now - clicks.t < 450) clicks.n++; else clicks.n = 1;
+  clicks.f = best ? best.f : null; clicks.t = now;
+  if (best && clicks.n >= 3 && canControl(best.f) && !best.f.out && play.f !== best.f) { clicks.n = 0; if (play.take(best.f)) { select(best.f); setTab('log'); return; } }
   if (play.f) { if (best && play.lockOn(best.f)) return; if (!best) return; } // (v0.14 playing: tap a foe to lock on)
   select(best ? best.f : null, !!best);
 }

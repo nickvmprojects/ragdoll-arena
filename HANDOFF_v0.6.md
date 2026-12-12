@@ -654,6 +654,23 @@ Branch `claude/project-thread-9gvys4`, stacked on v0.14a (PR 20). Page opens on 
 - Finding (Nick choosing on a card): crowd battles (> 18 a side) run at 120 Hz, where the crossbow stock never settles: every bolt is "hurried", aim error 0.113 vs 0.004 rad, almost no body hits.
 - NEXT (fresh thread): sim in a Web Worker (blob: workers are allowed in the artifact frame). Design: the main thread builds the same arena from the same seed (construction is deterministic) as a never-stepped "shadow"; the worker steps the real one and posts body poses (Float32Array, transferable) plus per-fighter view state and new log entries each frame; player input goes to the worker as messages. Risk is the long tail of state the UI reads (health, injury, xbow, stamina, lost parts, bolts) and log events that hold fighter objects (map them by name). Expected: 60 fps drawing in mid battles on multi-core PCs; sim speed itself barely changes. Further bit-identical gains: rig/puppet vector code (functional style allocates heavily), prepJoint matrices.
 
+## v0.16b: takeover HUD body outlines, hidden menu, triple-click takeover (Dec 12 2026)
+Nick: "once taken over, hide the menu below the screen, add a transparent visual outline to represent body integrity, and,
+whenever an enemy is hit, also show the same outline ... with a highlight on the last part struck and a small indicator
+or the damage amount"; "also allow quick takeover with a triple click". View/HUD only (the sim worker is being built in
+parallel, so nothing here touches the sim).
+- src/v6/hudbody.js: `drawBody(canvas, fighter, hit, now)` draws a see-through figure (seen from behind, his left on the
+  left). Fill = worst tissue wound (integrity.js colours), rim = armour (steel blue; amber once dented/torn), dashed = lost.
+  Parts with no place on the figure (centaur/beast bodies and legs) are chips under it. `hitWord` gives the DF-style
+  worst effect of a wound ("ribs broken", "steel helmet dented").
+- play6.js: my figure sits in the HUD box with blood/strength. The foe box (top right) shows the foe I last hit for 4 s,
+  then fades over 1.2 s: name, figure with the struck part pulsing, blood, part + joules + what it did. It is fed by
+  `blow` (then `wound`, same step) events with attacker === me. A blow with no wound shows "no wound". The part struck on
+  me pulses on my own figure.
+- While playing, #bar, #tabs and #pane are hidden and the view is 100dvh; M key or the HUD "menu" button toggles them.
+- main6.js pick(): 3 clicks/taps within 450 ms each on the same fighter (forgiving radius, since the camera starts
+  following him) take him over. It doesn't work with the PC mouse while already playing (the mouse is the weapon hand).
+- Check: tools/v16b_hud.mjs (real hits in a duel); tools/v14_ui.mjs still passes with no page errors.
 ## v0.17a sim worker (Dec 12, Nick: metrics first, then explore perf pathways; "smooth 60 fps" step from the v0.16a handoff). Live "Ragdoll Arena v0.17a". Branch `claude/project-thread-5ejnor` (stacked on PR 22, `claude/perf-v16`)
 - **Read PERF_LOG.md §v0.17a first**: numbers, new metrics, pathway row 11.
 - How it works: `src/v6/mirror.js` `buildArena(spec)` (the page's battle choice as plain data; both threads build from it), `buildPrint` (fingerprint, checked before mirroring), `MirrorSrc` (worker: float64 poses of `world.bodies` + obstacles, 23 numbers per fighter, xbow state, victims, health of fighters named in new log lines + every 0.5 sim s, bolts, force arrows, log lines with fighters/bodies as indices), `Mirror` (page: interpolates poses, applies state in order, releases log lines when the shown time reaches them; its `emit` is a no-op). `src/v6/simworker.js` paces the sim to real time x rate (12 ms slices, 0.05 s max backlog -> slow motion), ~120 snapshots/s max, takes `ctl`/`take`/`release`/`input`/`hash` messages. `tools/build6.mjs` puts both in the bundle; the page starts the worker from its own script text (blob: URL); `main6.js` is skipped inside the worker.

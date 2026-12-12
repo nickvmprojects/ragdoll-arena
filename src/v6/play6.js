@@ -3,6 +3,7 @@
 // the simulation never reads the camera, the zoom or the HUD (tools/v14_cam.mjs checks it).
 import { takeOver, release, canControl, PLAYER } from './player.js';
 import { bodyPoint } from './brain6.js';
+import { drawBody, vitals, hitWord, hitHtml } from './hudbody.js';
 import { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot } from '../math.js';
 
 const LS = 'ragdoll.play';
@@ -30,7 +31,7 @@ export class Play {
     const A = this.arena(); if (!f || !canControl(f)) return false;
     if (this.f && this.f !== f) this.release();
     if (!f.player && !takeOver(f)) return false;
-    this.f = f; this.out = false;
+    this.f = f; this.out = false; this.foeHit = null; this.meHit = null; document.body.classList.remove('menu');
     const yaw = f.puppet.root.yaw; this.camYaw = yaw + Math.PI; this.camPitch = 0.3; this.lastFace = yaw;
     if (this.set.cam === 'follow') { this.R.cam.pitch = Math.max(this.R.cam.pitch, 0.65); }
     document.body.classList.add('playing'); this.stage.classList.toggle('mobile', this.set.scheme === 'mobile');
@@ -40,13 +41,13 @@ export class Play {
   }
   release() {
     if (!this.f) return;
-    release(this.f); this.f = null;
+    release(this.f); this.f = null; this.foeHit = null; this.meHit = null; this.foeBox.style.opacity = 0;
     if (document.pointerLockElement) document.exitPointerLock();
-    document.body.classList.remove('playing'); this.stage.classList.remove('mobile');
+    document.body.classList.remove('playing', 'menu'); this.stage.classList.remove('mobile');
     this.hud.style.display = 'none'; this.outBox.style.display = 'none';
     this.onChange();
   }
-  reset() { this.f = null; document.body.classList.remove('playing'); this.stage.classList.remove('mobile'); this.hud.style.display = 'none'; this.outBox.style.display = 'none'; }
+  reset() { this.f = null; this.foeHit = null; this.meHit = null; this.foeBox.style.opacity = 0; document.body.classList.remove('playing', 'menu'); this.stage.classList.remove('mobile'); this.hud.style.display = 'none'; this.outBox.style.display = 'none'; }
   press(kind, extra = {}) { const I = this.I, A = this.arena(); if (!I || !A) return; I.q.push({ kind, t: A.time, ...extra }); }
   // Z-targeting: lock the foe nearest the view's centre line (third person) or the cursor (follow), within range
   lockToggle(cycle = false) {
@@ -82,6 +83,7 @@ export class Play {
       else if (k === 'KeyZ' || k === 'KeyQ') this.lockToggle();
       else if (k === 'Tab') this.lockToggle(true);
       else if (k === 'KeyC') this.cycleCam();
+      else if (k === 'KeyM') this.toggleMenu();
       else if (k === 'KeyR') this.press('parry');
       else if (KEY_LINE[k]) this.press('strike', { line: KEY_LINE[k] });
     });
@@ -156,18 +158,42 @@ export class Play {
   // ---------------------------------------------------------------- HUD
   buildHud() {
     const h = document.createElement('div'); h.id = 'hud'; h.style.display = 'none';
-    h.innerHTML = `<div id="hName"></div><div class="bar"><i id="hSta"></i></div><div class="bar bal"><i id="hBal"></i></div><div id="hInfo"></div>
-      <div id="hBtns"><button id="hCam"></button><button id="hSlow"></button><button id="hRel">release</button></div><div id="hHelp"></div>`;
+    h.innerHTML = `<div id="hRow"><div id="hFig"><canvas id="hBody"></canvas><div id="hVit"></div></div><div id="hMain"><div id="hName"></div><div class="bar"><i id="hSta"></i></div><div class="bar bal"><i id="hBal"></i></div><div id="hInfo"></div>
+      <div id="hBtns"><button id="hCam"></button><button id="hSlow"></button><button id="hMenu">menu</button><button id="hRel">release</button></div><div id="hHelp"></div></div></div>`;
     this.stage.appendChild(h); this.hud = h;
     const ob = document.createElement('div'); ob.id = 'outBox'; ob.style.display = 'none';
     ob.innerHTML = `<div id="oTxt"></div><button id="oNext">take the nearest comrade</button><button id="oRel">just watch</button>`;
     this.stage.appendChild(ob); this.outBox = ob;
+    // v0.16b the foe I last hit: his body outline, the part struck and what it did (fades out after a few seconds)
+    const fb = document.createElement('div'); fb.id = 'foeBox'; fb.style.opacity = 0;
+    fb.innerHTML = `<div id="fName"></div><canvas id="fBody"></canvas><div id="fVit"></div><div id="fHit"></div>`;
+    this.stage.appendChild(fb); this.foeBox = fb;
     for (const el of [h, ob]) for (const ev of ['pointerdown', 'mousedown', 'pointerup']) el.addEventListener(ev, (e) => e.stopPropagation());
     h.querySelector('#hCam').onclick = () => this.cycleCam();
     h.querySelector('#hSlow').onclick = () => { this.set.slow = !this.set.slow; this.save(); this.syncHud(true); };
     h.querySelector('#hRel').onclick = () => this.release();
+    h.querySelector('#hMenu').onclick = () => this.toggleMenu();
     ob.querySelector('#oRel').onclick = () => this.release();
     ob.querySelector('#oNext').onclick = () => { const n = this.nearestComrade(); if (n) { const old = this.f; this.release(); this.take(n); void old; } else this.release(); };
+  }
+  // v0.16b while playing the menu, tabs and log under the view are hidden and the view fills the page; M or "menu" shows them
+  toggleMenu() { if (!this.f) return; document.body.classList.toggle('menu'); this.onChange(); this.syncHud(true); }
+  // the body outlines: mine always, the foe's for a few seconds after each of my hits (every frame: the struck part pulses)
+  drawBodies() {
+    const f = this.f; if (!f) return;
+    const now = performance.now(), $ = (id) => this.hud.querySelector(id);
+    drawBody($('#hBody'), f, this.meHit, now);
+    const fh = this.foeHit, fb = this.foeBox;
+    const age = fh ? (now - fh.t) / 1000 : 99, a = age < 4 ? 1 : Math.max(0, 1 - (age - 4) / 1.2);
+    fb.style.opacity = a.toFixed(2);
+    if (a <= 0) { if (fh) this.foeHit = null; return; }
+    drawBody(fb.querySelector('#fBody'), fh.f, fh, now);
+    if (now - (this.foeT ?? 0) > 150 || fh.dirty) {
+      this.foeT = now; fh.dirty = false; const o = fh.f;
+      fb.querySelector('#fName').innerHTML = `<b style="color:${o.forceColor || o.color}">${o.name}</b>${o.dead ? ' (dead)' : o.out ? ' (out)' : o.down ? ' (down)' : ''}`;
+      fb.querySelector('#fVit').innerHTML = vitals(o);
+      fb.querySelector('#fHit').innerHTML = hitHtml(fh);
+    }
   }
   nearestComrade() {
     const f = this.f, A = this.arena(); if (!f || !A.alliesOf) return null;
@@ -191,8 +217,10 @@ export class Play {
     $('#hInfo').innerHTML = bits.join(' · ');
     $('#hCam').textContent = this.set.cam === 'tps' ? 'camera: third person' : 'camera: follow';
     $('#hSlow').textContent = this.set.slow ? 'slow-mo: on' : 'slow-mo: off';
+    $('#hMenu').textContent = document.body.classList.contains('menu') ? 'hide menu' : 'menu';
+    $('#hVit').innerHTML = vitals(f);
     $('#hHelp').textContent = this.set.scheme === 'pc'
-      ? (this.set.cam === 'tps' ? 'WASD move · mouse turns view · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera' : 'WASD move · mouse aims · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera')
+      ? (this.set.cam === 'tps' ? 'WASD move · mouse turns view · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera · M menu' : 'WASD move · mouse aims · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera · M menu')
       : 'stick moves (push to the rim to run) · strike: tap stabs, swipe cuts · tap a foe to lock · drag the view to turn it';
     this.pad.querySelector('#bShoot').style.display = f.weapon && f.weapon.def.ranged ? '' : 'none';
     this.pad.querySelector('#bPick').style.display = f.weapon && f.weapon.dropped ? '' : 'none';
@@ -236,6 +264,15 @@ export class Play {
   // ---------------------------------------------------------------- impact feel (view only): shake, a short slow-down
   event(e) {
     const f = this.f; if (!f) return;
+    // v0.16b body outlines: the part I struck on him (the blow, then its wound in the same step), or the part struck on me
+    if ((e.type === 'blow' && (e.weapon || e.bash)) || (e.type === 'wound' && e.source !== 'ground')) {
+      const now = performance.now();
+      if (e.attacker === f && e.victim && e.victim !== f && e.victim.health) {
+        const h = this.foeHit, same = h && h.f === e.victim && h.part === e.part && now - h.t < 60;
+        if (e.type === 'blow' || !same) this.foeHit = { f: e.victim, part: e.part, energy: e.energy || 0, word: e.type === 'blow' ? 'no wound' : '', sev: 0, t: now, dirty: true };
+        if (e.type === 'wound') { const w = this.foeHit; w.energy = e.energy || w.energy; w.word = hitWord(e.effects, e.severed, e.part); w.sev = e.severed || (e.effects || []).some((x) => !x.layer.armor && ['fracture', 'cutbone', 'tearOrgan', 'through'].includes(x.effect)); w.dirty = true; }
+      } else if (e.victim === f && e.part) this.meHit = { part: e.part, t: now };
+    }
     const mine = e.attacker === f || e.victim === f || e.who === f.name || e.by === f.name;
     if (!mine) return;
     if (e.type === 'blow' && (e.weapon || e.bash)) { const k = Math.log10(1 + Math.max(0, e.Jr || 0)); this.shake = Math.max(this.shake, 0.012 + 0.03 * k * (e.victim === f ? 1.4 : 1)); if (e.tier === 'down' || e.tier === 'stagger' || (e.Jr || 0) > 40) this.stop = Math.max(this.stop, 0.12); }
@@ -290,6 +327,7 @@ export class Play {
   // the lock reticle and my target marker (drawn over the scene)
   overlay(ctx, proj) {
     const f = this.f; if (!f) return;
+    this.drawBodies();
     const I = this.I, tg = I && (I.lock || (this.P && this.P.target));
     if (tg && !tg.out) {
       const h = tg.body.parts.chest.pos, s = proj(h); if (s) {
