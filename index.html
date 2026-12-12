@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ragdoll Arena v0.13c</title>
-<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
+<title>Ragdoll Arena v0.14a</title>
+<meta name="claude:search" content="A physics battle sandbox where active-ragdoll fighters with swords, maces, shields, lances, greatswords, crossbows and bows fight duels and battles of up to four sides, every blow landing as a real impact. Humans, dwarves, orcs, elves, goblins and hill giants, centaurs, scorpion-men and spider-men on stepping animal bodies, centaur lancers that ride past in charges, charging rhinos and triceratops that bowl men over, raptor packs that circle and bite, glowing armour and empowered weapons that fade hit by hit, walls, ruins and mantlets that block movement, sight and missiles, and great mantlets carried forward by their crews under crossbow fire. Tap a fighter to see his wounds layer by layer, or take him over and fight with keyboard and mouse or touch controls, with a follow camera or a third-person camera with lock-on targeting; similar to medieval combat simulators and Dwarf Fortress-style combat logs.">
 <style>
   html, body { margin: 0; height: 100%; background: #141216; color: #e8dcc0; font-family: ui-monospace, Menlo, Consolas, monospace; }
   body { display: flex; flex-direction: column; }
@@ -40,13 +40,43 @@
   #setup .note { font-size: 12px; opacity: 0.75; }
   .kill { color: #ff8a70; font-weight: 600; }
   .l { margin: 1px 0; } .sys { color: #8a8070; } .hit { color: #e0e0e0; } .bad { color: #ff6a5a; } .warn { color: #f0c060; } .good { color: #8fd07f; }
+  /* v0.14 player takeover */
+  #stage { position: relative; width: 100%; }
+  body.playing #view { height: 74vh; }
+  #playDlg { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; z-index: 6; }
+  #playDlg .box { background: #1f1c18; border: 1px solid #4a4134; border-radius: 6px; padding: 12px; width: min(520px, 94vw); max-height: 90vh; overflow-y: auto; }
+  #playDlg .row { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+  #playDlg select, #playDlg button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 5px; font: inherit; }
+  #playDlg .note { font-size: 12px; opacity: 0.8; margin: 6px 0; line-height: 1.4; }
+  #fighter button.play { border-color: #6fbf73; color: #b9f0bb; }
+  #hud { position: absolute; left: 8px; top: 8px; max-width: min(460px, 70%); font-size: 12px; background: rgba(10,9,12,0.6); border: 1px solid #3a332a; border-radius: 6px; padding: 6px 8px; pointer-events: auto; }
+  #hud .bar { height: 5px; background: #333; border-radius: 3px; margin: 4px 0; width: 160px; } #hud .bar i { display: block; height: 100%; background: #e0c060; border-radius: 3px; }
+  #hud .bar.bal i { background: #6fb0e0; }
+  #hud button { background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 2px 6px; font: inherit; font-size: 11px; margin: 4px 4px 0 0; }
+  #hHelp { opacity: 0.6; font-size: 11px; margin-top: 4px; } #hud .bad { color: #ff6a5a; } #hud .warn { color: #f0c060; }
+  #outBox { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(20,18,16,0.92); border: 1px solid #6a5a44; border-radius: 6px; padding: 12px; text-align: center; }
+  #outBox button { display: block; margin: 8px auto 0; background: #2e2922; color: #e8dcc0; border: 1px solid #4a4134; border-radius: 4px; padding: 6px 10px; font: inherit; }
+  #pad { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 2; } #stage.mobile #pad { display: block; } #pad > * { pointer-events: auto; }
+  #hud, #outBox { z-index: 3; }
+  #pad #stick { position: absolute; left: 18px; bottom: 18px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.25); touch-action: none; }
+  #pad #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,240,210,0.45); pointer-events: none; }
+  #pad #btns { position: absolute; right: 12px; bottom: 12px; width: 210px; height: 200px; touch-action: none; }
+  #pad button { position: absolute; border-radius: 50%; background: rgba(40,36,30,0.7); color: #f0e4c8; border: 2px solid rgba(255,230,180,0.35); font: inherit; font-size: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #pad button.on { background: rgba(200,160,90,0.6); }
+  #pad #bStrike { right: 0; bottom: 0; width: 96px; height: 96px; font-size: 15px; } #pad #bStrike small { display: block; font-size: 9px; opacity: 0.7; }
+  #pad #bBlock { right: 104px; bottom: 4px; width: 66px; height: 66px; }
+  #pad #bDodge { right: 18px; bottom: 104px; width: 60px; height: 60px; }
+  #pad #bShoot { right: 92px; bottom: 82px; width: 56px; height: 56px; }
+  #pad #bPick { right: 150px; bottom: 80px; width: 56px; height: 56px; }
+  #pad #bLock { right: 80px; bottom: 146px; width: 50px; height: 50px; }
+  #pad #bLock.on { background: rgba(220,80,50,0.6); }
 </style>
 </head>
 <body>
-<canvas id="view"></canvas>
+<div id="stage"><canvas id="view"></canvas></div>
 <div id="bar">
-  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
-  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.13c</span>
+  <button id="pause">❚❚</button><button id="speed">1×</button><button id="replay">↺ replay</button><button id="restart">new fight</button><button id="frc">forces</button><button id="dbg">debug</button><button id="zoomIn" title="zoom in">＋</button><button id="zoomOut" title="zoom out">－</button><button id="setupBtn">setup…</button><button id="playBtn" title="take over a fighter">🎮 play</button><select id="scn"><option value="duel">duel</option><option value="pavise">a carried mantlet advances on 4 crossbows</option><option value="pavises">10 vs 10, both sides carry mantlets</option><option value="dinos">dinosaurs: a triceratops and 4 raptors vs 10 men</option><option value="raptors">5 raptors vs 6 men</option><option value="triceratops">a triceratops vs 8 men</option><option value="lancers">3 centaur lancers charge 6 men</option><option value="bestiary">6 creatures vs 10 men</option><option value="centaurs">4 centaurs vs 6 men</option><option value="scorpions">3 scorpion-men vs 6 men</option><option value="spiders">3 spider-men vs 6 men</option><option value="rhino">a rhino vs 5 men</option><option value="rhinos">2 rhinos vs 8 men</option><option value="giant">a giant vs 5 men</option><option value="races">5 vs 5 mixed races</option><option value="heroes">8 vs 8, glowing champions</option><option value="ruins">8 vs 8 in ruins</option><option value="walls">8 vs 8 across walls</option><option value="8v8b">8 vs 8 with archers</option><option value="archery">3 archers vs 4 swords</option><option value="4way">12 x 4 sides, mixed races</option><option value="2v1">2 vs 1</option><option value="2v2">2 vs 2</option><option value="3v3">3 vs 3</option><option value="8v8x">8 vs 8 with crossbows</option><option value="range">2 crossbows vs 3 swords</option><option value="6v6m">6 vs 6 all weapons</option><option value="5v5s">5 vs 5 with shields</option><option value="5v5">5 vs 5</option><option value="3way">3 vs 3 vs 3</option><option value="10v10v10">10 vs 10 vs 10</option><option value="30v30x">30 vs 30 in ranks, crossbows</option><option value="50v50">50 vs 50 in ranks</option><option value="50v50line">50 vs 50 one line (slow motion)</option><option value="stand">stand</option><option value="walk">walk</option></select>
+  <span id="clock">0.0s</span><span id="seed"></span><span id="ver" style="margin-left:auto;color:#8a8070">v0.14a</span>
 </div>
 <div id="tabs"><button id="tabLog" class="on">combat log</button><button id="tabFighter">fighter</button><button id="tabBody">all bodies</button><button id="tabKills">kills</button></div>
 <div id="pane">
@@ -62,6 +92,16 @@
   <div class="row">ground <select id="sT"><option value="open">open field</option><option value="walls">walls</option><option value="ruins">ruins</option><option value="rocks">rocks and crates</option><option value="mantlets">mantlets</option></select></div>
   <div id="sSides"></div>
   <div class="row"><button id="sGo">fight</button><button id="sCancel">cancel</button><span class="note" id="sNote"></span></div>
+</div></div>
+<div id="playDlg"><div class="box">
+  <b>Play: take over a fighter</b>
+  <div class="row">controls <select id="pScheme"><option value="pc">PC: keyboard and mouse</option><option value="mobile">mobile: touch stick and buttons</option></select></div>
+  <div class="row">camera <select id="pCam"><option value="follow">follow (the arena view, centred on you)</option><option value="tps">third person, Z-targeting</option></select></div>
+  <div class="row"><label><input type="checkbox" id="pSlow"> half speed while I play</label></div>
+  <div class="note"><b>PC</b>: WASD move (relative to the view) · mouse aims (follow) or turns the view (third person) · left click stabs, a drag up / sideways / down cuts high / side / low (or keys 1-4) · hold right button: shield up, or a parry without one (also R) · Space sidestep · Shift run · Z lock on (Q too), Tab next foe · F aim and shoot (again: lower) · E pick up your dropped weapon · C switch camera · ← → turn the view. Shield up + click: shield bash.</div>
+  <div class="note"><b>Mobile</b>: left stick moves (to the rim: run) · strike: tap stabs, swipe cuts · shield / parry · dodge · shoot · lock · tap a foe to lock on him · drag the view to turn it.</div>
+  <div class="note">Your fighter has the same body, strength, stamina and wounds as the AI's: nothing is boosted. Tap a fighter and use "take over" in his panel to pick someone in particular.</div>
+  <div class="row"><button id="pWho">take over</button><button id="pClose">close</button></div>
 </div></div>
 <script>
 (() => {
@@ -9194,7 +9234,7 @@ class Arena6 {
     const up = this.fighters.filter((o) => !o.out && !o.down);
     for (const f of this.fighters) {
       const pp = f.puppet;
-      if (f.out || f.down || f.frozen || !pp.anim) { if (pp.calm) pp.setCalm(false); continue; }
+      if (f.out || f.down || f.frozen || !pp.anim || f.player) { if (pp.calm) pp.setCalm(false); continue; } // (v0.14 never the player's man)
       const me = f.body.parts.pelvis.pos;
       let d = 1e9; for (const o of up) if (o.team !== f.team) { const dx = o.body.parts.pelvis.pos.x - me.x, dz = o.body.parts.pelvis.pos.z - me.z, q = dx * dx + dz * dz; if (q < d) d = q; }
       d = Math.sqrt(d);
@@ -9430,6 +9470,514 @@ const SCENARIOS6 = {
 __M.DT6 = DT6; __M.ARM_MIN = ARM_MIN; __M.WRIST6 = WRIST6; __M.YIELD = YIELD; __M.FREEZE = FREEZE; __M.LOD = LOD; __M.CONCUSS = CONCUSS; __M.REACT = REACT; __M.KITS = KITS; __M.LINE_KITS = LINE_KITS; __M.TEAMS = TEAMS; __M.Fighter6 = Fighter6; __M.Arena6 = Arena6; __M.KILL = KILL; __M.LANCE_CHARGE = LANCE_CHARGE; __M.LINE_MIXES = LINE_MIXES; __M.customArena = customArena; __M.SCENARIOS6 = SCENARIOS6;
 }
 
+// ===== v6/player.js =====
+{
+// v0.14 player takeover (Nick, Dec 12: "a player takeover button when selecting a character"; PC or mobile controls;
+// a follow camera and a third-person camera with Z-targeting). The player drives a fighter through the same intents the
+// AI uses (walk, face, start a blow, parry, raise the shield, bash, sidestep, aim, pick up): the muscles, the physics and
+// every limit (stamina, recovery, balance, wounds) are the same, so a controlled man is no stronger than an AI one.
+// The page writes `input` (camera-relative stick already turned into a world direction, the facing, queued presses);
+// the simulation never reads the camera. A queued press is kept for PLAYER.buffer s (a blow pressed during recovery
+// starts as soon as the body can), like the input buffer of an action game.
+const { movesFor } = __M;
+const { bodyPoint, pickTarget, Brain6 } = __M;
+const { gripPoint, regrip } = __M;
+const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot } = __M;
+
+const PLAYER = {
+  walkV: 1.1, sprintV: 1.9, blockSlow: 0.6, aimSlow: 0.25,
+  buffer: 0.35,          // s a queued press waits for the body to be free
+  react: 0.14,           // s a foe's blow must have been visible before the held shield goes to meet it (the AI: 0.16-0.3 s)
+  dodgeT: 0.32, dodgeV: 1.7, dodgeCost: 0.04,
+  autoD: 4.5, autoCos: 0.35, // the auto target: the nearest foe in front of me within autoD m
+  lockD: 14,             // Z-targeting range (m); the lock breaks past lockD + 4
+  pickD: 1.3,            // m from the pelvis to the dropped weapon's grip
+};
+// a blow's line from its move name: the direction a drag / swipe picks
+const LINE = { cutHigh: 'high', smash: 'high', thrustHigh: 'high', hook: 'side', cutLow: 'low', low: 'low', thrustLow: 'low', thrust: 'thrust', ram: 'thrust', down: 'down' };
+const FALLBACK = { high: ['high', 'side', 'thrust', 'low'], side: ['side', 'high', 'low', 'thrust'], low: ['low', 'side', 'thrust', 'high'], thrust: ['thrust', 'high', 'side', 'low'] };
+
+const blankInput = () => ({ mx: 0, mz: 0, sprint: false, face: null, lock: null, block: false, q: [] });
+const canControl = (f) => !!f && !f.out && f.brain instanceof Brain6 || !!(f && f.player);
+// take a fighter over (his AI brain is kept and handed back on release)
+function takeOver(f) {
+  if (!f || f.player || !(f.brain instanceof Brain6) || f.out) return null;
+  const P = new PlayerBrain(f, f.brain);
+  f.player = P; f.brain = P; f.reserve = false;
+  // (a mantlet bearer leaves his crew: the crew carries on without him)
+  if (f.crew) { const c = f.crew; c.bearers = c.bearers.filter((x) => x !== f); c.followers = c.followers.filter((x) => x !== f); f.crew = null; f.puppet.carryGuard = null; }
+  if (f.puppet.calm) f.puppet.setCalm(false);
+  const A = f.arena; if (A) A.emit({ type: 'player', who: f.name, text: `You take ${f.name}.`, cls: 'good' });
+  return P;
+}
+function release(f) {
+  if (!f || !f.player) return;
+  f.brain = f.player.ai; f.player = null; if (f.brain) { f.brain.t = 0; f.brain.cool = 0.5; }
+  const A = f.arena; if (A) A.emit({ type: 'player', who: f.name, text: `${f.name} fights on by himself.`, cls: 'sys' });
+}
+
+class PlayerBrain {
+  constructor(f, ai) { this.f = f; this.ai = ai; this.input = blankInput(); this.dodgeT = 0; this.stats = { blows: 0, parries: 0, blocks: 0, bashes: 0, dodges: 0, shots: 0, pickups: 0 }; }
+  foes() { const f = this.f; return f.arena && f.team != null ? f.arena.foesOf(f) : [f.opponent].filter((o) => o && !o.out); }
+  now() { const f = this.f; return f.arena ? f.arena.time : f.world.time; }
+  // a press waiting in the buffer (consumed by take)
+  has(kind) { return this.input.q.find((x) => x.kind === kind && this.now() - x.t <= PLAYER.buffer); }
+  take(x) { const q = this.input.q, i = q.indexOf(x); if (i >= 0) q.splice(i, 1); }
+  // the man I fight: the locked one, else the nearest standing foe in front of me (a downed one if nobody stands)
+  autoTarget(fwd) {
+    const f = this.f, me = vflat(f.body.parts.pelvis.pos);
+    let best = null, bs = 1e9;
+    for (const o of this.foes()) {
+      const t = vsub(bodyPoint(o, me), me), d = vlen(t), c = d > 1e-3 ? vdot(t, fwd) / d : 1;
+      if (d > PLAYER.autoD * 2.5 || (c < PLAYER.autoCos && d > 1.2)) continue;
+      const s = d + 2 * (1 - c) + (o.down ? 1.5 : 0);
+      if (s < bs) { bs = s; best = o; }
+    }
+    return best;
+  }
+  // a foe whose blow at me is under way (the soonest to land): what a parry or the shield answers
+  threat(minT = 0) {
+    const f = this.f, me = vflat(f.body.parts.pelvis.pos);
+    let th = null, soon = 9;
+    for (const o of this.foes()) {
+      const m = o.puppet.move; if (!m || m.parry || m.name === 'knocked' || m.phase === 'recover' || m.foe !== f || o.down || m.t < minT) continue;
+      if (vlen(vsub(bodyPoint(o, me), me)) > m.def.reach + (m.def.adv ? m.def.adv[2] : 0) + 0.5) continue;
+      const left = m.def.active[0] - m.t; if (left < soon) { soon = left; th = o; }
+    }
+    return th;
+  }
+  think(dt) {
+    const f = this.f, pp = f.puppet, I = this.input, now = this.now();
+    // stale presses go
+    I.q = I.q.filter((x) => now - x.t <= PLAYER.buffer);
+    this.dodgeT = Math.max(0, this.dodgeT - dt);
+    if (f.down || f.out) { pp.wantV = v3(); return; }
+    const yaw = pp.root.yaw, fwd = v3(Math.sin(yaw), 0, Math.cos(yaw));
+    // ---- the target: locked, else automatic (Z-targeting is the page's toggle; a lock past range breaks)
+    const me = vflat(f.body.parts.pelvis.pos);
+    if (I.lock && (I.lock.out || vlen(vsub(bodyPoint(I.lock, me), me)) > PLAYER.lockD + 4)) I.lock = null;
+    const lookF = I.face != null ? v3(Math.sin(I.face), 0, Math.cos(I.face)) : fwd;
+    const tgt = I.lock || this.autoTarget(lookF);
+    this.target = tgt;
+    if (tgt) f.opponent = tgt;
+    // ---- facing: the lock, the crossbow's mark, else where the page says (mouse / camera / stick)
+    const x = pp.xbow, aiming = x && x.state === 'aim';
+    const faceAt = (o) => { const t = vsub(bodyPoint(o, me), me); if (vlen(t) > 1e-3) pp.wantYaw = Math.atan2(t.x, t.z); };
+    if (aiming && x.target) faceAt(x.target);
+    else if (I.lock) faceAt(I.lock);
+    else if (I.face != null) pp.wantYaw = I.face;
+    // ---- feet: the stick (world direction, length 0..1), sprint, slower behind a raised shield or while aiming
+    let mv = v3(I.mx, 0, I.mz); const mL = vlen(mv); if (mL > 1) mv = vscale(mv, 1 / mL);
+    const shieldUp = I.block && pp.hasShield();
+    let sp = I.sprint && !shieldUp && !aiming && pp.stamina > 0.1 ? PLAYER.sprintV : PLAYER.walkV;
+    if (shieldUp) sp *= PLAYER.blockSlow; if (aiming || (x && x.state === 'reload')) sp *= aiming ? PLAYER.aimSlow : 1;
+    if (I.sprint && sp === PLAYER.sprintV && mL > 0.3) pp.rushT = Math.max(pp.rushT ?? 0, 0.1);
+    pp.wantV = vscale(mv, sp);
+    // a sidestep / void: a quick step the way the stick points (back if it's centred)
+    const dz = this.has('dodge');
+    if (dz && this.dodgeT <= 0 && pp.state === 'stand' && !(pp.stagger > 0) && pp.stamina > PLAYER.dodgeCost && (!pp.move || pp.move.parry || pp.move.phase === 'recover')) {
+      this.take(dz); this.dodgeT = PLAYER.dodgeT; this.dodgeDir = mL > 0.2 ? vnorm(mv) : vscale(fwd, -1);
+      pp.stamina -= PLAYER.dodgeCost; this.stats.dodges++;
+      if (pp.move && pp.move.parry) pp.move = null;
+    }
+    if (this.dodgeT > 0) { pp.dodge = Math.max(pp.dodge ?? 0, 0.1); pp.wantV = vscale(this.dodgeDir, PLAYER.dodgeV); }
+    // ---- ranged: F aims at the target (it looses itself once the aim is steady, as the AI's does); F again lowers it
+    const sh = this.has('shoot');
+    if (sh && x && f.weapon && !f.weapon.dropped && f.weapon.def.ranged) {
+      if (x.state === 'aim') { this.take(sh); pp.lowerAim(); }
+      else if (x.state === 'unspanned') { this.take(sh); x.state = 'reload'; }
+      else if (x.state === 'loaded' && tgt && !tgt.down) { if (pp.startAim(tgt)) { this.take(sh); this.stats.shots++; } }
+      else if (x.state === 'loaded' && !tgt) this.take(sh);
+    }
+    // a blow put the half-spanned bow aside: carry on spanning when nobody is close
+    if (x && x.state === 'unspanned' && !this.has('strike') && (!tgt || vlen(vsub(bodyPoint(tgt, me), me)) > 2.5)) x.state = 'reload';
+    // ---- pick up my own dropped weapon (within reach of where I stand)
+    const pk = this.has('pickup');
+    if (pk) { this.take(pk); this.pickUp(); }
+    // ---- the shield: held, it goes to meet any blow at me that has been visible for PLAYER.react s; strike while it's
+    // held is a bash
+    if (shieldUp) {
+      const th = this.threat(PLAYER.react), om = th && th.puppet.move;
+      if (om && (!pp.block || pp.block.vs !== om.id) && pp.startBlock(th)) this.stats.blocks++;
+    }
+    // ---- a parry (no shield): on the press, against the blow coming at me (or his weapon as it is)
+    const pr = this.has('parry');
+    if (pr) {
+      if (!pp.hasShield() && f.weapon && !f.weapon.dropped) {
+        const th = this.threat(0); if (th) f.opponent = th;
+        if (pp.canParry() && pp.startParry()) { this.take(pr); this.stats.parries++; }
+        if (th && tgt) f.opponent = tgt;
+      } else this.take(pr);
+    }
+    // ---- a blow: the drag / swipe picks its line; on a man on the ground, the downward blow
+    const st = this.has('strike');
+    if (st && !(this.dodgeT > 0)) {
+      if (shieldUp && tgt && pp.canBash()) { if (pp.startBash(tgt)) { this.take(st); this.stats.bashes++; } }
+      else if (this.strike(st.line, tgt)) this.take(st);
+    }
+  }
+  // the move for a line: the same move set the AI uses (scaled for body size and weapon)
+  moveFor(line, tgt) {
+    const f = this.f, set = movesFor(f) || {};
+    const me = vflat(f.body.parts.pelvis.pos), d = tgt ? vlen(vsub(bodyPoint(tgt, me), me)) : 9;
+    if (tgt && tgt.down && set.down && d < set.down.reach + 0.6) return 'down';
+    const names = Object.keys(set).filter((n) => !set[n].down);
+    if (line === 'auto' || !FALLBACK[line]) {
+      // like the AI's choice in range: a blow that reaches, weighted away from his plate and shield
+      const ok = names.filter((n) => d <= set[n].reach + (set[n].adv ? set[n].adv[2] : 0) + 0.25);
+      const pool = ok.length ? ok : names;
+      if (!tgt) return pool.find((n) => LINE[n] === 'thrust') || pool[0];
+      let best = pool[0], bw = -1;
+      for (const n of pool) { const w = pickTarget(tgt, set[n], f.weapon ? f.weapon.kind : 'none', () => 0, f).w / set[n].active[0]; if (w > bw) { bw = w; best = n; } }
+      return best;
+    }
+    for (const l of FALLBACK[line]) { const n = names.find((k) => LINE[k] === l); if (n) return n; }
+    return names[0];
+  }
+  strike(line, tgt) {
+    const f = this.f, pp = f.puppet;
+    if (!f.weapon || f.weapon.dropped || pp.xbowBusy()) return false;
+    const name = this.moveFor(line, tgt); if (!name) return false;
+    const set = movesFor(f), m = set[name];
+    if (!pp.canAct()) return false;
+    if (pp.ripostable()) pp.move = null;
+    const target = tgt ? (line === 'auto' ? pickTarget(tgt, m, f.weapon.kind, () => 0.5, f).target : m.target) : m.target;
+    if (!pp.startMove(name, target)) return false;
+    pp.move.player = true; this.stats.blows++;
+    return true;
+  }
+  // my own weapon from the ground: the hand closes on it if it lies within reach (one hand free, not on the ground)
+  pickUp() {
+    const f = this.f, pp = f.puppet, w = f.weapon;
+    if (!w || !w.dropped || f.down || pp.state !== 'stand' || pp.armRuined('R') || pp.move) return false;
+    const g = gripPoint(w), me = f.body.parts.pelvis.pos;
+    if (vlen(vflat(vsub(g, me))) > PLAYER.pickD * (f.body.hs ?? 1)) { this.tooFar = this.now(); return false; }
+    // lift it into the hand (it keeps its turn; the grip's muscles bring it into line, as after any re-grip)
+    const hand = f.body.parts.handR, d = vsub(hand.pos, g);
+    for (const b of w.bodies) { b.pos = vadd(b.pos, d); b.vel = vscale(hand.vel, 1); b.angVel = v3(); }
+    pp.wh = 'R'; w.hand = 'R'; regrip(f);
+    pp.settle = Math.max(pp.settle ?? 0, 0.35); this.stats.pickups++;
+    return true;
+  }
+}
+
+__M.PLAYER = PLAYER; __M.blankInput = blankInput; __M.canControl = canControl; __M.takeOver = takeOver; __M.release = release; __M.PlayerBrain = PlayerBrain;
+}
+
+// ===== v6/play6.js =====
+{
+// v0.14 the page side of player takeover: PC and mobile controls, the follow camera and the third-person camera with
+// Z-targeting, the HUD. Everything here only fills the controlled fighter's input queue (player.js) or moves the view:
+// the simulation never reads the camera, the zoom or the HUD (tools/v14_cam.mjs checks it).
+const { takeOver, release, canControl, PLAYER } = __M;
+const { bodyPoint } = __M;
+const { v3, vsub, vlen, vflat, vnorm, vscale, vadd, vdot } = __M;
+
+const LS = 'ragdoll.play';
+const cap = (el, e) => { try { cap(el, e); } catch (err) { /* (synthetic or ended pointer) */ } };
+const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+// screen drag -> a blow's line (up: overhead, down: low, sideways: side; a click or tap: the point)
+const lineOf = (dx, dy, min) => Math.hypot(dx, dy) < min ? 'thrust' : Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 'high' : 'low') : 'side';
+const KEY_LINE = { Digit1: 'high', Digit2: 'side', Digit3: 'low', Digit4: 'thrust' };
+
+class Play {
+  constructor({ renderer, canvas, stage, arena, onChange }) {
+    this.R = renderer; this.canvas = canvas; this.stage = stage; this.arena = arena; this.onChange = onChange || (() => {});
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { /* (sandboxed frames) */ }
+    this.set = { scheme: saved.scheme || (coarse() ? 'mobile' : 'pc'), cam: saved.cam || 'follow', slow: !!saved.slow };
+    this.f = null; this.keys = new Set(); this.mouse = null; this.lmb = null; this.camYaw = 0; this.camPitch = 0.22;
+    this.shake = 0; this.stop = 0; this.stick = { x: 0, y: 0 }; this.lastFace = null;
+    this.bindKeys(); this.bindMouse(); this.buildPad(); this.buildHud();
+  }
+  save() { try { localStorage.setItem(LS, JSON.stringify(this.set)); } catch (e) { /* */ } }
+  get P() { return this.f && this.f.player; }
+  get I() { return this.P && this.P.input; }
+  // ---------------------------------------------------------------- take over / release
+  take(f) {
+    const A = this.arena(); if (!f || !canControl(f)) return false;
+    if (this.f && this.f !== f) this.release();
+    if (!f.player && !takeOver(f)) return false;
+    this.f = f; this.out = false;
+    const yaw = f.puppet.root.yaw; this.camYaw = yaw + Math.PI; this.camPitch = 0.3; this.lastFace = yaw;
+    if (this.set.cam === 'follow') { this.R.cam.pitch = Math.max(this.R.cam.pitch, 0.65); }
+    document.body.classList.add('playing'); this.stage.classList.toggle('mobile', this.set.scheme === 'mobile');
+    this.hud.style.display = 'block'; this.outBox.style.display = 'none';
+    this.onChange(); A && (A.playerName = f.name);
+    return true;
+  }
+  release() {
+    if (!this.f) return;
+    release(this.f); this.f = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+    document.body.classList.remove('playing'); this.stage.classList.remove('mobile');
+    this.hud.style.display = 'none'; this.outBox.style.display = 'none';
+    this.onChange();
+  }
+  reset() { this.f = null; document.body.classList.remove('playing'); this.stage.classList.remove('mobile'); this.hud.style.display = 'none'; this.outBox.style.display = 'none'; }
+  press(kind, extra = {}) { const I = this.I, A = this.arena(); if (!I || !A) return; I.q.push({ kind, t: A.time, ...extra }); }
+  // Z-targeting: lock the foe nearest the view's centre line (third person) or the cursor (follow), within range
+  lockToggle(cycle = false) {
+    const I = this.I; if (!I) return;
+    if (I.lock && !cycle) { I.lock = null; return; }
+    const f = this.f, A = this.arena(), me = vflat(f.body.parts.pelvis.pos);
+    const ref = this.viewFwd();
+    const cands = A.foesOf ? A.foesOf(f) : [f.opponent].filter(Boolean);
+    const sc = (o) => { const t = vsub(bodyPoint(o, me), me), d = vlen(t); if (d > PLAYER.lockD) return null; const c = d > 1e-3 ? vdot(t, ref) / d : 1; return { o, d, a: Math.atan2(t.x, t.z), s: d * 0.25 + 2 * (1 - c) + (o.down ? 2 : 0) }; };
+    const list = cands.map(sc).filter(Boolean);
+    if (!list.length) { I.lock = null; return; }
+    if (cycle && I.lock) { // the next foe clockwise (as seen from above) from the current one
+      const cur = list.find((x) => x.o === I.lock), a0 = cur ? cur.a : 0, rest = list.filter((x) => x.o !== I.lock);
+      const turn = (x) => ((a0 - x.a) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      I.lock = rest.length ? rest.sort((x, y) => turn(x) - turn(y))[0].o : I.lock;
+    } else I.lock = list.sort((x, y) => x.s - y.s)[0].o;
+  }
+  lockOn(o) { const I = this.I; if (I && o && o !== this.f && o.team !== this.f.team && !o.out) { I.lock = I.lock === o ? null : o; return true; } return false; }
+  viewFwd() { const y = this.R.cam.yaw; return v3(-Math.sin(y), 0, -Math.cos(y)); }
+  timeScale() { return (this.f && this.set.slow ? 0.5 : 1) * (this.stop > 0 ? 0.25 : 1); }
+  // ---------------------------------------------------------------- devices
+  bindKeys() {
+    const typing = (e) => e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+    window.addEventListener('keydown', (e) => {
+      if (!this.f || typing(e)) return;
+      const k = e.code;
+      if (['Space', 'Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(k)) e.preventDefault();
+      if (e.repeat) return;
+      this.keys.add(k);
+      if (k === 'Space') this.press('dodge');
+      else if (k === 'KeyF') this.press('shoot');
+      else if (k === 'KeyE') this.press('pickup');
+      else if (k === 'KeyZ' || k === 'KeyQ') this.lockToggle();
+      else if (k === 'Tab') this.lockToggle(true);
+      else if (k === 'KeyC') this.cycleCam();
+      else if (k === 'KeyR') this.press('parry');
+      else if (KEY_LINE[k]) this.press('strike', { line: KEY_LINE[k] });
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => { this.keys.clear(); if (this.I) this.I.block = false; });
+  }
+  // PC: left button a blow (its drag picks the line), right button (held) the shield or a parry; the mouse aims (follow
+  // camera) or turns the view (third person; the pointer is captured when the page allows it)
+  bindMouse() {
+    const c = this.canvas;
+    c.addEventListener('contextmenu', (e) => { if (this.f) e.preventDefault(); });
+    c.addEventListener('mousedown', (e) => {
+      if (!this.pcActive()) return;
+      e.preventDefault();
+      if (this.set.cam === 'tps' && !document.pointerLockElement && c.requestPointerLock) { try { const r = c.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* (not allowed in this frame) */ } }
+      if (e.button === 0) this.lmb = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, fired: false };
+      if (e.button === 2) { this.I.block = true; if (!this.f.puppet.hasShield()) this.press('parry'); }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (!this.f) return;
+      if (e.button === 0 && this.lmb) { if (!this.lmb.fired) this.press('strike', { line: lineOf(this.lmb.dx, this.lmb.dy, 14) }); this.lmb = null; }
+      if (e.button === 2 && this.I) this.I.block = false;
+    });
+    window.addEventListener('mousemove', (e) => {
+      const r = c.getBoundingClientRect();
+      if (e.target === c || document.pointerLockElement === c) this.mouse = { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height, t: performance.now() };
+      if (!this.pcActive()) return;
+      const locked = document.pointerLockElement === c;
+      const mx = locked ? e.movementX : e.movementX, my = locked ? e.movementY : e.movementY;
+      if (this.lmb) {
+        this.lmb.dx += mx; this.lmb.dy += my;
+        if (!this.lmb.fired && Math.hypot(this.lmb.dx, this.lmb.dy) >= 18) { this.lmb.fired = true; this.press('strike', { line: lineOf(this.lmb.dx, this.lmb.dy, 18) }); }
+        return; // (the view holds still while a blow is drawn)
+      }
+      if (this.set.cam === 'tps' && (locked || e.target === c)) this.turnCam(mx * (locked ? 0.0035 : 0.006), my * (locked ? 0.0025 : 0.004));
+    });
+  }
+  pcActive() { return !!(this.f && this.set.scheme === 'pc' && !this.f.out); }
+  turnCam(dx, dy) { if (this.I && this.I.lock) return; this.camYaw -= dx; this.camPitch = Math.max(-0.05, Math.min(0.9, this.camPitch + dy)); this.R.cam.yaw -= this.set.cam === 'follow' ? dx : 0; }
+  // one-finger drag on the view (mobile, or the page's own drag): orbit the view
+  drag(dx, dy) { if (this.set.cam === 'tps') this.turnCam(dx * 0.008, dy * 0.005); else { this.R.cam.yaw -= dx * 0.01; this.R.cam.pitch = Math.max(0.35, Math.min(1.4, this.R.cam.pitch + dy * 0.005)); } }
+  cycleCam() { this.set.cam = this.set.cam === 'follow' ? 'tps' : 'follow'; this.save(); if (this.f) { this.camYaw = this.f.puppet.root.yaw + Math.PI; if (this.set.cam === 'follow') this.R.cam.pitch = 0.65; } if (this.set.cam !== 'tps' && document.pointerLockElement) document.exitPointerLock(); this.syncHud(true); }
+  // ---------------------------------------------------------------- mobile pad
+  buildPad() {
+    const pad = document.createElement('div'); pad.id = 'pad';
+    pad.innerHTML = `<div id="stick"><div id="knob"></div></div>
+      <div id="btns"><button id="bStrike" class="big">strike<small>swipe ↑ ← → ↓</small></button><button id="bBlock">block</button>
+      <button id="bDodge">dodge</button><button id="bShoot">shoot</button><button id="bPick">pick up</button><button id="bLock">lock</button></div>`;
+    this.stage.appendChild(pad); this.pad = pad;
+    const stop = (e) => { e.stopPropagation(); };
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'wheel']) pad.addEventListener(ev, stop, { passive: ev !== 'touchstart' });
+    pad.addEventListener('touchstart', (e) => { if (e.target !== pad) e.preventDefault(); }, { passive: false });
+    const st = pad.querySelector('#stick'), knob = pad.querySelector('#knob');
+    let sid = null;
+    const stickAt = (e) => { const r = st.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; } this.stick = { x, y }; knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`; };
+    st.addEventListener('pointerdown', (e) => { sid = e.pointerId; cap(st, e); stickAt(e); });
+    st.addEventListener('pointermove', (e) => { if (e.pointerId === sid) stickAt(e); });
+    const end = (e) => { if (e.pointerId !== sid) return; sid = null; this.stick = { x: 0, y: 0 }; knob.style.transform = ''; };
+    st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+    const bs = pad.querySelector('#bStrike'); let sw = null;
+    bs.addEventListener('pointerdown', (e) => { cap(bs, e); sw = { x: e.clientX, y: e.clientY, fired: false }; bs.classList.add('on'); });
+    bs.addEventListener('pointermove', (e) => { if (!sw || sw.fired) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; if (Math.hypot(dx, dy) >= 26) { sw.fired = true; this.press('strike', { line: lineOf(dx, dy, 26) }); } });
+    const sEnd = () => { if (sw && !sw.fired) this.press('strike', { line: 'thrust' }); sw = null; bs.classList.remove('on'); };
+    bs.addEventListener('pointerup', sEnd); bs.addEventListener('pointercancel', () => { sw = null; bs.classList.remove('on'); });
+    const bb = pad.querySelector('#bBlock');
+    bb.addEventListener('pointerdown', (e) => { cap(bb, e); if (this.I) { this.I.block = true; if (!this.f.puppet.hasShield()) this.press('parry'); } bb.classList.add('on'); });
+    const bEnd = () => { if (this.I) this.I.block = false; bb.classList.remove('on'); };
+    bb.addEventListener('pointerup', bEnd); bb.addEventListener('pointercancel', bEnd);
+    const tap = (id, fn) => pad.querySelector(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+    tap('#bDodge', () => this.press('dodge')); tap('#bShoot', () => this.press('shoot')); tap('#bPick', () => this.press('pickup')); tap('#bLock', () => this.lockToggle());
+  }
+  // ---------------------------------------------------------------- HUD
+  buildHud() {
+    const h = document.createElement('div'); h.id = 'hud'; h.style.display = 'none';
+    h.innerHTML = `<div id="hName"></div><div class="bar"><i id="hSta"></i></div><div class="bar bal"><i id="hBal"></i></div><div id="hInfo"></div>
+      <div id="hBtns"><button id="hCam"></button><button id="hSlow"></button><button id="hRel">release</button></div><div id="hHelp"></div>`;
+    this.stage.appendChild(h); this.hud = h;
+    const ob = document.createElement('div'); ob.id = 'outBox'; ob.style.display = 'none';
+    ob.innerHTML = `<div id="oTxt"></div><button id="oNext">take the nearest comrade</button><button id="oRel">just watch</button>`;
+    this.stage.appendChild(ob); this.outBox = ob;
+    for (const el of [h, ob]) for (const ev of ['pointerdown', 'mousedown', 'pointerup']) el.addEventListener(ev, (e) => e.stopPropagation());
+    h.querySelector('#hCam').onclick = () => this.cycleCam();
+    h.querySelector('#hSlow').onclick = () => { this.set.slow = !this.set.slow; this.save(); this.syncHud(true); };
+    h.querySelector('#hRel').onclick = () => this.release();
+    ob.querySelector('#oRel').onclick = () => this.release();
+    ob.querySelector('#oNext').onclick = () => { const n = this.nearestComrade(); if (n) { const old = this.f; this.release(); this.take(n); void old; } else this.release(); };
+  }
+  nearestComrade() {
+    const f = this.f, A = this.arena(); if (!f || !A.alliesOf) return null;
+    const me = f.body.parts.pelvis.pos;
+    return A.alliesOf(f).filter((o) => canControl(o) && !o.out).sort((a, b) => vlen(vsub(a.body.parts.pelvis.pos, me)) - vlen(vsub(b.body.parts.pelvis.pos, me)))[0] || null;
+  }
+  syncHud(force = false) {
+    const f = this.f; if (!f) return;
+    const now = performance.now(); if (!force && now - (this.hudT ?? 0) < 120) return; this.hudT = now;
+    const pp = f.puppet, I = this.I, $ = (id) => this.hud.querySelector(id);
+    $('#hName').innerHTML = `<b style="color:${f.forceColor || f.color}">${f.name}</b> ${f.weapon ? f.weapon.def.short : 'unarmed'}${f.shield && !f.shield.dropped ? ' + ' + f.shield.def.name : ''}`;
+    $('#hSta').style.width = Math.round(100 * Math.max(0, Math.min(1, pp.stamina))) + '%';
+    $('#hBal').style.width = Math.round(100 * Math.max(0, Math.min(1, pp.stab ?? 1))) + '%';
+    const x = pp.xbow, tg = I && (I.lock || (this.P && this.P.target));
+    const bits = [];
+    if (f.out) bits.push('<span class="bad">out of the fight</span>');
+    else if (f.down) bits.push('<span class="warn">down: getting up…</span>');
+    if (f.weapon && f.weapon.dropped) bits.push('<span class="warn">weapon dropped: ' + (this.set.scheme === 'pc' ? 'E' : 'pick up') + ' near it</span>');
+    if (x && f.weapon && !f.weapon.dropped && f.weapon.def.ranged) bits.push(x.state === 'loaded' ? 'loaded' : x.state === 'aim' ? 'aiming…' : x.state === 'reload' ? `spanning ${Math.round(100 * (x.prog ?? 0) / f.weapon.def.ranged.reload)}%` : x.state);
+    if (tg) bits.push(`${I.lock ? '🔒' : '→'} <b style="color:${tg.forceColor || tg.color}">${tg.name}</b>${tg.down ? ' (down)' : ''}`);
+    $('#hInfo').innerHTML = bits.join(' · ');
+    $('#hCam').textContent = this.set.cam === 'tps' ? 'camera: third person' : 'camera: follow';
+    $('#hSlow').textContent = this.set.slow ? 'slow-mo: on' : 'slow-mo: off';
+    $('#hHelp').textContent = this.set.scheme === 'pc'
+      ? (this.set.cam === 'tps' ? 'WASD move · mouse turns view · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera' : 'WASD move · mouse aims · click stab, drag ↑←→↓ cut · right-hold block/parry · Space dodge · Shift run · Z lock · Tab next · F shoot · E pick up · C camera')
+      : 'stick moves (push to the rim to run) · strike: tap stabs, swipe cuts · tap a foe to lock · drag the view to turn it';
+    this.pad.querySelector('#bShoot').style.display = f.weapon && f.weapon.def.ranged ? '' : 'none';
+    this.pad.querySelector('#bPick').style.display = f.weapon && f.weapon.dropped ? '' : 'none';
+    this.pad.querySelector('#bLock').classList.toggle('on', !!(I && I.lock));
+    this.pad.querySelector('#bBlock').textContent = pp.hasShield() ? 'shield' : 'parry';
+    if (f.out && !this.out) { this.out = true; this.outBox.querySelector('#oTxt').textContent = `${f.name} is out of the fight.`; this.outBox.querySelector('#oNext').style.display = this.nearestComrade() ? '' : 'none'; this.outBox.style.display = 'block'; }
+  }
+  // ---------------------------------------------------------------- each frame: devices -> input (before the sim steps)
+  input() {
+    const f = this.f, I = this.I; if (!f || !I) return;
+    if (f.out) { I.mx = 0; I.mz = 0; return; }
+    // the stick (WASD or the pad) in the view's frame: up is "into the screen"
+    let sx = 0, sy = 0, run = false;
+    if (this.set.scheme === 'pc') {
+      const K = this.keys; sx = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0); sy = (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0);
+      const L = Math.hypot(sx, sy); if (L > 1) { sx /= L; sy /= L; }
+      run = K.has('ShiftLeft') || K.has('ShiftRight');
+      const turn = (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0); if (turn) { if (this.set.cam === 'tps') this.turnCam(turn * 0.04, 0); else this.R.cam.yaw -= turn * 0.03; }
+    } else { sx = this.stick.x; sy = -this.stick.y; const L = Math.hypot(sx, sy); run = L > 0.95; if (L < 0.12) { sx = 0; sy = 0; } }
+    const fw = this.viewFwd(), rt = v3(-fw.z, 0, fw.x);
+    const mv = vadd(vscale(fw, sy), vscale(rt, sx));
+    I.mx = mv.x; I.mz = mv.z; I.sprint = run;
+    // facing: the lock is the brain's; else the mouse on the ground (follow camera, PC), else the auto target (mobile),
+    // else the way I walk (third person, or no mouse yet)
+    const me = vflat(f.body.parts.pelvis.pos), moving = vlen(mv) > 0.2;
+    let face = null;
+    if (this.set.scheme === 'pc' && this.set.cam === 'follow' && this.mouse) { const g = this.ground(this.mouse.x, this.mouse.y, 0); if (g) { const d = vsub(vflat(g), me); if (vlen(d) > 0.25) face = Math.atan2(d.x, d.z); } }
+    if (face == null && this.set.scheme === 'mobile' && this.P) { const t = this.P.autoTarget(moving ? vnorm(mv) : v3(Math.sin(f.puppet.root.yaw), 0, Math.cos(f.puppet.root.yaw))); if (t && vlen(vsub(bodyPoint(t, me), me)) < PLAYER.autoD) { const d = vsub(bodyPoint(t, me), me); face = Math.atan2(d.x, d.z); } }
+    if (face == null && moving) face = Math.atan2(mv.x, mv.z);
+    if (face == null && this.set.cam === 'tps' && this.set.scheme === 'pc' && !moving) face = this.lastFace; // (stand: keep facing)
+    if (face != null) this.lastFace = face;
+    I.face = face;
+  }
+  // the screen point (canvas pixels) on the ground plane y
+  ground(px, py, y) {
+    const c = this.R.cam, { eye, fwd, right, up } = c.basis(), h = this.canvas.height, w = this.canvas.width, F = (h / 2) / Math.tan(c.fov / 2);
+    const d = vadd(fwd, vadd(vscale(right, (px - w / 2) / F), vscale(up, -(py - h / 2) / F)));
+    if (d.y > -1e-3) return null;
+    const t = (y - eye.y) / d.y; return vadd(eye, vscale(d, t));
+  }
+  // ---------------------------------------------------------------- impact feel (view only): shake, a short slow-down
+  event(e) {
+    const f = this.f; if (!f) return;
+    const mine = e.attacker === f || e.victim === f || e.who === f.name || e.by === f.name;
+    if (!mine) return;
+    if (e.type === 'blow' && (e.weapon || e.bash)) { const k = Math.log10(1 + Math.max(0, e.Jr || 0)); this.shake = Math.max(this.shake, 0.012 + 0.03 * k * (e.victim === f ? 1.4 : 1)); if (e.tier === 'down' || e.tier === 'stagger' || (e.Jr || 0) > 40) this.stop = Math.max(this.stop, 0.12); }
+    else if (e.type === 'clashJ') this.shake = Math.max(this.shake, 0.015);
+    else if (e.type === 'fall' && e.who === f.name) { this.shake = Math.max(this.shake, 0.05); this.stop = Math.max(this.stop, 0.2); }
+  }
+  // ---------------------------------------------------------------- the cameras (after the sim has stepped)
+  camera(dt) {
+    const f = this.f, c = this.R.cam; if (!f) return;
+    this.stop = Math.max(0, this.stop - dt);
+    const P = f.body.parts, hs = f.body.hs ?? 1, I = this.I, me = vflat(P.pelvis.pos);
+    const tgt = I && (I.lock || (this.P && this.P.target));
+    const k = Math.min(1, dt * 5), z = this.R.zoom ?? 1;
+    if (this.set.cam === 'tps') {
+      // over the shoulder. Locked (Z-targeting): the view swings behind me on the line to him and frames us both
+      const lock = I && I.lock && !I.lock.out ? I.lock : null;
+      const narrow = Math.max(1, 0.75 * this.canvas.height / Math.max(1, this.canvas.width)); // (a phone held upright sees less across)
+      let focus = vadd(P.chest.pos, v3(0, 0.3 * hs, 0)), dist = 3.3 * hs * z * narrow, pitch = this.camPitch;
+      if (lock) {
+        const tp = bodyPoint(lock, me), d = vsub(me, tp), L = vlen(d);
+        if (L > 1e-3) this.camYaw += wrap(Math.atan2(d.x, d.z) - this.camYaw) * Math.min(1, dt * 6);
+        focus = vadd(vscale(focus, 0.7), vscale(v3(tp.x, lock.body.parts.chest.pos.y, tp.z), 0.3));
+        dist = Math.max(3.3 * hs, 1.8 * hs + 0.6 * L) * z * narrow; pitch = 0.28;
+      } else if (f.out || f.down) { dist = 3.2 * hs * z; pitch = 0.45; }
+      const yaw = this.camYaw, right = v3(Math.cos(yaw), 0, -Math.sin(yaw)); // (the view's right when the eye is at +yaw)
+      const sh = vscale(right, 0.5 * hs / narrow); // (over the right shoulder: he stands left of centre)
+      c.yaw += wrap(yaw - c.yaw) * Math.min(1, dt * 12); c.pitch += (pitch - c.pitch) * k;
+      c.target = vadd(c.target, vscale(vsub(vadd(focus, sh), c.target), Math.min(1, dt * 10)));
+      c.dist += (dist - c.dist) * k;
+    } else {
+      // follow: centred a little ahead (toward the mouse / my target), wider when a crowd, archers or a charge are near
+      const A = this.arena(), foes = A.foesOf ? A.foesOf(f) : [];
+      let near = 0, ranged = false, charge = false;
+      for (const o of foes) {
+        const d = vlen(vsub(bodyPoint(o, me), me));
+        if (d < 6 && !o.down) near++;
+        if (o.puppet.xbow && o.puppet.xbow.state === 'aim' && o.puppet.xbow.target === f) ranged = true;
+        if (o.creature && d < 14 && vlen(vflat(o.puppet.root.v)) > 2.2) charge = true;
+      }
+      let ahead = v3(Math.sin(f.puppet.root.yaw) * 0.8, 0, Math.cos(f.puppet.root.yaw) * 0.8);
+      let sep = 0;
+      if (tgt && !tgt.out) { const t = vsub(bodyPoint(tgt, me), me); sep = vlen(t); if (sep < 8) { ahead = vscale(t, 0.4); const aL = vlen(ahead); if (aL > 1.2) ahead = vscale(ahead, 1.2 / aL); } }
+      const narrow = Math.max(1, 0.8 * this.canvas.height / Math.max(1, this.canvas.width));
+      const want = Math.max(6 + 0.7 * Math.min(near, 6) + (ranged ? 3 : 0) + (charge ? 4 : 0), sep < 8 ? 2 + 1.3 * sep : 0) * hs * z * narrow;
+      const goal = v3(me.x + ahead.x, 0.9 * hs, me.z + ahead.z);
+      c.target = vadd(c.target, vscale(vsub(goal, c.target), Math.min(1, dt * 4)));
+      c.dist += (want - c.dist) * Math.min(1, dt * 1.5);
+    }
+    // shake (decays in ~0.25 s)
+    if (this.shake > 0.001) { const s = this.shake, t = performance.now() / 1000; c.target = vadd(c.target, v3(Math.sin(t * 71) * s, Math.sin(t * 53 + 1) * s * 0.7, Math.cos(t * 67) * s)); this.shake *= Math.max(0, 1 - dt * 9); }
+  }
+  // the lock reticle and my target marker (drawn over the scene)
+  overlay(ctx, proj) {
+    const f = this.f; if (!f) return;
+    const I = this.I, tg = I && (I.lock || (this.P && this.P.target));
+    if (tg && !tg.out) {
+      const h = tg.body.parts.chest.pos, s = proj(h); if (s) {
+        const r = Math.max(8, 0.32 * s.s);
+        ctx.strokeStyle = I.lock ? '#ff5a3a' : 'rgba(255,230,160,0.6)'; ctx.lineWidth = I.lock ? 2.5 : 1.5;
+        ctx.beginPath();
+        for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + Math.PI / 4; ctx.moveTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r); ctx.lineTo(s.x + Math.cos(a) * r * 0.55, s.y + Math.sin(a) * r * 0.55); }
+        ctx.stroke();
+        if (I.lock) { ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, 7); ctx.fillStyle = '#ff5a3a'; ctx.fill(); }
+      }
+    }
+    // my own marker: a ring at the feet in my colour, an arrow the way I face
+    const p = f.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), yaw = f.puppet.root.yaw, a = proj(v3(p.x + Math.sin(yaw) * 0.7, 0.01, p.z + Math.cos(yaw) * 0.7));
+    if (g) { ctx.strokeStyle = '#7dff9a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.42 * g.s, 0.19 * g.s, 0, 0, 7); ctx.stroke(); if (a) { ctx.beginPath(); ctx.moveTo(g.x, g.y); ctx.lineTo(a.x, a.y); ctx.stroke(); } }
+  }
+}
+
+__M.Play = Play;
+}
+
 // ===== v6/main6.js =====
 {
 // v0.6 browser entry point (copy of src/main.js on the v0.6 arena): runs the simulation in real time, draws it, shows the log.
@@ -9446,6 +9994,8 @@ const { GEAR } = __M;
 const { TERRAIN } = __M;
 const { refreshInjury } = __M;
 const { v3 } = __M;
+const { Play } = __M;
+const { canControl } = __M;
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -9455,6 +10005,9 @@ const renderer = new Renderer(canvas);
 renderer.showDebug = params.get('debug') === '1';
 renderer.showForces = params.get('forces') !== '0'; // force arrows on by default
 renderer.zoom = 1;
+// v0.14 player takeover (play6.js): controls, follow / third-person cameras, HUD. View and input only.
+const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
+window.__play = play; window.__renderer = renderer; // (automated checks)
 
 let scenario = params.get('scenario') || 'pavise'; // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
@@ -9533,7 +10086,7 @@ function start(newSeed) {
   const kits = params.get('kits');
   arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
     : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
-  window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
+  window.__start = start; window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
   $('frc').classList.toggle('off', !renderer.showForces);
@@ -9543,7 +10096,7 @@ function start(newSeed) {
   nameRe = names.length ? new RegExp(`\\b(${names.map((f) => f.name).join('|')})('s)?(?![\\w])`, 'g') : null;
   nameCol = new Map(arena.fighters.map((f) => [f.name, f.forceColor || f.color]));
   byName = new Map(arena.fighters.map((f) => [f.name, f]));
-  fx.length = 0; decals.length = 0; select(null);
+  fx.length = 0; decals.length = 0; play.reset(); select(null);
   $('seed').textContent = `seed ${seed}`;
   const head = (text) => arena.log.push({ text, cls: 'sys' }); // (no time: always shown)
   head(`--- ${scenario === 'custom' ? sides.map((s) => s.n).join(' vs ') : scenario} — seed ${seed} ---`);
@@ -9615,8 +10168,9 @@ renderer.overlay = (ctx, proj) => {
     ctx.fillStyle = q.col; const r = Math.max(1, q.size * s.s * (q.kind === 'dust' ? 0.06 * (1 + 2 * q.t) : 0.006)); ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  play.overlay(ctx, proj);
   // the picked fighter: a ring at his feet and his name over his head
-  if (sel) {
+  if (sel && sel !== play.f) {
     const p = sel.body.parts.pelvis.pos, g = proj(v3(p.x, 0.01, p.z)), h = sel.body.parts.head.pos, t = proj(v3(h.x, h.y + 0.3, h.z));
     if (g) { ctx.strokeStyle = sel.forceColor || sel.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(g.x, g.y, 0.45 * g.s, 0.2 * g.s, 0, 0, 7); ctx.stroke(); }
     if (t && arena.fighters.length > 12) { ctx.font = '11px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sel.name, t.x + 1, t.y + 1); ctx.fillStyle = sel.forceColor || sel.color; ctx.fillText(sel.name, t.x, t.y); ctx.textAlign = 'left'; }
@@ -9668,6 +10222,7 @@ const ptrs = new Map();
 let drag = null, pinch = null;
 const setZoom = (z) => { renderer.zoom = Math.max(0.2, Math.min(4, z)); };
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && play.pcActive()) return; // (v0.14 the mouse is the player's weapon hand)
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: renderer.zoom }; drag = null; }
   else drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -9681,6 +10236,7 @@ window.addEventListener('pointermove', (e) => {
   if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; setZoom(pinch.z * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))); return; }
   if (!drag) return;
+  if (play.f) { play.drag(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   renderer.cam.yaw -= (e.clientX - drag.x) * 0.01;
   renderer.cam.pitch = Math.max(0.05, Math.min(1.4, renderer.cam.pitch + (e.clientY - drag.y) * 0.005));
   drag.x = e.clientX; drag.y = e.clientY;
@@ -9692,6 +10248,7 @@ function pick(e) {
   const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.width / r.width, y = (e.clientY - r.top) * canvas.height / r.height;
   let best = null;
   for (const p of renderer.picks || []) { const d = Math.hypot(p.x - x, p.y - y); if (d < p.r + 8 && (!best || p.z < best.z)) best = p; }
+  if (play.f) { if (best && play.lockOn(best.f)) return; if (!best) return; } // (v0.14 playing: tap a foe to lock on)
   select(best ? best.f : null, !!best);
 }
 function select(f, show = false) {
@@ -9718,6 +10275,7 @@ bodyEl.addEventListener('click', (e) => { if (toggleRow(e)) bodyEl.innerHTML = r
 fEl.addEventListener('click', (e) => {
   if (e.target.id === 'ffollow') { following = !following; renderer.followF = following ? sel : null; return drawFighter(); }
   if (e.target.id === 'fclose') return select(null);
+  if (e.target.id === 'fplay') { if (play.f === sel) play.release(); else { play.take(sel); setTab('log'); } return drawFighter(); }
   if (toggleRow(e)) drawFighter();
 });
 kEl.addEventListener('click', (e) => { const r = e.target.closest('[data-f]'); if (r) select(byName.get(r.dataset.f), true); });
@@ -9725,7 +10283,8 @@ const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 function drawFighter() {
   if (!sel) { fEl.innerHTML = '<div class="sys">Tap a fighter in the view to see his body and his own log.</div>'; return; }
   const f = sel, kit = `${f.weapon ? f.weapon.def.name : 'unarmed'}${f.weapon && f.weapon.dropped ? ' (dropped)' : ''}${f.shield ? ', ' + f.shield.def.name : ''}`;
-  let h = `<div><button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
+  const ctl = play.f === f ? '<button id="fplay">release</button>' : canControl(f) && !f.out ? '<button id="fplay" class="play">🎮 take over</button>' : '';
+  let h = `<div>${ctl}<button id="ffollow">${following ? 'stop following' : 'follow'}</button><button id="fclose">close</button></div>`;
   h += `<div class="lay">${f.team != null && arena.teamName ? esc(arena.teamName(f.team)) + ' · ' : ''}${f.race && f.race.name !== 'human' ? f.race.name + ' · ' : ''}${esc(kit)} · ${f.kills ?? 0} kill${f.kills === 1 ? '' : 's'}${f.victims ? ' (' + esc(f.victims.join(', ')) + ')' : ''}${f.killedBy ? ' · felled by ' + esc(f.killedBy.name) : ''}</div>`;
   h += `<div class="fcols"><div>${renderBody(arena, openParts, f)}</div><div class="flog"></div></div>`;
   fEl.innerHTML = h;
@@ -9791,16 +10350,40 @@ $('setupBtn').onclick = openSetup;
 $('sCancel').onclick = () => { $('setup').style.display = 'none'; scnSel.value = scenario; };
 $('sGo').onclick = () => { ranks = $('sR').value ? +$('sR').value : null; terrain = $('sT').value; sides = sides.slice(0, +$('sN').value); scenario = 'custom'; scnSel.value = 'custom'; $('setup').style.display = 'none'; syncUrl(); start(1 + Math.floor(Math.random() * 9999)); };
 
+// ---- v0.14 the play menu: controls (PC or mobile), camera, slow motion, who to take over ----
+function openPlay() {
+  const S = play.set;
+  $('pScheme').value = S.scheme; $('pCam').value = S.cam; $('pSlow').checked = S.slow;
+  const who = sel && canControl(sel) && !sel.out ? sel : null;
+  $('pWho').textContent = who ? `Take over ${who.name}` : 'Take over a fighter of the first side';
+  $('playDlg').style.display = 'flex';
+}
+function applyPlay() { const S = play.set; S.scheme = $('pScheme').value; S.cam = $('pCam').value; S.slow = $('pSlow').checked; play.save(); if (play.f) { const f = play.f; play.release(); play.take(f); } }
+$('playBtn').onclick = openPlay;
+$('pClose').onclick = () => { applyPlay(); $('playDlg').style.display = 'none'; };
+$('pWho').onclick = () => {
+  applyPlay(); $('playDlg').style.display = 'none';
+  const who = sel && canControl(sel) && !sel.out ? sel : arena.fighters.find((f) => canControl(f) && !f.out && (f.team == null || f.team === 0) && !f.reserve) || arena.fighters.find((f) => canControl(f) && !f.out);
+  if (who) { play.take(who); select(who); setTab('log'); }
+};
+// ?play=N takes fighter N over at the start (&pcam=tps|follow &scheme=pc|mobile)
+function autoPlay() {
+  if (params.get('play') == null) return;
+  if (params.get('pcam')) play.set.cam = params.get('pcam'); if (params.get('scheme')) play.set.scheme = params.get('scheme');
+  const f = arena.fighters[+params.get('play') || 0]; if (f) play.take(f);
+}
+
 if (params.get('sheet')) {
   sheet(params.get('sheet').split(',').map(Number));
 } else {
   resize(); window.addEventListener('resize', resize);
-  start(seed);
+  start(seed); autoPlay();
   let last = performance.now();
   const loop = (now) => {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
+    play.input();
     if (!paused) {
-      acc += dt * speed;
+      acc += dt * speed * play.timeScale();
       let n = 0;
       while (acc >= DT && n < 40) { arena.step(); acc -= DT; n++; }
       if (n >= 40) acc = 0;
@@ -9809,12 +10392,12 @@ if (params.get('sheet')) {
     let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];
-      effectsFor(e);
+      effectsFor(e); play.event(e);
       if (!shown(e)) continue;
       logEl.appendChild(lineEl(stamp(e) + evText(e), e.cls || '')); added = true;
     }
     if (added) { trimLog(); if (!reading) logEl.scrollTop = logEl.scrollHeight; }
-    renderer.follow(arena, dt);
+    if (play.f) { play.camera(dt); play.syncHud(); } else renderer.follow(arena, dt);
     renderer.draw(arena);
     // v0.8: simulation speed vs real time over the last second (crowds can fall behind; shown when they do)
     perf.real += rdt; perf.sim += arena.time - perf.t0; perf.t0 = arena.time;

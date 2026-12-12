@@ -638,3 +638,14 @@ Half of the falls happen with no attack at all, during approach footwork.
 - A shooter that holds fire on hidden men makes cover invisible to the viewer. Let it shoot into the board: the cover is seen
   working (bolts stuck in the planks).
 - Anything pressed between a person and an infinite-mass box (a shield) explodes; let thin held things pass boxes.
+
+### 4z6. v0.14a player takeover lessons (Dec 12)
+- The intent layer (wantV / wantYaw / startMove / startParry / startBlock) was already the whole interface between brain
+  and body, so a player is just another brain. Keep it that way: any new AI ability should be a puppet call a player can
+  make too.
+- Fairness lives in the gates, not in the player code: canAct, canParry, stamina, unsteady, recovery. The only player
+  rule added is the shield's 0.14 s read delay, so a held shield isn't a perfect auto-block.
+- The camera must only ever be read by the page. The lock target *is* input (it changes facing and the target), so a
+  determinism check must give every camera the same lock, not let each camera pick its own.
+- The renderer's canvas camera (yaw/pitch/dist/target) was enough for a third-person view: eye at yaw = fighter yaw + π,
+  target shifted along the view's right vector for the shoulder. Portrait phones need the distance scaled by aspect.

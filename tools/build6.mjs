@@ -2,7 +2,7 @@
 // reads from a shared table, exports are written to it. One self-contained index.html, no libraries.
 import { readFileSync, writeFileSync } from 'node:fs';
 const ORDER = ['math', 'physics', 'body', 'stances', 'balance', 'getup', 'controller', 'combat', 'anatomy', 'damage', 'stability', 'injury', 'sim',
-  'render', 'integrity', 'v6/rig', 'v6/races', 'v6/creatures', 'v6/special', 'v6/obstacles', 'v6/moves', 'v6/shields', 'v6/ranged', 'v6/brain6', 'v6/puppet', 'v6/sim6', 'v6/main6'];
+  'render', 'integrity', 'v6/rig', 'v6/races', 'v6/creatures', 'v6/special', 'v6/obstacles', 'v6/moves', 'v6/shields', 'v6/ranged', 'v6/brain6', 'v6/puppet', 'v6/sim6', 'v6/player', 'v6/play6', 'v6/main6'];
 let code = 'const __M = {};\n';
 for (const name of ORDER) {
   let src = readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8');
