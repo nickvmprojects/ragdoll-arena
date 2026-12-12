@@ -22,6 +22,15 @@ export function buildPrint(A) {
   return h >>> 0;
 }
 
+// FNV-1a over the float bits of every body's position, orientation and velocities, plus the log length (the same as
+// tools/v16_bench.mjs stateHash): equal = the fight replays bit-identically
+export function stateHash(A) {
+  const f = new Float64Array(1), u = new Uint32Array(f.buffer); let h = 0x811c9dc5;
+  const mix = (x) => { f[0] = x; h = Math.imul(h ^ u[0], 16777619); h = Math.imul(h ^ u[1], 16777619); };
+  for (const b of A.world.bodies) { for (const v of [b.pos, b.vel, b.angVel]) { mix(v.x); mix(v.y); mix(v.z); } const q = b.q; mix(q.x); mix(q.y); mix(q.z); mix(q.w); }
+  return (h >>> 0).toString(16) + ':' + A.log.length;
+}
+
 // per-fighter numbers sent with every snapshot
 const FN = 23;
 const XS = ['', 'loaded', 'aim', 'reload', 'idle', 'span', 'shoot', 'hold', 'nock', 'draw'];

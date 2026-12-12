@@ -15,6 +15,7 @@ import { refreshInjury } from '../injury.js';
 import { v3 } from '../math.js';
 import { Play } from './play6.js';
 import { canControl } from './player.js';
+import { buildArena, buildPrint, Mirror } from './mirror.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -26,12 +27,76 @@ renderer.showForces = params.get('forces') !== '0'; // force arrows on by defaul
 renderer.zoom = 1;
 // v0.14 player takeover (play6.js): controls, follow / third-person cameras, HUD. View and input only.
 const play = new Play({ renderer, canvas, stage: $('stage'), arena: () => arena, onChange: () => { resize(); if (tab === 'fighter') drawFighter(); } });
+{ // v0.17 take-overs reach the worker's arena too
+  const take = play.take.bind(play), rel = play.release.bind(play);
+  play.take = (f) => { const ok = take(f); if (ok && W.on) W.worker.postMessage({ cmd: 'take', i: arena.fighters.indexOf(f) }); return ok; };
+  play.release = () => { const f = play.f; rel(); if (f && W.on) W.worker.postMessage({ cmd: 'release', i: arena.fighters.indexOf(f) }); };
+}
 window.__play = play; window.__renderer = renderer; // (automated checks)
 
 let scenario = params.get('scenario') || '8v8x'; // (v0.15: on rugged land when the page opens with no query) // v0.8: group fights by default (v0.9a: with shields; v0.9b: every weapon; v0.9c: with crossbows)
 let seed = parseInt(params.get('seed') || String(1 + Math.floor(Math.random() * 9999)));
 let arena = null, speed = 1, paused = false, acc = 0, lastLogLen = 0;
 const perf = { real: 0, sim: 0, t0: 0, x: 1 };
+
+// ---- v0.17 the sim worker: the fight runs on its own thread; this page draws a mirror of it (mirror.js), smoothly
+// between snapshots. Off with ?worker=0, in contact-sheet mode, or where workers can't start (then as before).
+const W = { on: false, worker: null, gen: 0, mirror: null, acks: [], lat: [], inputId: 0, lagK: +(params.get('lagk') || 2.5) };
+{
+  const SRC = document.currentScript && document.currentScript.textContent; // (the bundle: the worker runs the same code)
+  if (SRC && params.get('worker') !== '0' && !params.get('sheet') && typeof Worker !== 'undefined') {
+    try {
+      W.worker = new Worker(URL.createObjectURL(new Blob([SRC], { type: 'text/javascript' })));
+      W.on = true;
+      W.worker.onmessage = (ev) => onWorker(ev.data);
+      W.worker.onerror = (e) => workerFailed('worker error: ' + (e.message || 'unknown'));
+    } catch (e) { W.on = false; W.worker = null; }
+  }
+}
+window.__perfHook = (M) => { W.hook = M; }; window.__W = W; // (benches: the worker's step time; checks)
+function workerFailed(why) {
+  if (!W.on) return;
+  W.on = false; try { W.worker.terminate(); } catch (e) { /* */ }
+  console.warn('sim worker off:', why);
+  start(seed); arena.log.push({ text: '(the fight runs on the page itself: ' + why.split('\n')[0].slice(0, 120) + ')', cls: 'sys' });
+}
+function onWorker(m) {
+  if (m.gen !== W.gen) return; // (a battle that was replaced)
+  if (m.type === 'error') return workerFailed(m.msg);
+  if (m.type === 'hash') { W.hash = m; return; }
+  if (m.type === 'built') { if (m.print !== W.print) workerFailed('the worker built a different battle'); return; }
+  W.mirror.push(m); W.pstats = m.pstats;
+  for (const a of m.acks || []) { const x = W.acks.find((y) => y.id === a.id); if (x) x.t = a.t; }
+  // (the gap between snapshots in sim time: a slowly decaying peak, so the shown time stays behind the slowest recent gaps)
+  const g = Math.max(1e-3, Math.min(0.06, m.t - (W.lastT ?? m.t))); W.lastT = m.t;
+  W.gap = Math.max(g, W.gap * 0.99);
+  if (W.hook) W.hook.simMs += m.stepMs;
+  W.simMs = (W.simMs ?? 0) + m.stepMs;
+}
+// the shown sim time follows the newest snapshot a little behind (1.5 snapshot gaps), at the speed the worker manages
+function workerFrame(rdt, rate) {
+  const M = W.mirror; if (!M || !M.snaps.length) return;
+  const newest = M.newest;
+  if (W.rT == null) { W.rT = newest; W.newestPrev = newest; }
+  const adv = newest - W.newestPrev; W.newestPrev = newest;
+  // (the worker's pace, smoothed over ~0.4 s and never above the asked rate; a gentle pull toward the target lag, so
+  // the shown speed stays even frame to frame even though snapshots arrive unevenly)
+  W.vEst += Math.min(1, rdt / 0.4) * (adv / Math.max(1e-3, rdt) - W.vEst);
+  if (rate === 0) W.vEst = 0;
+  // (playing: less far behind, 2 frames of input lag instead of 3)
+  const lag = (play.f && !params.get('lagk') ? 1.25 : W.lagK) * W.gap + 0.004, err = newest - lag - W.rT;
+  W.rT += rdt * Math.max(0, Math.min(W.vEst, rate)) + err * Math.min(1, rdt * (Math.abs(err) > 0.1 ? 10 : 3));
+  W.rT = Math.max(M.oldest, Math.min(newest, W.rT));
+  for (const e of M.show(W.rT)) arena.log.push(e);
+  const want = { paused: rate === 0, rate: rate || 1, forces: renderer.showForces };
+  const key = JSON.stringify(want);
+  if (key !== W.sentRate) { W.sentRate = key; W.worker.postMessage({ cmd: 'ctl', ...want }); }
+  // the player's controls (play6 writes them into the mirror's PlayerBrain; the worker's one acts on them)
+  const f = play.f, P = f && f.player;
+  // (input lag: a press goes out with an id; the worker says at what sim time it took it; lag = until that is shown)
+  for (let k = W.acks.length - 1; k >= 0; k--) { const a = W.acks[k]; if (a.t != null && W.rT >= a.t) { W.lat.push(performance.now() - a.sent); if (W.lat.length > 200) W.lat.shift(); W.acks.splice(k, 1); } }
+  if (P) { const I = P.input, id = I.q.length ? ++W.inputId : null; if (id) W.acks.push({ id, sent: performance.now(), t: null }); W.worker.postMessage({ cmd: 'input', id, i: arena.fighters.indexOf(f), I: { mx: I.mx, mz: I.mz, sprint: I.sprint, face: I.face, block: I.block, lock: I.lock ? arena.fighters.indexOf(I.lock) : null, q: I.q.splice(0).map(({ t, ...x }) => x) } }); }
+}
 
 // ---- custom battles (scenario setter) ----
 // v0.11: up to 4 sides of up to 25 (Nick, Dec 11: "at most 25x25 or 12x12x12x12"); n:kit:race (race: RACES key or mixed)
@@ -103,8 +168,11 @@ function start(newSeed) {
   seed = newSeed ?? seed;
   // v0.9a: ?scenario=duel&kits=sword+round,mace gives the duellists other kits (see KITS in sim6.js)
   const kits = params.get('kits');
-  arena = scenario === 'custom' ? customArena(seed, sides, ranks, terrain)
-    : kits && scenario === 'duel' ? new Arena6(seed, { fighters: 2, kits: kits.replace(/ /g, '+').split(',') }) : SCENARIOS[scenario](seed, ...(params.get('args') || '').split(',').filter(Boolean).map(Number));
+  // v0.17 the battle as plain data (mirror.js buildArena): the sim worker builds the same arena from it
+  const spec = { scenario, seed, land: LAND.kind, sides: scenario === 'custom' ? sides : null, ranks, terrain, kits: kits && scenario === 'duel' ? kits.replace(/ /g, '+').split(',') : null, args: (params.get('args') || '').split(',').filter(Boolean).map(Number) };
+  arena = buildArena(spec);
+  W.mirror = null;
+  if (W.on) { W.gen++; W.mirror = new Mirror(arena); W.print = buildPrint(arena); W.rT = null; W.newestPrev = null; W.vEst = 0; W.gap = 1 / 120; W.sentRate = null; W.worker.postMessage({ cmd: 'start', gen: W.gen, spec }); }
   window.__start = start; window.__arena = arena; window.__picks = () => renderer.picks || []; // for automated checks
   // v0.8: force arrows crowd a group fight: off there unless asked for
   renderer.showForces = params.get('forces') === '1' || (params.get('forces') !== '0' && arena.fighters.length <= 2);
@@ -418,7 +486,7 @@ if (params.get('sheet')) {
     const fr = PF.frames, n = fr.length, s = [...fr].sort((a, b) => a - b), mem = performance.memory;
     if (PF.on) hud.textContent = `${Math.round(n / PF.t)} fps   slowest 5%: ${s[Math.floor(n * 0.95)]?.toFixed(0)} ms\n` +
       `sim ${(PF.sim / n).toFixed(1)} ms/frame   draw ${(PF.draw / n).toFixed(1)} ms/frame\n` +
-      `sim speed ${(perf.x ?? 1).toFixed(2)}x   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
+      `sim speed ${(perf.x ?? 1).toFixed(2)}x${W.on ? ' (sim worker)' : ''}   ${arena.fighters.length} fighters, ${arena.world.bodies.length} bodies, ${Math.round(1 / arena.dt)} Hz` +
       (mem ? `\nheap ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : '');
     PF.frames = []; PF.t = 0; PF.sim = 0; PF.draw = 0;
   };
@@ -426,6 +494,7 @@ if (params.get('sheet')) {
     const rdt = (now - last) / 1000, dt = Math.min(0.05, rdt); last = now;
     play.input();
     if (!paused) {
+      if (!W.on) {
       acc += dt * speed * play.timeScale();
       let n = 0;
       // (v0.16 steps of the arena's own dt: crowd battles step 1/120 s, and stepping them every 1/240 s of real time
@@ -434,8 +503,10 @@ if (params.get('sheet')) {
       while (acc >= arena.dt && n < 40) { arena.step(); acc -= arena.dt; n++; }
       PF.sim += performance.now() - ts;
       if (n >= 40) acc = 0;
+      }
       stepFx(dt * speed);
     }
+    if (W.on) { workerFrame(rdt, paused ? 0 : speed * play.timeScale()); PF.sim += W.simMs || 0; W.simMs = 0; }
     let added = false;
     while (lastLogLen < arena.log.length) {
       const e = arena.log[lastLogLen++];

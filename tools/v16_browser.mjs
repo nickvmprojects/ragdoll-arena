@@ -3,7 +3,9 @@
 // vs real time (1.0 = no slow motion), ms per frame spent in the sim and in drawing, JS heap (average, and the
 // sawtooth between GCs = garbage churn), and page errors. Saves perf/br-<label>.json.
 // Note: container Chromium renders in software on shared CPU; compare runs with each other, not with a real PC.
-// Usage: node tools/v16_browser.mjs [label] [reals=12] [scenarios=duel,5v5,8v8x,8v8x-rugged,12v12,25v25] [file=index.html]
+// Usage: node tools/v16_browser.mjs [label] [reals=12] [scenarios=duel,5v5,8v8x,8v8x-rugged,12v12,25v25] [file=index.html] [extra query, e.g. worker=0]
+// v0.17 also: `even` = how evenly the shown sim time advances frame to frame (coefficient of variation of the per-frame
+// shown speed, sim s per real s; 0 = perfectly even motion), `lagMs` = how far the shown fight is behind the newest worker snapshot (sim ms)
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const require = createRequire(execSync('npm root -g').toString().trim() + '/');
 const { chromium } = require('playwright');
 
-const [label = 'run', reals = '12', scns = 'duel,5v5,8v8x,8v8x-rugged,12v12,25v25', file = 'index.html'] = process.argv.slice(2);
+const [label = 'run', reals = '12', scns = 'duel,5v5,8v8x,8v8x-rugged,12v12,25v25', file = 'index.html', extra = ''] = process.argv.slice(2);
 const Q = {
   duel: 'scenario=duel', '5v5': 'scenario=5v5', '8v8x': 'scenario=8v8x&land=flat', '8v8x-rugged': 'scenario=8v8x&land=rugged',
   '12v12': 'scenario=custom&sides=12:mixedX,12:mixed&land=flat', '25v25': 'scenario=custom&sides=25:mixedX,25:mixed&land=flat',
@@ -22,10 +24,10 @@ const out = {};
 for (const s of scns.split(',')) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(pathToFileURL(resolve(file)).href + '?' + Q[s] + '&seed=1');
+  await page.goto(pathToFileURL(resolve(file)).href + '?' + Q[s] + '&seed=1' + (extra ? '&' + extra : ''));
   await page.waitForFunction(() => window.__arena && window.__arena.time > 1, null, { timeout: 60000 });
   await page.evaluate(() => {
-    const M = (window.__M = { frames: [], sim: [], draw: [], heap: [], simT0: window.__arena.time, t0: performance.now(), simMs: 0, drawMs: 0 });
+    const M = (window.__M = { frames: [], sim: [], draw: [], heap: [], st: [], lag: [], simT0: window.__arena.time, t0: performance.now(), simMs: 0, drawMs: 0 });
     // wrap the sim step (instance method of the current arena) and the renderer's draw
     const A = window.__arena, step = A.step.bind(A); A.step = () => { const t = performance.now(); step(); M.simMs += performance.now() - t; };
     const R = window.__renderer, draw = R.draw.bind(R); R.draw = (a) => { const t = performance.now(); draw(a); M.drawMs += performance.now() - t; };
@@ -34,6 +36,7 @@ for (const s of scns.split(',')) {
     const tick = (now) => {
       M.frames.push(now - last); last = now; M.sim.push(M.simMs); M.draw.push(M.drawMs); M.simMs = 0; M.drawMs = 0;
       if (performance.memory) M.heap.push(performance.memory.usedJSHeapSize);
+      M.st.push([window.__arena.time, now]); const W = window.__W; if (W && W.on && W.mirror) M.lag.push((W.mirror.newest - window.__arena.time) * 1000);
       if (!M.stop) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -50,6 +53,8 @@ for (const s of scns.split(',')) {
       simMsF: +avg(M.sim.slice(5)).toFixed(1), drawMsF: +avg(M.draw.slice(5)).toFixed(1),
       heapMB: +avg(h).toFixed(1), sawMB: h.length ? +(Math.max(...h) - Math.min(...h)).toFixed(1) : null,
       fighters: window.__arena.fighters.length,
+      even: (() => { const d = []; for (let i = 6; i < M.st.length; i++) { const dr = M.st[i][1] - M.st[i - 1][1]; if (dr > 0) d.push((M.st[i][0] - M.st[i - 1][0]) / dr * 1000); } const m = avg(d); return m > 0 ? +(Math.sqrt(avg(d.map((x) => (x - m) ** 2))) / m).toFixed(3) : null; })(),
+      lagMs: M.lag.length ? +avg(M.lag).toFixed(1) : null, worker: !!(window.__W && window.__W.on),
     };
   });
   r.errors = errors.length; out[s] = r;
